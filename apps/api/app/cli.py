@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 from app.legal.acquisition import LocalFileAdapter
-from app.legal.embeddings import DeterministicEmbeddingProvider, NvidiaEmbeddingProvider
+from app.legal.embeddings import DeterministicEmbeddingProvider, NvidiaEmbeddingProvider, BGEM3EmbeddingProvider
 from app.core.config import get_settings
 from app.legal.extractors import PdfTextExtractor, PlainTextExtractor
 from app.legal.parsers import IndianStatuteTextParser
@@ -30,7 +30,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("--version-label", default="local official artifact")
     root.add_argument("--section")
     root.add_argument("--embed", action="store_true")
-    root.add_argument("--profile", choices=["deterministic", "nvidia"], default="deterministic")
+    root.add_argument("--profile", choices=["deterministic", "nvidia", "bge-m3"], default="deterministic")
     root.add_argument("--fixture", choices=["original", "expanded"], default="original")
     return root
 
@@ -42,10 +42,24 @@ async def run(args: argparse.Namespace) -> int:
         path, document = Path(args.file), INITIAL_DOCUMENTS[args.document]
         extractor = PdfTextExtractor() if path.suffix.lower() == ".pdf" else PlainTextExtractor()
         source = LEGISLATIVE_DEPARTMENT if document.source_id == LEGISLATIVE_DEPARTMENT.source_id else INDIA_CODE
-        run = await LegalIngestionService(repository, IndianStatuteTextParser()).ingest(document, source, LocalFileAdapter(path, args.source_url or document.canonical_url, "application/pdf" if path.suffix.lower() == ".pdf" else "text/plain"), extractor, version_label=args.version_label, effective_from=date.fromisoformat(args.effective_from) if args.effective_from else None, embed=args.embed, embedding_provider=DeterministicEmbeddingProvider() if args.embed else None, raw_storage_dir=Path("data/legal/raw_sources"))
+        embed_provider = None
+        if args.embed:
+            if args.profile == "nvidia":
+                embed_provider = NvidiaEmbeddingProvider(get_settings())
+            elif args.profile == "bge-m3":
+                embed_provider = BGEM3EmbeddingProvider()
+            else:
+                embed_provider = DeterministicEmbeddingProvider()
+        run = await LegalIngestionService(repository, IndianStatuteTextParser()).ingest(document, source, LocalFileAdapter(path, args.source_url or document.canonical_url, "application/pdf" if path.suffix.lower() == ".pdf" else "text/plain"), extractor, version_label=args.version_label, effective_from=date.fromisoformat(args.effective_from) if args.effective_from else None, embed=args.embed, embedding_provider=embed_provider, raw_storage_dir=Path("data/legal/raw_sources"))
         print(run.model_dump_json(indent=2)); return 0 if run.outcome.value != "failed" else 1
-    provider = NvidiaEmbeddingProvider(get_settings()) if args.profile == "nvidia" else DeterministicEmbeddingProvider()
-    retrieval = LegalRetrievalService(repository, provider)
+    if command in {"search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space"}:
+        if args.profile == "nvidia":
+            provider = NvidiaEmbeddingProvider(get_settings())
+        elif args.profile == "bge-m3":
+            provider = BGEM3EmbeddingProvider()
+        else:
+            provider = DeterministicEmbeddingProvider()
+        retrieval = LegalRetrievalService(repository, provider)
     if command in {"search", "inspect-ranking"}:
         if not args.query: raise SystemExit("search requires a query")
         packet = await retrieval.search(LegalSearchQuery(query_text=args.query, document_ids=[args.document] if args.document else [], relevant_date=date.fromisoformat(args.effective_from) if args.effective_from else None))
@@ -60,6 +74,13 @@ async def run(args: argparse.Namespace) -> int:
         payload = {"profile": profile, "provider": provider.provider, "model": provider.model, "embedded_chunks": len(records), "unembedded_chunks": len(chunks)-len(records), "coverage_percent": round(100*len(records)/max(len(chunks),1),2), "dimensions": sorted({record.space.dimension for record in records}), "identity_valid": all(record.space.profile_id == profile and len(record.vector) == record.space.dimension for record in records)}
         print(payload); return 0 if command == "embedding-stats" or payload["identity_valid"] else 1
     if command == "evaluate":
+        if args.profile == "nvidia":
+            provider = NvidiaEmbeddingProvider(get_settings())
+        elif args.profile == "bge-m3":
+            provider = BGEM3EmbeddingProvider()
+        else:
+            provider = DeterministicEmbeddingProvider()
+        retrieval = LegalRetrievalService(repository, provider)
         name = "retrieval_eval_expanded.json" if args.fixture == "expanded" else "retrieval_eval.json"
         fixture = Path(__file__).resolve().parent / "tests" / "fixtures" / name
         metrics = await evaluate(retrieval, [EvaluationCase(**item) for item in json.loads(fixture.read_text())]); print(metrics); return 0

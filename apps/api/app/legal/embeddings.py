@@ -2,8 +2,10 @@ import asyncio
 import hashlib
 import math
 import re
+from typing import Optional
 
 import httpx
+import torch
 
 from app.core.config import Settings
 from app.providers.base import LLMProviderError
@@ -61,9 +63,95 @@ class NvidiaEmbeddingProvider(EmbeddingProvider):
         raise LLMProviderError("The embedding provider returned an unusable response.") from last
 
 
+class BGEM3EmbeddingProvider(EmbeddingProvider):
+    """Local BGE-M3 dense embedding provider for RTX 4060 / CPU."""
+    model = "BAAI/bge-m3"
+    provider = "local"
+    profile_id = "bge-m3-local-v1"
+    _model: Optional["AutoModel"] = None
+    _tokenizer: Optional["AutoTokenizer"] = None
+    _device: Optional[torch.device] = None
+
+    def __init__(self, batch_size: int = 16, max_length: int = 8192, precision: str = "fp16"):
+        self.batch_size = batch_size
+        self.max_length = max_length
+        self.precision = precision
+        self.dimension = 1024
+        self._config_version = "1"
+
+    def _ensure_loaded(self) -> None:
+        if self._model is not None:
+            return
+        from transformers import AutoModel, AutoTokenizer
+        if torch.cuda.is_available():
+            self._device = torch.device("cuda")
+            torch_dtype = torch.float16 if self.precision == "fp16" else torch.float32
+        else:
+            self._device = torch.device("cpu")
+            torch_dtype = torch.float32
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model)
+        self._model = AutoModel.from_pretrained(self.model, torch_dtype=torch_dtype).to(self._device)
+        self._model.eval()
+
+    async def embed_texts(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
+        if not texts:
+            return []
+        if input_type not in {"passage", "query"}:
+            raise ValueError("input_type must be 'passage' or 'query'.")
+
+        self._ensure_loaded()
+        all_vectors: list[list[float]] = []
+
+        for i in range(0, len(texts), self.batch_size):
+            batch = texts[i:i + self.batch_size]
+            vectors = await self._embed_batch(batch)
+            all_vectors.extend(vectors)
+
+        return all_vectors
+
+    async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        import torch.nn.functional as F
+
+        inputs = self._tokenizer(texts, padding=True, truncation=True, return_tensors="pt", max_length=self.max_length)
+        inputs = {k: v.to(self._device) for k, v in inputs.items()}
+
+        try:
+            with torch.inference_mode():
+                outputs = self._model(**inputs)
+                dense_vec = outputs.last_hidden_state[:, 0]
+                dense_vec = F.normalize(dense_vec, p=2, dim=1)
+                vectors = dense_vec.cpu().float().tolist()
+        except torch.cuda.OutOfMemoryError as e:
+            if self._device.type == "cuda" and self.batch_size > 1:
+                torch.cuda.empty_cache()
+                old_batch_size = self.batch_size
+                self.batch_size = max(1, self.batch_size // 2)
+                try:
+                    return await self._embed_batch(texts)
+                finally:
+                    self.batch_size = old_batch_size
+            raise LLMProviderError(f"CUDA OOM during BGE-M3 embedding: {e}") from e
+
+        if len(vectors) != len(texts) or len({len(v) for v in vectors}) != 1:
+            raise LLMProviderError("BGE-M3 produced inconsistent embedding dimensions.")
+        return vectors
+
+    def space(self, dimension: int | None = None) -> EmbeddingSpace:
+        resolved = dimension or self.dimension
+        return EmbeddingSpace(
+            profile_id=self.profile_id,
+            provider=self.provider,
+            model=self.model,
+            dimension=resolved,
+            configuration_version=self._config_version
+        )
+
+
 def create_embedding_provider(settings: Settings) -> EmbeddingProvider:
     if settings.legal_embedding_profile == "nvidia":
         return NvidiaEmbeddingProvider(settings)
     if settings.legal_embedding_profile == "deterministic":
         return DeterministicEmbeddingProvider()
+    if settings.legal_embedding_profile == "bge-m3":
+        return BGEM3EmbeddingProvider()
     raise LLMProviderError(f"Unknown legal embedding profile: {settings.legal_embedding_profile}")
