@@ -1,0 +1,5 @@
+packages:
+  - "."
+
+overrides:
+  axobject-query: 4.0.0

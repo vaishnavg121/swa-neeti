@@ -1,0 +1,11 @@
+THE INDIAN CONTRACT ACT, 1872
+
+CHAPTER II
+OF CONTRACTS, VOIDABLE CONTRACTS AND VOID AGREEMENTS
+
+10. What agreements are contracts.—All agreements are contracts if they are made by the free consent of parties competent to contract, for a lawful consideration and with a lawful object, and are not hereby expressly declared to be void.
+(1) Nothing herein contained shall affect any law in force in India.
+Provided that the parties may prove a valid exception where the law permits it.
+Explanation.—This extracted excerpt is retained exactly for parser testing.
+
+11. Who are competent to contract.—Every person is competent to contract who is of the age of majority according to the law to which he is subject, and who is of sound mind, and is not disqualified from contracting by any law to which he is subject.

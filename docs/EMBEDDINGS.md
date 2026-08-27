@@ -1,0 +1,7 @@
+# Embedding spaces
+
+M5 stores vectors by an explicit profile identity. `deterministic-v1` uses `deterministic-hash-v1` at 64 dimensions for offline tests. `nvidia-nemotron-3-embed-1b-v1` is reserved for `nvidia/nemotron-3-embed-1b`; its dimension is learned from a successful response and is never hard-coded.
+
+Each stored record includes provider, model, dimension, profile ID, configuration version, vector, and creation time. Retrieval reads only the selected profile. A missing NVIDIA profile produces an explicit dense-retrieval warning and never falls back to deterministic vectors. Embedding jobs skip records already present in the exact profile, so interrupted runs resume from missing chunks.
+
+Current durable coverage: deterministic 7,417/7,417 chunks (100%, 64 dimensions). NVIDIA coverage is 0/7,417 because the authenticated POST to `https://integrate.api.nvidia.com/v1/embeddings` with model `nvidia/nemotron-3-embed-1b` establishes a TCP/TLS connection but times out waiting for the inference response (read timeout after 60-120s). This was reproduced with both `httpx` and `openai.OpenAI` clients, with multiple API keys. Other models on the same endpoint respond immediately (404/410). The NVIDIA profile implementation is complete and ready; full workload intentionally not started.

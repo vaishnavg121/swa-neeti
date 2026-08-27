@@ -1,0 +1,79 @@
+import argparse
+import asyncio
+import json
+from datetime import date
+from pathlib import Path
+
+from app.legal.acquisition import LocalFileAdapter
+from app.legal.embeddings import DeterministicEmbeddingProvider, NvidiaEmbeddingProvider
+from app.core.config import get_settings
+from app.legal.extractors import PdfTextExtractor, PlainTextExtractor
+from app.legal.parsers import IndianStatuteTextParser
+from app.legal.registry import INDIA_CODE, INITIAL_DOCUMENTS, LEGISLATIVE_DEPARTMENT
+from app.legal.repositories import SqliteLegalCorpusRepository
+from app.legal.services import LegalIngestionService, ProvenanceService
+from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery
+from app.legal.evaluation import EvaluationCase, evaluate
+from app.legal.validation import validate_parsed_nodes
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="python -m app.cli legal")
+    root.add_argument("legal", choices=["legal"])
+    root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate"])
+    root.add_argument("query", nargs="?")
+    root.add_argument("--database", default="data/legal/corpus.sqlite3")
+    root.add_argument("--document", choices=sorted(INITIAL_DOCUMENTS))
+    root.add_argument("--file")
+    root.add_argument("--source-url")
+    root.add_argument("--effective-from")
+    root.add_argument("--version-label", default="local official artifact")
+    root.add_argument("--section")
+    root.add_argument("--embed", action="store_true")
+    root.add_argument("--profile", choices=["deterministic", "nvidia"], default="deterministic")
+    root.add_argument("--fixture", choices=["original", "expanded"], default="original")
+    return root
+
+
+async def run(args: argparse.Namespace) -> int:
+    repository = SqliteLegalCorpusRepository(Path(args.database)); command = args.command
+    if command == "ingest":
+        if not args.document or not args.file: raise SystemExit("ingest requires --document and --file")
+        path, document = Path(args.file), INITIAL_DOCUMENTS[args.document]
+        extractor = PdfTextExtractor() if path.suffix.lower() == ".pdf" else PlainTextExtractor()
+        source = LEGISLATIVE_DEPARTMENT if document.source_id == LEGISLATIVE_DEPARTMENT.source_id else INDIA_CODE
+        run = await LegalIngestionService(repository, IndianStatuteTextParser()).ingest(document, source, LocalFileAdapter(path, args.source_url or document.canonical_url, "application/pdf" if path.suffix.lower() == ".pdf" else "text/plain"), extractor, version_label=args.version_label, effective_from=date.fromisoformat(args.effective_from) if args.effective_from else None, embed=args.embed, embedding_provider=DeterministicEmbeddingProvider() if args.embed else None, raw_storage_dir=Path("data/legal/raw_sources"))
+        print(run.model_dump_json(indent=2)); return 0 if run.outcome.value != "failed" else 1
+    provider = NvidiaEmbeddingProvider(get_settings()) if args.profile == "nvidia" else DeterministicEmbeddingProvider()
+    retrieval = LegalRetrievalService(repository, provider)
+    if command in {"search", "inspect-ranking"}:
+        if not args.query: raise SystemExit("search requires a query")
+        packet = await retrieval.search(LegalSearchQuery(query_text=args.query, document_ids=[args.document] if args.document else [], relevant_date=date.fromisoformat(args.effective_from) if args.effective_from else None))
+        if command == "inspect-ranking": print(packet.model_dump_json(indent=2))
+        elif not packet.results: print("No sufficiently relevant legal authority found in the current corpus.")
+        else:
+            for result in packet.results: print(f"{result.rank}. {result.citation_label}\n   {result.legal_path} | score={result.relevance_features.get('rrf', 0):.4f} | {result.temporal_status.value}\n   {result.source_url}")
+        return 0
+    if command == "embed-missing": print({"embedded": await retrieval.embed_missing()}); return 0
+    if command in {"embedding-stats", "verify-embedding-space"}:
+        chunks = repository.list_chunks(); profile = provider.profile_id; records = [item.embeddings[profile] for item in chunks if profile in item.embeddings]
+        payload = {"profile": profile, "provider": provider.provider, "model": provider.model, "embedded_chunks": len(records), "unembedded_chunks": len(chunks)-len(records), "coverage_percent": round(100*len(records)/max(len(chunks),1),2), "dimensions": sorted({record.space.dimension for record in records}), "identity_valid": all(record.space.profile_id == profile and len(record.vector) == record.space.dimension for record in records)}
+        print(payload); return 0 if command == "embedding-stats" or payload["identity_valid"] else 1
+    if command == "evaluate":
+        name = "retrieval_eval_expanded.json" if args.fixture == "expanded" else "retrieval_eval.json"
+        fixture = Path(__file__).resolve().parent / "tests" / "fixtures" / name
+        metrics = await evaluate(retrieval, [EvaluationCase(**item) for item in json.loads(fixture.read_text())]); print(metrics); return 0
+    if command == "list-documents": print("\n".join(f"{item.document_id}\t{item.title}" for item in repository.documents.values()))
+    elif command == "inspect-document":
+        item = repository.documents.get(args.document or ""); print(item.model_dump_json(indent=2) if item else "not found")
+    elif command == "inspect-section":
+        candidates = [node for node in repository.nodes.values() if node.legal_path == f"{args.document}/section-{args.section}" or node.legal_path == f"{args.document}/article-{args.section}"]
+        item = max(candidates, key=lambda node: repository.versions[node.document_version_id].ingested_at) if candidates else None; print(item.model_dump_json(indent=2) if item else "not found")
+    elif command == "validate-corpus":
+        failures = validate_parsed_nodes(list(repository.nodes.values())); print("valid" if not failures else "\n".join(f"{item.code}: {item.message}" for item in failures)); return 0 if not failures else 1
+    else: print(repository.stats())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(run(parser().parse_args())))

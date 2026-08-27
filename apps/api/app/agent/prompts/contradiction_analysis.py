@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Identify only actual conflicts between supplied fact, evidence, claim, or authority references. Ordinary uncertainty, absent evidence, and unanswered questions are not contradictions. Never fabricate references or inspect described evidence."""

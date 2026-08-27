@@ -1,0 +1,4 @@
+[
+  {"name": "repayment uncertainty", "facts": ["Money was transferred."], "missing": "What do communications establish about repayment?"},
+  {"name": "direct characterization conflict", "facts": ["The transfer was a loan.", "The transfer was a gift."], "missing": "What were the agreed terms?"}
+]

@@ -1,0 +1,4 @@
+[
+  {"name":"repayment_and_evidence","expected_authority_document":"contract-act-1872","expects_gap":"Evidence-law research is unavailable in the current corpus."},
+  {"name":"blocking_gift_or_loan","expects_status":"blocked"}
+]

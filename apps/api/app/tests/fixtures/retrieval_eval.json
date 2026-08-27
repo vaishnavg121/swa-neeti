@@ -1,0 +1,17 @@
+[
+  {"query":"BNS Section 318","expected_document":"bns-2023","expected_section":"318","must_be_top_k":1},
+  {"query":"BNS 318(4)","expected_document":"bns-2023","expected_section":"318","must_be_top_k":1},
+  {"query":"Section 10 Indian Contract Act","expected_document":"contract-act-1872","expected_section":"10","must_be_top_k":1},
+  {"query":"Contract Act s. 10","expected_document":"contract-act-1872","expected_section":"10","must_be_top_k":1},
+  {"query":"What makes an agreement valid?","expected_document":"contract-act-1872","expected_section":"10","must_be_top_k":3},
+  {"query":"free consent for a contract","expected_document":"contract-act-1872","expected_section":"10","must_be_top_k":3},
+  {"query":"who can enter a contract","expected_document":"contract-act-1872","expected_section":"11","must_be_top_k":3},
+  {"query":"competent to contract","expected_document":"contract-act-1872","expected_section":"11","must_be_top_k":3},
+  {"query":"dishonestly inducing delivery of property","expected_document":"bns-2023","expected_section":"318","must_be_top_k":3},
+  {"query":"deception and cheating","expected_document":"bns-2023","expected_section":"318","must_be_top_k":3},
+  {"query":"false promise to obtain money","expected_document":"bns-2023","expected_section":"318","must_be_top_k":3},
+  {"query":"property delivered after deception","expected_document":"bns-2023","expected_section":"318","must_be_top_k":3},
+  {"query":"lawful consideration and lawful object","expected_document":"contract-act-1872","expected_section":"10","must_be_top_k":3},
+  {"query":"person of sound mind contract","expected_document":"contract-act-1872","expected_section":"11","must_be_top_k":3},
+  {"query":"Section 318","expected_document":"bns-2023","expected_section":"318","must_be_top_k":1}
+]

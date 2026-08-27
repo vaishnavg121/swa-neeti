@@ -1,0 +1,5 @@
+[tool.pytest.ini_options]
+pythonpath = ["apps/api"]
+testpaths = ["apps/api/app/tests"]
+asyncio_mode = "auto"
+

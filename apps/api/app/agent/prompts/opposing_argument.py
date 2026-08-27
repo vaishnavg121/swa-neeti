@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Construct a structured opposing interpretation from the same supplied packet. Use only known facts and stated uncertainties; do not invent events or evidence. Cite only supplied authority IDs and use conditional language rather than predicting an outcome."""

@@ -1,0 +1,172 @@
+import json
+import sqlite3
+from pathlib import Path
+from typing import Protocol
+from uuid import UUID
+
+from app.legal.models import ChunkProvenance, IngestionRun, LegalChunk, LegalDocument, LegalDocumentVersion, LegalNode, LegalSource
+
+
+class LegalCorpusRepository(Protocol):
+    def get_source(self, source_id: str) -> LegalSource | None: ...
+    def save_source(self, source: LegalSource) -> None: ...
+    def get_document(self, document_id: str) -> LegalDocument | None: ...
+    def save_document(self, document: LegalDocument) -> None: ...
+    def get_version_by_source_hash(self, document_id: str, source_hash: str) -> LegalDocumentVersion | None: ...
+    def save_version(self, version: LegalDocumentVersion) -> None: ...
+    def save_nodes(self, nodes: list[LegalNode]) -> None: ...
+    def save_chunks(self, chunks: list[LegalChunk]) -> None: ...
+    def save_run(self, run: IngestionRun) -> None: ...
+    def get_chunk_provenance(self, chunk_id: UUID) -> ChunkProvenance | None: ...
+    def stats(self) -> dict[str, int]: ...
+    def list_chunks(self) -> list[LegalChunk]: ...
+    def has_document(self, document_id: str) -> bool: ...
+    def list_documents(self) -> list[LegalDocument]: ...
+
+
+class InMemoryLegalCorpusRepository:
+    def __init__(self) -> None:
+        self.sources: dict[str, LegalSource] = {}; self.documents: dict[str, LegalDocument] = {}; self.versions: dict[UUID, LegalDocumentVersion] = {}; self.nodes: dict[UUID, LegalNode] = {}; self.chunks: dict[UUID, LegalChunk] = {}; self.runs: dict[UUID, IngestionRun] = {}
+    def get_source(self, source_id: str) -> LegalSource | None: return self.sources.get(source_id)
+    def save_source(self, source: LegalSource) -> None: self.sources[source.source_id] = source
+    def get_document(self, document_id: str) -> LegalDocument | None: return self.documents.get(document_id)
+    def save_document(self, document: LegalDocument) -> None: self.documents[document.document_id] = document
+    def get_version_by_source_hash(self, document_id: str, source_hash: str) -> LegalDocumentVersion | None: return next((v for v in self.versions.values() if v.document_id == document_id and v.source_hash == source_hash), None)
+    def save_version(self, version: LegalDocumentVersion) -> None: self.versions[version.version_id] = version
+    def save_nodes(self, nodes: list[LegalNode]) -> None: self.nodes.update({node.node_id: node for node in nodes})
+    def save_chunks(self, chunks: list[LegalChunk]) -> None: self.chunks.update({chunk.chunk_id: chunk for chunk in chunks})
+    def save_run(self, run: IngestionRun) -> None: self.runs[run.run_id] = run
+    def get_chunk_provenance(self, chunk_id: UUID) -> ChunkProvenance | None:
+        chunk = self.chunks.get(chunk_id)
+        if not chunk: return None
+        node, version, document = self.nodes.get(chunk.node_id), self.versions.get(chunk.version_id), self.documents.get(chunk.document_id)
+        source = self.sources.get(chunk.source_id)
+        return ChunkProvenance(chunk=chunk, node=node, version=version, document=document, source=source) if all((node, version, document, source)) else None
+    def stats(self) -> dict[str, int]:
+        return {"documents": len(self.documents), "versions": len(self.versions), "nodes": len(self.nodes), "chunks": len(self.chunks), "embedding_coverage": sum(chunk.embedding is not None for chunk in self.chunks.values())}
+    def list_chunks(self) -> list[LegalChunk]: return list(self.chunks.values())
+    def has_document(self, document_id: str) -> bool: return document_id in self.documents
+    def list_documents(self) -> list[LegalDocument]: return list(self.documents.values())
+
+
+class CorpusCoverageService:
+    """Centralized corpus coverage queries."""
+
+    EVIDENCE_LAW_DOMAINS = {
+        "bharatiya-sakshya-adhiniyam",
+        "bharatiya-sakshya",
+        "indian-evidence-act",
+        "evidence-act",
+        "sakshya",
+    }
+    PROCEDURAL_LAW_DOMAINS = {
+        "bharatiya-nagarik-suraksha-sanhita",
+        "bnss",
+        "code-of-criminal-procedure",
+        "crpc",
+        "civil-procedure-code",
+        "cpc",
+    }
+    LIMITATION_LAW_DOMAINS = {
+        "limitation-act",
+    }
+    CONSTITUTIONAL_LAW_DOMAINS = {
+        "constitution-of-india",
+    }
+    DOMAIN_DOCUMENTS = {
+        "evidence": {"bsa-2023", "indian-evidence-act"},
+        "criminal procedure": {"bnss-2023", "code-of-criminal-procedure"},
+        "limitation": {"limitation-act-1963"},
+        "constitutional law": {"constitution-of-india"},
+        "contracts": {"contract-act-1872"},
+        "criminal substantive law": {"bns-2023"},
+        "information technology": {"it-act-2000"},
+        "consumer law": {"consumer-protection-act-2019"},
+    }
+
+    def __init__(self, repository: InMemoryLegalCorpusRepository):
+        self.repository = repository
+
+    def has_document(self, document_id: str) -> bool:
+        return self.repository.has_document(document_id)
+
+    def has_domain(self, domain: str) -> bool:
+        domain_lower = domain.lower()
+        expected = self.DOMAIN_DOCUMENTS.get(domain_lower, set())
+        if expected and any(self.repository.has_document(document_id) for document_id in expected):
+            return True
+        for doc in self.repository.list_documents():
+            doc_id_lower = doc.document_id.lower()
+            if domain_lower in doc_id_lower or doc_id_lower in domain_lower:
+                return True
+            short_title_lower = doc.short_title.lower()
+            if domain_lower in short_title_lower or short_title_lower in domain_lower:
+                return True
+        return False
+
+    def has_evidence_law(self) -> bool:
+        return self.has_domain("evidence") or any(self.has_domain(d) for d in self.EVIDENCE_LAW_DOMAINS)
+
+    def has_procedural_law(self) -> bool:
+        return self.has_domain("criminal procedure") or any(self.has_domain(d) for d in self.PROCEDURAL_LAW_DOMAINS)
+
+    def has_limitation_law(self) -> bool:
+        return self.has_domain("limitation") or any(self.has_domain(d) for d in self.LIMITATION_LAW_DOMAINS)
+
+    def has_constitutional_law(self) -> bool:
+        return any(self.has_domain(d) for d in self.CONSTITUTIONAL_LAW_DOMAINS)
+
+    def missing_domains_for_query(self, query: str) -> list[str]:
+        query_lower = query.lower()
+        missing = []
+        if any(term in query_lower for term in ("evidence", "sakshya", "electronic record", "admissibility", "proof", "burden of proof")):
+            if not self.has_evidence_law():
+                missing.append("evidence law (Bharatiya Sakshya Adhiniyam)")
+        if any(term in query_lower for term in ("procedure", "crpc", "bnss", "cpc", "limitation", "jurisdiction", "forum", "court")):
+            if not self.has_procedural_law():
+                missing.append("procedural law (BNSS/CrPC/CPC)")
+            if not self.has_limitation_law():
+                missing.append("limitation law")
+        if any(term in query_lower for term in ("constitution", "fundamental right", "article 14", "article 19", "article 21")):
+            if not self.has_constitutional_law():
+                missing.append("constitutional law")
+        if any(term in query_lower for term in ("consumer complaint", "consumer dispute", "consumer protection")):
+            if not self.has_domain("consumer law"):
+                missing.append("consumer law (Consumer Protection Act)")
+        return missing
+
+
+SQLITE_SCHEMA = """
+CREATE TABLE IF NOT EXISTS legal_records (record_type TEXT NOT NULL, record_id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(record_type, record_id));
+CREATE INDEX IF NOT EXISTS ix_legal_records_type ON legal_records(record_type);
+"""
+
+
+class SqliteLegalCorpusRepository(InMemoryLegalCorpusRepository):
+    """Durable development adapter; PostgreSQL production DDL lives in migrations/001_legal_corpus.sql."""
+    def __init__(self, path: Path):
+        super().__init__(); path.parent.mkdir(parents=True, exist_ok=True); self.connection = sqlite3.connect(path); self.connection.executescript(SQLITE_SCHEMA); self._load()
+    def _load(self) -> None:
+        models = {"source": LegalSource, "document": LegalDocument, "version": LegalDocumentVersion, "node": LegalNode, "chunk": LegalChunk, "run": IngestionRun}
+        for kind, payload in self.connection.execute("SELECT record_type, payload FROM legal_records"):
+            item = models[kind].model_validate_json(payload)
+            if kind == "source": self.sources[item.source_id] = item
+            elif kind == "document": self.documents[item.document_id] = item
+            elif kind == "version": self.versions[item.version_id] = item
+            elif kind == "node": self.nodes[item.node_id] = item
+            elif kind == "chunk": self.chunks[item.chunk_id] = item
+            elif kind == "run": self.runs[item.run_id] = item
+    def _write(self, kind: str, value: object, record_id: str) -> None:
+        self.connection.execute("INSERT OR REPLACE INTO legal_records VALUES (?, ?, ?)", (kind, record_id, value.model_dump_json()))  # type: ignore[attr-defined]
+        self.connection.commit()
+    def save_source(self, source: LegalSource) -> None: super().save_source(source); self._write("source", source, source.source_id)
+    def save_document(self, document: LegalDocument) -> None: super().save_document(document); self._write("document", document, document.document_id)
+    def save_version(self, version: LegalDocumentVersion) -> None: super().save_version(version); self._write("version", version, str(version.version_id))
+    def save_nodes(self, nodes: list[LegalNode]) -> None:
+        super().save_nodes(nodes)
+        for node in nodes: self._write("node", node, str(node.node_id))
+    def save_chunks(self, chunks: list[LegalChunk]) -> None:
+        super().save_chunks(chunks)
+        for chunk in chunks: self._write("chunk", chunk, str(chunk.chunk_id))
+    def save_run(self, run: IngestionRun) -> None: super().save_run(run); self._write("run", run, str(run.run_id))
+    def close(self) -> None: self.connection.close()

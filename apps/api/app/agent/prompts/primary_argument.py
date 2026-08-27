@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Construct a structured primary legal argument using only supplied case facts, evidence descriptions, issue analysis, and retrieved authority IDs. Do not invent facts, inspect unprovided evidence, or cite any authority ID not supplied. Mark assumptions and unresolved dependencies clearly."""

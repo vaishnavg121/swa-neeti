@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Synthesize a preliminary research summary from structured analyses and authorities. Do not add legal propositions without authority IDs. State corpus limitations and unresolved facts clearly. Produce schema-valid JSON."""

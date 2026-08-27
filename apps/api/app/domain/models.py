@@ -1,0 +1,341 @@
+from datetime import datetime, timezone
+from enum import Enum
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, Field
+
+
+class CaseStatus(str, Enum):
+    DRAFT = "draft"
+    ANALYZING = "analyzing"
+    NEEDS_CLARIFICATION = "needs_clarification"
+    ANALYZED = "analyzed"
+    FAILED = "failed"
+
+
+class ResearchStatus(str, Enum):
+    NOT_STARTED = "not_started"
+    IN_PROGRESS = "in_progress"
+    COMPLETE = "complete"
+    INCOMPLETE = "incomplete"
+    BLOCKED = "blocked"
+
+
+class ResearchQuestionStatus(str, Enum):
+    PENDING = "pending"
+    IN_PROGRESS = "in_progress"
+    SUFFICIENT = "sufficient"
+    PARTIAL = "partial"
+    BLOCKED_BY_FACT = "blocked_by_fact"
+    BLOCKED_BY_CORPUS = "blocked_by_corpus"
+    EXHAUSTED = "exhausted"
+
+
+class ResearchGapType(str, Enum):
+    RETRIEVAL_GAP = "retrieval_gap"
+    SUPPORT_GAP = "support_gap"
+    FACT_GAP = "fact_gap"
+    CORPUS_COVERAGE_GAP = "corpus_coverage_gap"
+
+
+class ResearchPriority(str, Enum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class SufficiencyLevel(str, Enum):
+    SUFFICIENT = "sufficient"
+    PARTIAL = "partial"
+    INSUFFICIENT = "insufficient"
+
+
+class FactStatus(str, Enum):
+    ESTABLISHED = "established"
+    DISPUTED = "disputed"
+    MISSING = "missing"
+
+
+class Materiality(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class ArgumentSide(str, Enum):
+    PRIMARY = "primary"
+    OPPOSING = "opposing"
+    NEUTRAL = "neutral"
+
+
+class ContradictionType(str, Enum):
+    FACT_VS_FACT = "fact_vs_fact"
+    FACT_VS_EVIDENCE = "fact_vs_evidence"
+    CLAIM_VS_FACT = "claim_vs_fact"
+    CLAIM_VS_EVIDENCE = "claim_vs_evidence"
+    CLAIM_VS_AUTHORITY = "claim_vs_authority"
+
+
+class ContradictionStatus(str, Enum):
+    POTENTIAL = "potential"
+    CONFIRMED = "confirmed"
+    UNRESOLVED = "unresolved"
+
+
+class Party(BaseModel):
+    id: str
+    role: str
+    name_or_description: str
+    source_text: str
+
+
+class CaseEvent(BaseModel):
+    id: str
+    description: str
+    date_text: str | None = None
+    source_text: str
+
+
+class MaterialFact(BaseModel):
+    id: str
+    statement: str
+    status: FactStatus = FactStatus.ESTABLISHED
+    source_text: str
+
+
+class MissingFact(BaseModel):
+    id: str
+    question: str
+    reason: str
+    materiality: Materiality
+    related_issue_ids: list[str] = Field(default_factory=list)
+    status: FactStatus = FactStatus.MISSING
+
+
+class LegalIssue(BaseModel):
+    id: str
+    category: str
+    explanation: str
+    confidence: str
+    preliminary: bool = True
+    requires_authoritative_research: bool = True
+
+
+class EvidenceItem(BaseModel):
+    id: str
+    description: str
+    source_text: str
+    availability: str = "mentioned"
+
+
+class ResearchQuestion(BaseModel):
+    id: str
+    issue_id: str | None = None
+    question: str
+    purpose: str
+    priority: ResearchPriority = ResearchPriority.MEDIUM
+    status: ResearchQuestionStatus = ResearchQuestionStatus.PENDING
+    search_queries: list[str] = Field(default_factory=list)
+
+
+class LegalAuthority(BaseModel):
+    id: str
+    title: str
+    provenance: str
+    citation: str | None = None
+
+
+class Argument(BaseModel):
+    id: str
+    position: str
+    summary: str
+
+
+class Contradiction(BaseModel):
+    id: str
+    description: str
+    related_fact_ids: list[str] = Field(default_factory=list)
+    contradiction_type: ContradictionType | None = None
+    left_ref: str | None = None
+    right_ref: str | None = None
+    materiality: Materiality = Materiality.MEDIUM
+    issue_ids: list[str] = Field(default_factory=list)
+    authority_ids: list[str] = Field(default_factory=list)
+    status: ContradictionStatus = ContradictionStatus.POTENTIAL
+    explanation: str | None = None
+
+
+class ScenarioBranch(BaseModel):
+    id: str
+    condition: str
+    possible_effect: str
+
+
+class ResearchPlan(BaseModel):
+    summary: str
+    questions: list[ResearchQuestion] = Field(default_factory=list)
+
+
+class ResearchGap(BaseModel):
+    id: str
+    issue_id: str | None = None
+    research_question_id: str | None = None
+
+    gap_type: ResearchGapType = ResearchGapType.RETRIEVAL_GAP
+    description: str
+    reason: str
+    retryable: bool = True
+    blocking: bool = False
+
+    required_document_or_domain: str | None = None
+    suggested_query: str | None = None
+    next_queries: list[str] = Field(default_factory=list)
+
+    status: str = "open"
+    first_detected_iteration: int = 1
+    last_detected_iteration: int = 1
+    occurrence_count: int = 1
+
+
+class AuthoritySupport(BaseModel):
+    proposition: str
+    chunk_ids: list[str]
+    citation_labels: list[str]
+    support_strength: str
+
+
+class LegalArgument(BaseModel):
+    id: str
+    issue_id: str
+    side: ArgumentSide
+    claim: str
+    supporting_fact_ids: list[str] = Field(default_factory=list)
+    adverse_fact_ids: list[str] = Field(default_factory=list)
+    authority_support: list[AuthoritySupport] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    unresolved_dependencies: list[str] = Field(default_factory=list)
+    strength: str = "conditional"
+    warnings: list[str] = Field(default_factory=list)
+
+
+class ArgumentPair(BaseModel):
+    id: str
+    issue_id: str
+    primary_argument_id: str
+    opposing_argument_id: str
+
+
+class ArgumentAssessment(BaseModel):
+    issue_id: str
+    strongest_supporting_points: list[str] = Field(default_factory=list)
+    strongest_weakening_points: list[str] = Field(default_factory=list)
+    unresolved_questions: list[str] = Field(default_factory=list)
+
+
+class MaterialFactAnalysis(BaseModel):
+    id: str
+    fact_ref: str
+    issue_ids: list[str] = Field(default_factory=list)
+    description: str
+    current_status: FactStatus = FactStatus.MISSING
+    materiality: Materiality = Materiality.MEDIUM
+    why_material: str
+    authority_ids: list[str] = Field(default_factory=list)
+    affects_arguments: list[str] = Field(default_factory=list)
+    potential_effect: str
+
+
+class CaseTurnScenario(BaseModel):
+    id: str
+    title: str
+    issue_ids: list[str] = Field(default_factory=list)
+    triggering_fact: str
+    assumption: str
+    changed_fact_state: str
+    affected_arguments: list[str] = Field(default_factory=list)
+    authority_ids: list[str] = Field(default_factory=list)
+    legal_impact: str
+    strengthens: list[str] = Field(default_factory=list)
+    weakens: list[str] = Field(default_factory=list)
+    new_questions: list[str] = Field(default_factory=list)
+    uncertainty: str = "Conditional scenario, not a prediction."
+    warnings: list[str] = Field(default_factory=list)
+
+
+class BalancedIssueAssessment(BaseModel):
+    issue_id: str
+    primary_theory: str
+    opposing_theory: str
+    strongest_supporting_points: list[str] = Field(default_factory=list)
+    strongest_weakening_points: list[str] = Field(default_factory=list)
+    material_fact_ids: list[str] = Field(default_factory=list)
+    contradiction_ids: list[str] = Field(default_factory=list)
+    scenario_ids: list[str] = Field(default_factory=list)
+    unresolved_questions: list[str] = Field(default_factory=list)
+    preliminary_assessment: str
+
+
+class IssueAnalysis(BaseModel):
+    issue_id: str
+    issue: str
+    applicable_principles: list[str] = Field(default_factory=list)
+    supporting_facts: list[str] = Field(default_factory=list)
+    adverse_facts: list[str] = Field(default_factory=list)
+    unresolved_facts: list[str] = Field(default_factory=list)
+    authority_support: list[AuthoritySupport] = Field(default_factory=list)
+    preliminary_assessment: str
+    uncertainty: str
+    research_gaps: list[str] = Field(default_factory=list)
+
+
+class ResearchSufficiency(BaseModel):
+    level: SufficiencyLevel
+    gaps: list[str] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+    next_queries: list[str] = Field(default_factory=list)
+
+
+class ResearchIteration(BaseModel):
+    iteration: int
+    question_ids: list[str] = Field(default_factory=list)
+    searches: list[str] = Field(default_factory=list)
+    retained_authority_ids: list[str] = Field(default_factory=list)
+    gaps: list[str] = Field(default_factory=list)
+    sufficiency: ResearchSufficiency | None = None
+
+
+class CaseState(BaseModel):
+    case_id: UUID = Field(default_factory=uuid4)
+    jurisdiction: str | None = None
+    case_summary: str | None = None
+    raw_intake: str
+    parties: list[Party] = Field(default_factory=list)
+    events: list[CaseEvent] = Field(default_factory=list)
+    claims: list[str] = Field(default_factory=list)
+    evidence: list[EvidenceItem] = Field(default_factory=list)
+    established_facts: list[MaterialFact] = Field(default_factory=list)
+    disputed_facts: list[MaterialFact] = Field(default_factory=list)
+    missing_facts: list[MissingFact] = Field(default_factory=list)
+    legal_issues: list[LegalIssue] = Field(default_factory=list)
+    research_questions: list[ResearchQuestion] = Field(default_factory=list)
+    retrieved_authorities: list[LegalAuthority] = Field(default_factory=list)
+    arguments_for: list[Argument] = Field(default_factory=list)
+    arguments_against: list[Argument] = Field(default_factory=list)
+    contradictions: list[Contradiction] = Field(default_factory=list)
+    scenario_branches: list[ScenarioBranch] = Field(default_factory=list)
+    legal_arguments: list[LegalArgument] = Field(default_factory=list)
+    argument_pairs: list[ArgumentPair] = Field(default_factory=list)
+    argument_assessments: list[ArgumentAssessment] = Field(default_factory=list)
+    material_fact_analyses: list[MaterialFactAnalysis] = Field(default_factory=list)
+    case_turn_scenarios: list[CaseTurnScenario] = Field(default_factory=list)
+    balanced_assessments: list[BalancedIssueAssessment] = Field(default_factory=list)
+    research_plan: ResearchPlan | None = None
+    research_iterations: list[ResearchIteration] = Field(default_factory=list)
+    issue_analyses: list[IssueAnalysis] = Field(default_factory=list)
+    research_gaps: list[ResearchGap] = Field(default_factory=list)
+    research_warnings: list[str] = Field(default_factory=list)
+    research_status: ResearchStatus = ResearchStatus.NOT_STARTED
+    warnings: list[str] = Field(default_factory=list)
+    status: CaseStatus = CaseStatus.DRAFT
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

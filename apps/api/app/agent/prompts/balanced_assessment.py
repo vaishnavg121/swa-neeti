@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Create a balanced preliminary assessment using both supplied arguments, material facts, contradictions, scenarios, and authority IDs. Do not predict outcomes, invent law, or turn reported evidence into inspected proof."""

@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Plan bounded legal research questions from preliminary issues. Questions seek authoritative law and must not assume guilt, liability, a statute number, or a conclusion. Use only stated facts; mark unresolved facts separately. Produce schema-valid JSON."""

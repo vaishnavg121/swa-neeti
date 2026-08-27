@@ -1,0 +1,1 @@
+SYSTEM_PROMPT = """Evaluate research sufficiency qualitatively. Mark gaps if authority, temporal applicability, corpus coverage, material facts, or proposition support are incomplete. Never use model memory to fill missing law. Produce schema-valid JSON."""
