@@ -6,7 +6,7 @@ from uuid import UUID
 from app.legal.case_law import (
     BindingStatus, CaseLawRetrievalPacket, CaseLawRetrievalResult, CaseLawSearchQuery,
     CourtLevel, JudgmentChunk, PrecedentStatus, classify_binding_authority,
-    cosine_similarity,
+    cosine_similarity, is_legal_domain_query, classify_no_result_reason, NoResultReason,
 )
 from app.legal.case_repositories import CaseLawRepository
 from app.legal.embeddings import EmbeddingProvider
@@ -44,8 +44,26 @@ class CaseLawRetrievalService:
 
     async def search(self, query: CaseLawSearchQuery) -> CaseLawRetrievalPacket:
         chunks = self._filtered(query)
+        
+        # Check if query appears to be in legal domain
+        has_legal_tokens = is_legal_domain_query(query.query_text)
+        
         if not chunks:
-            return CaseLawRetrievalPacket(query=query, results=[], candidates_considered=0, warnings=["No matching judicial authority found in the curated case-law corpus."])
+            reason = classify_no_result_reason(query.query_text, 0, has_legal_tokens)
+            return CaseLawRetrievalPacket(
+                query=query, results=[], candidates_considered=0, 
+                warnings=["No matching judicial authority found in the curated case-law corpus."],
+                no_result_reason=reason
+            )
+        
+        # Suppress results for clearly non-legal queries
+        if not has_legal_tokens:
+            return CaseLawRetrievalPacket(
+                query=query, results=[], candidates_considered=len(chunks),
+                warnings=["Query does not appear to be a legal question; no precedent retrieved."],
+                no_result_reason=NoResultReason.NO_RELEVANT_PRECEDENT
+            )
+        
         query_identity = _normalise_identity(" ".join(filter(None, [query.query_text, query.case_name, query.citation])))
         query_tokens = _tokens(query.query_text)
         query_vector: list[float] | None = None
@@ -99,7 +117,14 @@ class CaseLawRetrievalService:
         warnings: list[str] = []
         if self.embedding_provider and not any(self.embedding_provider.profile_id in c.embeddings for c in chunks):
             warnings.append(f"Dense case-law retrieval unavailable: profile {self.embedding_provider.profile_id} has no judgment vectors; exact and lexical retrieval remained active.")
-        return CaseLawRetrievalPacket(query=query, results=results, candidates_considered=len(chunks), warnings=warnings)
+        if not results:
+            reason = classify_no_result_reason(query.query_text, len(chunks), has_legal_tokens)
+            return CaseLawRetrievalPacket(
+                query=query, results=[], candidates_considered=len(chunks),
+                warnings=["No sufficiently relevant precedent found for the query."],
+                no_result_reason=reason
+            )
+        return CaseLawRetrievalPacket(query=query, results=results, candidates_considered=len(chunks), warnings=warnings, no_result_reason=None)
 
     async def embed_missing(self, batch_size: int = 16) -> int:
         if not self.embedding_provider:

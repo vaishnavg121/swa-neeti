@@ -28,7 +28,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("legal", choices=["legal"])
     root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate", "case-law-ingest", "case-law-stats", "case-law-search", "case-law-embed-missing", "case-law-evaluate"])
     root.add_argument("query", nargs="?")
-    root.add_argument("--database", default="data/legal/corpus.sqlite3")
+    root.add_argument("--database", default="../../data/legal/corpus.sqlite3")
     root.add_argument("--document", choices=sorted(INITIAL_DOCUMENTS))
     root.add_argument("--file")
     root.add_argument("--source-url")
@@ -46,7 +46,7 @@ async def run(args: argparse.Namespace) -> int:
     if command.startswith("case-law-"):
         case_repository = SqliteCaseLawRepository(Path(args.database))
         if command == "case-law-ingest":
-            service = JudgmentIngestionService(case_repository)
+            service = JudgmentIngestionService(case_repository, legal_repository=repository)
             failures = 0
             for entry in INITIAL_JUDGMENTS:
                 path = registry_artifact_path(entry)

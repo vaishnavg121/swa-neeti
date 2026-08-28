@@ -1,25 +1,33 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
 from app.legal.case_law import (
     CaseLawIngestionResult, Court, Judgment, JudgmentParagraphChunker,
     JudgmentTextParser, JudgmentVersion, is_official_judgment_url,
+    ResolvedStatuteReference, ResolvedJudgmentReference,
+    StatuteReferenceResolver, JudgmentReferenceResolver,
 )
 from app.legal.case_repositories import CaseLawRepository
 from app.legal.embeddings import EmbeddingProvider
 from app.legal.extractors import PdfTextExtractor
 from app.legal.acquisition import RawLegalArtifact
 from app.legal.models import StoredEmbedding
+from app.legal.repositories import LegalCorpusRepository
 
 
 class JudgmentIngestionService:
-    def __init__(self, repository: CaseLawRepository, parser: JudgmentTextParser | None = None, chunker: JudgmentParagraphChunker | None = None):
+    def __init__(self, repository: CaseLawRepository, legal_repository: LegalCorpusRepository | None = None, parser: JudgmentTextParser | None = None, chunker: JudgmentParagraphChunker | None = None):
         self.repository = repository
+        self.legal_repository = legal_repository
         self.parser = parser or JudgmentTextParser()
         self.chunker = chunker or JudgmentParagraphChunker()
+        # Initialize resolvers if legal repository is available
+        self.statute_resolver = StatuteReferenceResolver(legal_repository) if legal_repository else None
+        self.judgment_resolver = JudgmentReferenceResolver(repository) if repository else None
 
     async def ingest_official_pdf(self, judgment: Judgment, court: Court, path: Path, *, embedding_provider: EmbeddingProvider | None = None) -> CaseLawIngestionResult:
         if not is_official_judgment_url(judgment.canonical_url):
@@ -53,12 +61,30 @@ class JudgmentIngestionService:
             for chunk, vector in zip(chunks, vectors, strict=True):
                 space = embedding_provider.space(len(vector))
                 chunk.embeddings[space.profile_id] = StoredEmbedding(space=space, vector=vector)
+        
+        # Resolve statute references
+        resolved_statute_refs: list[ResolvedStatuteReference] = []
+        if self.statute_resolver:
+            for ref in parsed.statute_references:
+                resolved = self.statute_resolver.resolve(ref)
+                resolved_statute_refs.append(resolved)
+        
+        # Resolve judgment references
+        resolved_judgment_refs: list[ResolvedJudgmentReference] = []
+        if self.judgment_resolver:
+            for ref in parsed.judgment_references:
+                resolved = self.judgment_resolver.resolve(ref)
+                resolved_judgment_refs.append(resolved)
+        
         self.repository.save_court(court); self.repository.save_judgment(judgment); self.repository.save_version(version)
         self.repository.save_paragraphs(parsed.paragraphs); self.repository.save_chunks(chunks)
         self.repository.save_statute_references(parsed.statute_references); self.repository.save_judgment_references(parsed.judgment_references)
+        if resolved_statute_refs:
+            self.repository.save_resolved_statute_references(resolved_statute_refs)
+        if resolved_judgment_refs:
+            self.repository.save_resolved_judgment_references(resolved_judgment_refs)
         return CaseLawIngestionResult(judgment_id=judgment.judgment_id, outcome="ingested", version_id=version.version_id, paragraphs=len(parsed.paragraphs), chunks=len(chunks), statute_references=len(parsed.statute_references), judgment_references=len(parsed.judgment_references))
 
 
 def re_words(text: str) -> set[str]:
-    import re
     return set(re.findall(r"[a-z0-9]+", text.casefold()))

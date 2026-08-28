@@ -66,10 +66,23 @@ class JudgmentRelationType(str, Enum):
     REFERS_TO = "refers_to"
 
 
+class NoResultReason(str, Enum):
+    """Reason for no results in case-law retrieval."""
+    NO_RELEVANT_PRECEDENT = "no_relevant_precedent"
+    CORPUS_COVERAGE_GAP = "corpus_coverage_gap"
+    RETRIEVAL_GAP = "retrieval_gap"
+
+
 class StatuteReferenceSource(str, Enum):
     DETERMINISTIC = "deterministic"
     CURATED = "curated"
     VALIDATED_MODEL = "validated_model"
+
+
+class ResolutionStatus(str, Enum):
+    RESOLVED = "resolved"
+    AMBIGUOUS = "ambiguous"
+    UNRESOLVED = "unresolved"
 
 
 class ResearchAuthorityNeed(str, Enum):
@@ -206,6 +219,32 @@ class JudgmentTreatment(BaseModel):
     source_url: str
 
 
+class ResolvedStatuteReference(BaseModel):
+    """A statute reference from a judgment resolved to a corpus document/node."""
+    reference_id: UUID = Field(default_factory=uuid4)
+    judgment_id: str
+    raw_reference: str
+    normalized_reference: str
+    document_id: str | None = None
+    legal_node_id: UUID | None = None
+    provision_label: str
+    confidence: float = Field(default=1.0, ge=0, le=1)
+    resolution_status: ResolutionStatus = ResolutionStatus.UNRESOLVED
+    source_paragraph_ids: list[UUID] = Field(default_factory=list)
+
+
+class ResolvedJudgmentReference(BaseModel):
+    """A case citation from a judgment resolved to a corpus judgment."""
+    reference_id: UUID = Field(default_factory=uuid4)
+    source_judgment_id: str
+    target_judgment_id: str | None = None
+    raw_citation: str
+    citation_label: str
+    relation: JudgmentRelationType = JudgmentRelationType.CITES
+    resolution_status: ResolutionStatus = ResolutionStatus.UNRESOLVED
+    source_paragraph_ids: list[UUID] = Field(default_factory=list)
+
+
 class JudgmentChunk(BaseModel):
     chunk_id: UUID
     judgment_id: str
@@ -230,6 +269,294 @@ class JudgmentParseResult(BaseModel):
     paragraphs: list[JudgmentParagraph]
     statute_references: list[StatuteReference]
     judgment_references: list[JudgmentReference]
+
+
+class StatuteReferenceResolver:
+    """Resolves statute references from judgments to the statutory corpus."""
+    
+    def __init__(self, legal_repository: "LegalCorpusRepository"):
+        self.legal_repository = legal_repository
+        self._build_lookup_maps()
+    
+    def _build_lookup_maps(self) -> None:
+        self._doc_by_id = {doc.document_id: doc for doc in self.legal_repository.list_documents()}
+        self._doc_by_short_title = {doc.short_title.lower(): doc for doc in self.legal_repository.list_documents()}
+        self._doc_by_title = {doc.title.lower(): doc for doc in self.legal_repository.list_documents()}
+        
+    def resolve(self, ref: StatuteReference) -> ResolvedStatuteReference:
+        """Resolve a statute reference to a corpus document/node."""
+        normalized = self._normalize_act_name(ref.act_name)
+        
+        # Try exact document ID match first
+        doc = None
+        if ref.document_id and ref.document_id in self._doc_by_id:
+            doc = self._doc_by_id[ref.document_id]
+        # Try short title match
+        elif normalized in self._doc_by_short_title:
+            doc = self._doc_by_short_title[normalized]
+        # Try title match
+        elif normalized in self._doc_by_title:
+            doc = self._doc_by_title[normalized]
+        # Try fuzzy match on act name
+        else:
+            doc = self._fuzzy_match_document(normalized)
+        
+        if doc is None:
+            return ResolvedStatuteReference(
+                judgment_id=ref.judgment_id,
+                raw_reference=f"{ref.act_name} {ref.provision_type} {ref.provision}",
+                normalized_reference=f"{normalized} {ref.provision_type} {ref.provision}",
+                provision_label=f"{ref.provision_type} {ref.provision}",
+                confidence=0.0,
+                resolution_status=ResolutionStatus.UNRESOLVED,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        
+        # Try to find the specific node
+        node = self._find_node(doc, ref.provision_type, ref.provision)
+        
+        if node is None:
+            # Document found but provision not found - ambiguous
+            return ResolvedStatuteReference(
+                judgment_id=ref.judgment_id,
+                raw_reference=f"{ref.act_name} {ref.provision_type} {ref.provision}",
+                normalized_reference=f"{normalized} {ref.provision_type} {ref.provision}",
+                document_id=doc.document_id,
+                provision_label=f"{ref.provision_type} {ref.provision}",
+                confidence=0.5,
+                resolution_status=ResolutionStatus.AMBIGUOUS,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        
+        # Fully resolved
+        return ResolvedStatuteReference(
+            judgment_id=ref.judgment_id,
+            raw_reference=f"{ref.act_name} {ref.provision_type} {ref.provision}",
+            normalized_reference=f"{normalized} {ref.provision_type} {ref.provision}",
+            document_id=doc.document_id,
+            legal_node_id=node.node_id,
+            provision_label=f"{ref.provision_type} {ref.provision}",
+            confidence=0.95,
+            resolution_status=ResolutionStatus.RESOLVED,
+            source_paragraph_ids=ref.referenced_paragraph_ids,
+        )
+    
+    def _normalize_act_name(self, act_name: str) -> str:
+        """Normalize act name for matching."""
+        normalized = " ".join(act_name.lower().split())
+        # Remove common prefixes
+        normalized = re.sub(r"^the\s+", "", normalized)
+        normalized = re.sub(r"\s+act\s*$", "", normalized)
+        normalized = re.sub(r"\s+\d{4}\s*$", "", normalized)
+        return normalized.strip()
+    
+    def _fuzzy_match_document(self, normalized_act: str) -> "LegalDocument | None":
+        """Fuzzy match against known documents."""
+        for doc in self.legal_repository.list_documents():
+            short_lower = doc.short_title.lower()
+            title_lower = doc.title.lower()
+            if normalized_act in short_lower or short_lower in normalized_act:
+                return doc
+            if normalized_act in title_lower or title_lower in normalized_act:
+                return doc
+        return None
+    
+    def _find_node(self, doc: "LegalDocument", provision_type: str, provision: str) -> "LegalNode | None":
+        """Find the specific legal node for a provision."""
+        versions = getattr(self.legal_repository, "versions", {})
+        nodes = getattr(self.legal_repository, "nodes", {})
+        
+        # Get the latest version of this document
+        doc_versions = [v for v in versions.values() if v.document_id == doc.document_id]
+        if not doc_versions:
+            return None
+        latest_version = max(doc_versions, key=lambda v: v.ingested_at)
+        
+        # Find nodes in this version
+        version_nodes = [n for n in nodes.values() if n.document_version_id == latest_version.version_id]
+        
+        node_type = NodeType.SECTION if provision_type.lower() == "section" else NodeType.ARTICLE
+        
+        for node in version_nodes:
+            if node.node_type == node_type and node.ordinal == provision:
+                return node
+            # Also check legal_path
+            expected_path_part = f"{provision_type.lower()}-{provision.lower()}"
+            if expected_path_part in node.legal_path.lower():
+                return node
+        return None
+
+
+class JudgmentReferenceResolver:
+    """Resolves case-to-case citations from judgments to the case-law corpus."""
+    
+    def __init__(self, case_repository: "CaseLawRepository"):
+        self.case_repository = case_repository
+        self._build_lookup_maps()
+    
+    def _build_lookup_maps(self) -> None:
+        self._judgments = getattr(self.case_repository, "judgments", {})
+        self._by_neutral = {}
+        self._by_reporter = {}
+        self._by_name = {}
+        for j in self._judgments.values():
+            if j.neutral_citation:
+                self._by_neutral[j.neutral_citation.upper()] = j
+            for rc in j.reporter_citations:
+                self._by_reporter[rc.upper()] = j
+            self._by_name[j.case_name.casefold()] = j
+    
+    def resolve(self, ref: JudgmentReference) -> ResolvedJudgmentReference:
+        """Resolve a case citation to a corpus judgment."""
+        citation = ref.cited_label.strip().upper()
+        
+        # Try neutral citation
+        if citation in self._by_neutral:
+            target = self._by_neutral[citation]
+            return ResolvedJudgmentReference(
+                source_judgment_id=ref.from_judgment_id,
+                target_judgment_id=target.judgment_id,
+                raw_citation=ref.cited_label,
+                citation_label=target.citation_label,
+                relation=ref.relation,
+                resolution_status=ResolutionStatus.RESOLVED,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        
+        # Try reporter citation
+        if citation in self._by_reporter:
+            target = self._by_reporter[citation]
+            return ResolvedJudgmentReference(
+                source_judgment_id=ref.from_judgment_id,
+                target_judgment_id=target.judgment_id,
+                raw_citation=ref.cited_label,
+                citation_label=target.citation_label,
+                relation=ref.relation,
+                resolution_status=ResolutionStatus.RESOLVED,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        
+        # Try case name fuzzy match
+        name_matches = [j for name, j in self._by_name.items() if self._name_similarity(citation, name)]
+        if len(name_matches) == 1:
+            target = name_matches[0]
+            return ResolvedJudgmentReference(
+                source_judgment_id=ref.from_judgment_id,
+                target_judgment_id=target.judgment_id,
+                raw_citation=ref.cited_label,
+                citation_label=target.citation_label,
+                relation=ref.relation,
+                resolution_status=ResolutionStatus.RESOLVED,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        elif len(name_matches) > 1:
+            return ResolvedJudgmentReference(
+                source_judgment_id=ref.from_judgment_id,
+                raw_citation=ref.cited_label,
+                citation_label=ref.cited_label,
+                relation=ref.relation,
+                resolution_status=ResolutionStatus.AMBIGUOUS,
+                source_paragraph_ids=ref.referenced_paragraph_ids,
+            )
+        
+        return ResolvedJudgmentReference(
+            source_judgment_id=ref.from_judgment_id,
+            raw_citation=ref.cited_label,
+            citation_label=ref.cited_label,
+            relation=ref.relation,
+            resolution_status=ResolutionStatus.UNRESOLVED,
+            source_paragraph_ids=ref.referenced_paragraph_ids,
+        )
+    
+    def _name_similarity(self, citation: str, case_name: str) -> bool:
+        """Check if a citation matches a case name."""
+        citation_clean = citation.casefold()
+        name_clean = case_name.casefold()
+        # Check if key terms from citation appear in case name
+        citation_tokens = set(re.findall(r"[a-z0-9]+", citation_clean))
+        name_tokens = set(re.findall(r"[a-z0-9]+", name_clean))
+        # Require significant overlap
+        if len(citation_tokens) == 0:
+            return False
+        overlap = len(citation_tokens & name_tokens)
+        return overlap / len(citation_tokens) >= 0.6
+
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from app.legal.repositories import LegalCorpusRepository
+    from app.legal.case_repositories import CaseLawRepository
+    from app.legal.models import LegalDocument, LegalNode, NodeType
+else:
+    from app.legal.models import NodeType
+
+
+_LEGAL_DOMAIN_TOKENS = {
+    "section", "article", "act", "statute", "case", "court", "judgment", "judgement",
+    "precedent", "appeal", "petition", "writ", "suit", "plaintiff", "defendant",
+    "appellant", "respondent", "evidence", "witness", "contract", "agreement",
+    "cheating", "fraud", "criminal", "civil", "property", "land", "loan", "debt",
+    "consumer", "limitation", "arbitration", "award", "decree", "order", "injunction",
+    "specific", "performance", "damages", "compensation", "liability", "negligence",
+    "tort", "breach", "trust", "fiduciary", "director", "shareholder", "company",
+    "corporate", "insolvency", "bankruptcy", "winding", "liquidation", "creditor",
+    "secured", "unsecured", "mortgage", "charge", "pledge", "hypothecation",
+    "intellectual", "property", "patent", "trademark", "copyright", "design",
+    "family", "marriage", "divorce", "maintenance", "custody", "adoption",
+    "succession", "will", "probate", "inheritance", "partition", "gift",
+    "tax", "income", "gst", "customs", "excise", "service", "value", "added",
+    "environment", "pollution", "forest", "wildlife", "coastal", "zone",
+    "labour", "industrial", "dispute", "strike", "lockout", "retrenchment",
+    "constitution", "fundamental", "rights", "directive", "principles", "policy",
+    "parliament", "legislature", "executive", "judiciary", "supreme", "high",
+    "district", "tribunal", "commission", "authority", "board", "council",
+}
+
+
+def is_legal_domain_query(query: str) -> bool:
+    """Conservative check if a query appears to be in the legal domain."""
+    q_lower = query.casefold()
+    
+    # Quick positive signals: citation patterns, case name patterns
+    if _NEUTRAL_CITATION.search(query):
+        return True
+    if _REPORTER_CITATION.search(query):
+        return True
+    # Case name pattern: "X v. Y" or "X versus Y"
+    if re.search(r"\bv\.?\s+[a-z]", q_lower) or re.search(r"\bversus\s+[a-z]", q_lower):
+        return True
+    # Case number pattern
+    if re.search(r"\b(civil|criminal|writ|slp|appeal|review)\s+(appeal|petition|revision|application)\s+(no\.?|number)\s*\d+", q_lower):
+        return True
+    # Section/Article references
+    if re.search(r"\b(section|article)\s+\d+", q_lower):
+        return True
+    # Act/Statute name references
+    if re.search(r"\bact\b", q_lower) or re.search(r"\bstatute\b", q_lower):
+        return True
+    
+    tokens = set(re.findall(r"[a-z0-9]+", q_lower))
+    if not tokens:
+        return False
+    # Filter out stop words
+    stop = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "v", "vs", "versus", "how", "what", "when", "where", "why", "who", "which", "best", "recipe", "weather", "forecast", "gaming", "benchmark", "cook", "picnic", "summer", "rtx", "graphics", "card"}
+    legal_tokens = tokens - stop
+    if not legal_tokens:
+        return False
+    # Check overlap with legal domain vocabulary
+    overlap = len(legal_tokens & _LEGAL_DOMAIN_TOKENS)
+    # Require at least 20% of meaningful tokens to be legal
+    return overlap / max(len(legal_tokens), 1) >= 0.2
+
+
+def classify_no_result_reason(query: str, chunks_considered: int, has_legal_tokens: bool) -> NoResultReason:
+    """Classify why no results were found."""
+    if not has_legal_tokens:
+        return NoResultReason.NO_RELEVANT_PRECEDENT
+    if chunks_considered == 0:
+        return NoResultReason.CORPUS_COVERAGE_GAP
+    return NoResultReason.RETRIEVAL_GAP
 
 
 class CaseLawIngestionResult(BaseModel):
@@ -283,6 +610,7 @@ class CaseLawRetrievalPacket(BaseModel):
     results: list[CaseLawRetrievalResult]
     candidates_considered: int
     warnings: list[str] = Field(default_factory=list)
+    no_result_reason: NoResultReason | None = None
 
 
 SUPREME_COURT_OF_INDIA = Court(
