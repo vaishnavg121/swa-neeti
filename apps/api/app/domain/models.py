@@ -68,6 +68,13 @@ class ArgumentSide(str, Enum):
     NEUTRAL = "neutral"
 
 
+class ResearchAuthorityNeed(str, Enum):
+    STATUTE = "statute"
+    CASE_LAW = "case_law"
+    CONSTITUTION = "constitution"
+    PROCEDURE = "procedure"
+
+
 class ContradictionType(str, Enum):
     FACT_VS_FACT = "fact_vs_fact"
     FACT_VS_EVIDENCE = "fact_vs_evidence"
@@ -136,6 +143,7 @@ class ResearchQuestion(BaseModel):
     priority: ResearchPriority = ResearchPriority.MEDIUM
     status: ResearchQuestionStatus = ResearchQuestionStatus.PENDING
     search_queries: list[str] = Field(default_factory=list)
+    authority_needs: list[ResearchAuthorityNeed] = Field(default_factory=list)
 
 
 class LegalAuthority(BaseModel):
@@ -143,6 +151,13 @@ class LegalAuthority(BaseModel):
     title: str
     provenance: str
     citation: str | None = None
+    source_type: str = "statute"
+    judgment_id: str | None = None
+    paragraph_ids: list[str] = Field(default_factory=list)
+    court: str | None = None
+    decision_date: str | None = None
+    binding_status: str | None = None
+    exact_text: str | None = None
 
 
 class Argument(BaseModel):

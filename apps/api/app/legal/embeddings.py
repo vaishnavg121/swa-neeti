@@ -2,10 +2,9 @@ import asyncio
 import hashlib
 import math
 import re
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
-import torch
 
 from app.core.config import Settings
 from app.providers.base import LLMProviderError
@@ -68,9 +67,9 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
     model = "BAAI/bge-m3"
     provider = "local"
     profile_id = "bge-m3-local-v1"
-    _model: Optional["AutoModel"] = None
-    _tokenizer: Optional["AutoTokenizer"] = None
-    _device: Optional[torch.device] = None
+    _model: Optional[Any] = None
+    _tokenizer: Optional[Any] = None
+    _device: Optional[Any] = None
 
     def __init__(self, batch_size: int = 16, max_length: int = 8192, precision: str = "fp16"):
         self.batch_size = batch_size
@@ -82,6 +81,7 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
     def _ensure_loaded(self) -> None:
         if self._model is not None:
             return
+        import torch
         from transformers import AutoModel, AutoTokenizer
         if torch.cuda.is_available():
             self._device = torch.device("cuda")
@@ -110,6 +110,7 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         return all_vectors
 
     async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        import torch
         import torch.nn.functional as F
 
         inputs = self._tokenizer(texts, padding=True, truncation=True, return_tensors="pt", max_length=self.max_length)

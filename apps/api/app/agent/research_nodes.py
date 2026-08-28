@@ -14,6 +14,7 @@ from app.domain.models import (
     ResearchGapType,
     ResearchIteration,
     ResearchPlan,
+    ResearchAuthorityNeed,
     ResearchPriority,
     ResearchQuestion,
     ResearchQuestionStatus,
@@ -23,6 +24,7 @@ from app.domain.models import (
 )
 from app.legal.repositories import CorpusCoverageService, InMemoryLegalCorpusRepository
 from app.legal.retrieval import LegalRetrievalPacket, LegalRetrievalResult, LegalSearchQuery
+from app.legal.case_law import CaseLawSearchQuery
 from app.providers.base import LLMProvider
 
 if TYPE_CHECKING:
@@ -60,11 +62,27 @@ JURISDICTION: {jurisdiction}
 
 Generate a bounded research plan with prioritized legal research questions. Each question must seek authoritative law, not assume a conclusion. Include search queries that the retrieval engine can execute."""
 
-        return await self.provider.structured(
+        plan = await self.provider.structured(
             system_prompt=research_planner.SYSTEM_PROMPT,
             user_prompt=user_prompt,
             schema=ResearchPlan,
         )
+        for question in plan.questions:
+            if not question.authority_needs:
+                question.authority_needs = infer_authority_needs(question.question)
+        return plan
+
+
+def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
+    """Conservative deterministic fallback; the LLM may request needs but cannot broaden tool access."""
+    lowered = question.casefold()
+    judicial = any(term in lowered for term in ("court", "judgment", "judgement", "precedent", "held", "distinguish", "interpreted", "applied", "case law", "overruled"))
+    statutory = any(term in lowered for term in ("section", "article", "statute", "act", "provision", "elements", "governs"))
+    if judicial and statutory:
+        return [ResearchAuthorityNeed.STATUTE, ResearchAuthorityNeed.CASE_LAW]
+    if judicial:
+        return [ResearchAuthorityNeed.CASE_LAW]
+    return [ResearchAuthorityNeed.STATUTE]
 
 
 class LLMBasedLegalAnalyst:
@@ -396,6 +414,7 @@ async def run_research_loop(
         yield ResearchActivity("question", "Research question created", question.question, {"question_id": question.id, "issue_id": question.issue_id})
 
     cache: dict[str, LegalRetrievalPacket] = {}
+    case_cache: dict[str, object] = {}
     authorities: dict[str, LegalRetrievalResult] = {}
 
     # Track per-question state
@@ -437,23 +456,50 @@ async def run_research_loop(
                 if total_retrieval_calls >= max_retrieval_calls:
                     break
                 trace.searches.append(search_text)
-                yield ResearchActivity("search_started", "Searching legal corpus", search_text, {"question_id": question.id})
-                packet = cache.get(search_text)
-                if packet is None:
-                    packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
-                    cache[search_text] = packet
-                    total_retrieval_calls += 1
-                retained = retain(packet)
-                for item in retained:
-                    if len(authorities) >= max_total_authorities:
-                        break
-                    authorities[item.provenance["chunk_id"]] = item
-                    trace.retained_authority_ids.append(item.provenance["chunk_id"])
-                    yield ResearchActivity("authority", "Authority retained", item.citation_label, {"question_id": question.id, "chunk_id": item.provenance["chunk_id"], "source_url": item.source_url})
-                    question_retrieved_any = True
-                yield ResearchActivity("search_completed", "Legal search complete", f"Retained {len(retained)} authority item(s).", {"question_id": question.id, "results": len(packet.results)})
+                packet = None
+                if ResearchAuthorityNeed.STATUTE in question.authority_needs:
+                    yield ResearchActivity("search_started", "Searching legal corpus", search_text, {"question_id": question.id})
+                    packet = cache.get(search_text)
+                    if packet is None:
+                        packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
+                        cache[search_text] = packet
+                        total_retrieval_calls += 1
+                    retained = retain(packet)
+                    for item in retained:
+                        if len(authorities) >= max_total_authorities:
+                            break
+                        authorities[item.provenance["chunk_id"]] = item
+                        trace.retained_authority_ids.append(item.provenance["chunk_id"])
+                        yield ResearchActivity("authority", "Authority retained", item.citation_label, {"question_id": question.id, "chunk_id": item.provenance["chunk_id"], "source_url": item.source_url})
+                        question_retrieved_any = True
+                    yield ResearchActivity("search_completed", "Legal search complete", f"Retained {len(retained)} authority item(s).", {"question_id": question.id, "results": len(packet.results)})
 
-                gap = _classify_gap(question, packet, coverage_service, iteration)
+                if ResearchAuthorityNeed.CASE_LAW in question.authority_needs:
+                    yield ResearchActivity("case_law_search_started", "Searching judicial interpretation", search_text, {"question_id": question.id})
+                    case_packet = case_cache.get(search_text)
+                    if case_packet is None:
+                        case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
+                        case_cache[search_text] = case_packet
+                        total_retrieval_calls += 1
+                    retained_cases = case_packet.results[:max_authorities_per_question]
+                    yield ResearchActivity("precedent_comparison_started", "Comparing relevant precedent", "Applying relevance, court level, jurisdiction, status, and provenance signals.", {"question_id": question.id})
+                    for case_item in retained_cases:
+                        authority_id = str(case_item.chunk_id)
+                        state.retrieved_authorities = [item for item in state.retrieved_authorities if item.id != authority_id]
+                        state.retrieved_authorities.append(LegalAuthority(
+                            id=authority_id, title=case_item.case_name, provenance=case_item.source_url,
+                            citation=case_item.citation_label, source_type="case_law",
+                            judgment_id=case_item.judgment_id,
+                            paragraph_ids=[str(value) for value in case_item.paragraph_ids],
+                            court=case_item.court.name, decision_date=case_item.decision_date.isoformat(),
+                            binding_status=case_item.binding_status.value, exact_text=case_item.exact_text,
+                        ))
+                        yield ResearchActivity("precedent_retrieved", "Judicial authority retained", case_item.citation_label, {"question_id": question.id, "judgment_id": case_item.judgment_id, "chunk_id": authority_id, "paragraph_ids": [str(value) for value in case_item.paragraph_ids], "source_url": case_item.source_url})
+                        question_retrieved_any = True
+                    yield ResearchActivity("case_law_search_completed", "Judicial search complete", f"Retained {len(retained_cases)} precedent item(s).", {"question_id": question.id, "results": len(retained_cases)})
+                    yield ResearchActivity("precedent_comparison_completed", "Precedent comparison complete", f"{len(retained_cases)} relevant precedent item(s) retained.", {"question_id": question.id, "results": len(retained_cases)})
+
+                gap = _classify_gap(question, packet, coverage_service, iteration) if packet is not None else None
                 if gap:
                     # Deduplicate
                     if not _deduplicate_gaps(all_gaps, gap):
@@ -497,10 +543,11 @@ async def run_research_loop(
                 question.status = "complete"
                 question_states[question.id] = ResearchQuestionStatus.EXHAUSTED
 
+        case_law_authorities = [item for item in state.retrieved_authorities if item.source_type == "case_law"]
         state.retrieved_authorities = [
             LegalAuthority(id=chunk_id, title=item.citation_label, provenance=item.source_url, citation=item.citation_label)
             for chunk_id, item in authorities.items()
-        ]
+        ] + case_law_authorities
         state.research_gaps.extend(iteration_gaps)
         trace.gaps = [gap.id for gap in iteration_gaps]
 

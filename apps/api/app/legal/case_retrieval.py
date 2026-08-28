@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import re
+from uuid import UUID
+
+from app.legal.case_law import (
+    BindingStatus, CaseLawRetrievalPacket, CaseLawRetrievalResult, CaseLawSearchQuery,
+    CourtLevel, JudgmentChunk, PrecedentStatus, classify_binding_authority,
+    cosine_similarity,
+)
+from app.legal.case_repositories import CaseLawRepository
+from app.legal.embeddings import EmbeddingProvider
+from app.legal.models import StoredEmbedding
+
+
+def _tokens(text: str) -> set[str]:
+    stop = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "v", "vs", "versus"}
+    return {token for token in re.findall(r"[a-z0-9]+", text.casefold()) if len(token) > 1 and token not in stop}
+
+
+def _normalise_identity(text: str) -> str:
+    return " ".join(text.casefold().replace("versus", "v").replace("vs.", "v").replace("vs", "v").split())
+
+
+class CaseLawRetrievalService:
+    """Shared retrieval pattern: exact identity, lexical/dense candidates, then authority-aware reranking."""
+    def __init__(self, repository: CaseLawRepository, embedding_provider: EmbeddingProvider | None = None):
+        self.repository = repository
+        self.embedding_provider = embedding_provider
+
+    def _filtered(self, query: CaseLawSearchQuery) -> list[JudgmentChunk]:
+        chunks = self.repository.list_chunks()
+        return [chunk for chunk in chunks if
+            (not query.authority_types or chunk.authority_class in query.authority_types) and
+            (not query.court_levels or chunk.court_level in query.court_levels) and
+            (not query.court_ids or chunk.court_id in query.court_ids) and
+            (not query.decision_date_from or chunk.decision_date >= query.decision_date_from) and
+            (not query.decision_date_to or chunk.decision_date <= query.decision_date_to) and
+            (not query.case_name or _normalise_identity(query.case_name) in _normalise_identity(chunk.case_name)) and
+            (not query.citation or _normalise_identity(query.citation) in _normalise_identity(chunk.citation_label)) and
+            (not query.statute_refs or any(any(ref.casefold() in candidate.casefold() for candidate in chunk.statute_references) for ref in query.statute_refs)) and
+            (not query.precedent_status or chunk.precedent_status in query.precedent_status)
+        ]
+
+    async def search(self, query: CaseLawSearchQuery) -> CaseLawRetrievalPacket:
+        chunks = self._filtered(query)
+        if not chunks:
+            return CaseLawRetrievalPacket(query=query, results=[], candidates_considered=0, warnings=["No matching judicial authority found in the curated case-law corpus."])
+        query_identity = _normalise_identity(" ".join(filter(None, [query.query_text, query.case_name, query.citation])))
+        query_tokens = _tokens(query.query_text)
+        query_vector: list[float] | None = None
+        profile: str | None = None
+        if self.embedding_provider:
+            profile = self.embedding_provider.profile_id
+            if any(profile in chunk.embeddings for chunk in chunks):
+                query_vector = (await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0]
+        scored: list[tuple[float, JudgmentChunk, dict[str, float]]] = []
+        for chunk in chunks:
+            name_identity = _normalise_identity(chunk.case_name)
+            citation_identity = _normalise_identity(chunk.citation_label)
+            exact = 1.0 if name_identity in query_identity or query_identity in name_identity or any(token in query_identity for token in re.findall(r"\b(?:19|20)\d{2}\s+insc\s+\d+\b", citation_identity)) else 0.0
+            document_tokens = _tokens(f"{chunk.case_name} {chunk.citation_label} {chunk.retrieval_context} {' '.join(chunk.statute_references)}")
+            lexical = len(query_tokens & document_tokens) / max(len(query_tokens), 1)
+            dense = 0.0
+            if query_vector is not None and profile and profile in chunk.embeddings:
+                dense = max(0.0, cosine_similarity(query_vector, chunk.embeddings[profile].vector))
+            relevance = max(exact, 0.58 * lexical + 0.42 * dense)
+            statutory_overlap = 1.0 if query.statute_refs and any(any(ref.casefold() in candidate.casefold() for candidate in chunk.statute_references) for ref in query.statute_refs) else 0.0
+            court_signal = {CourtLevel.SUPREME_COURT: 1.0, CourtLevel.HIGH_COURT: 0.7, CourtLevel.TRIBUNAL: 0.45, CourtLevel.DISTRICT_COURT: 0.25, CourtLevel.OTHER: 0.1}[chunk.court_level]
+            status_signal = 0.0 if chunk.precedent_status == PrecedentStatus.UNKNOWN else (1.0 if chunk.precedent_status == PrecedentStatus.GOOD_LAW else -1.0 if chunk.precedent_status == PrecedentStatus.OVERRULED else -0.25)
+            provenance = 1.0 if ".gov.in" in chunk.source_url or "sci.gov.in" in chunk.source_url else 0.0
+            score = 0.72 * relevance + 0.10 * exact + 0.07 * statutory_overlap + 0.045 * court_signal + 0.025 * provenance + 0.02 * status_signal
+            signals = {"score": score, "relevance": relevance, "exact_identity": exact, "lexical": lexical, "dense": dense, "statutory_overlap": statutory_overlap, "court_level": court_signal, "precedent_status": status_signal, "official_provenance": provenance}
+            if exact or lexical >= 0.12 or dense >= 0.2:
+                scored.append((score, chunk, signals))
+        scored.sort(key=lambda item: (item[0], item[2]["relevance"], item[1].decision_date), reverse=True)
+        results: list[CaseLawRetrievalResult] = []
+        for rank, (_, chunk, signals) in enumerate(scored[:query.limit], 1):
+            judgment = getattr(self.repository, "judgments", {}).get(chunk.judgment_id)
+            court = getattr(self.repository, "courts", {}).get(chunk.court_id)
+            if not judgment or not court:
+                continue
+            binding = classify_binding_authority(court, query.current_case_jurisdiction)
+            warnings = []
+            if chunk.precedent_status == PrecedentStatus.UNKNOWN:
+                warnings.append("Later treatment has not been established by the curated corpus.")
+            if binding == BindingStatus.UNKNOWN:
+                warnings.append("Binding status is conservative because the current-case jurisdiction is unknown.")
+            results.append(CaseLawRetrievalResult(
+                rank=rank, judgment_id=chunk.judgment_id, chunk_id=chunk.chunk_id,
+                case_name=chunk.case_name, citation_label=chunk.citation_label, court=court,
+                decision_date=chunk.decision_date, bench_size=judgment.bench_size,
+                binding_status=binding, precedent_status=chunk.precedent_status,
+                paragraph_ids=chunk.paragraph_ids, exact_text=chunk.exact_text,
+                statute_references=chunk.statute_references, source_url=chunk.source_url,
+                provenance={"judgment_id": chunk.judgment_id, "version_id": str(chunk.version_id), "chunk_id": str(chunk.chunk_id), "paragraph_ids": ",".join(str(value) for value in chunk.paragraph_ids), "source_url": chunk.source_url},
+                relevance_signals=signals, warnings=warnings,
+            ))
+        warnings: list[str] = []
+        if self.embedding_provider and not any(self.embedding_provider.profile_id in c.embeddings for c in chunks):
+            warnings.append(f"Dense case-law retrieval unavailable: profile {self.embedding_provider.profile_id} has no judgment vectors; exact and lexical retrieval remained active.")
+        return CaseLawRetrievalPacket(query=query, results=results, candidates_considered=len(chunks), warnings=warnings)
+
+    async def embed_missing(self, batch_size: int = 16) -> int:
+        if not self.embedding_provider:
+            raise ValueError("Embedding provider is not configured.")
+        profile = self.embedding_provider.profile_id
+        missing = [chunk for chunk in self.repository.list_chunks() if profile not in chunk.embeddings]
+        for start in range(0, len(missing), batch_size):
+            batch = missing[start:start + batch_size]
+            vectors = await self.embedding_provider.embed_texts([item.retrieval_context for item in batch], input_type="passage")
+            for chunk, vector in zip(batch, vectors, strict=True):
+                space = self.embedding_provider.space(len(vector))
+                chunk.embeddings[profile] = StoredEmbedding(space=space, vector=vector)
+            self.repository.save_chunks(batch)
+        return len(missing)
+
+
+def validate_precedent_support(repository: CaseLawRepository, judgment_id: str, paragraph_ids: list[UUID], proposition: str, *, supporting_text: str | None = None) -> list[str]:
+    errors: list[str] = []
+    judgments = getattr(repository, "judgments", {})
+    paragraphs = getattr(repository, "paragraphs", {})
+    if judgment_id not in judgments:
+        errors.append("unknown_judgment")
+    unknown = [paragraph_id for paragraph_id in paragraph_ids if paragraph_id not in paragraphs or paragraphs[paragraph_id].judgment_id != judgment_id]
+    if unknown:
+        errors.append("unknown_paragraph")
+    if not proposition.strip() or not paragraph_ids:
+        errors.append("unsupported_holding")
+    elif supporting_text is not None:
+        source_tokens = _tokens(" ".join(paragraphs[p].text for p in paragraph_ids if p in paragraphs))
+        proposition_tokens = _tokens(proposition)
+        if not proposition_tokens or len(proposition_tokens & source_tokens) / len(proposition_tokens) < 0.2:
+            errors.append("unsupported_holding")
+    return errors

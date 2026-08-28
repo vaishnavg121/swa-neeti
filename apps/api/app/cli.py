@@ -15,12 +15,18 @@ from app.legal.services import LegalIngestionService, ProvenanceService
 from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery
 from app.legal.evaluation import EvaluationCase, evaluate
 from app.legal.validation import validate_parsed_nodes
+from app.legal.case_law import CaseLawSearchQuery, SUPREME_COURT_OF_INDIA
+from app.legal.case_registry import INITIAL_JUDGMENTS, registry_artifact_path
+from app.legal.case_repositories import SqliteCaseLawRepository
+from app.legal.case_retrieval import CaseLawRetrievalService
+from app.legal.case_services import JudgmentIngestionService
+from app.legal.case_evaluation import CaseLawEvaluationCase, evaluate_case_law
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="python -m app.cli legal")
     root.add_argument("legal", choices=["legal"])
-    root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate"])
+    root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate", "case-law-ingest", "case-law-stats", "case-law-search", "case-law-embed-missing", "case-law-evaluate"])
     root.add_argument("query", nargs="?")
     root.add_argument("--database", default="data/legal/corpus.sqlite3")
     root.add_argument("--document", choices=sorted(INITIAL_DOCUMENTS))
@@ -37,6 +43,34 @@ def parser() -> argparse.ArgumentParser:
 
 async def run(args: argparse.Namespace) -> int:
     repository = SqliteLegalCorpusRepository(Path(args.database)); command = args.command
+    if command.startswith("case-law-"):
+        case_repository = SqliteCaseLawRepository(Path(args.database))
+        if command == "case-law-ingest":
+            service = JudgmentIngestionService(case_repository)
+            failures = 0
+            for entry in INITIAL_JUDGMENTS:
+                path = registry_artifact_path(entry)
+                if not path.exists():
+                    print({"artifact": entry.artifact_name, "outcome": "missing"}); failures += 1; continue
+                try:
+                    result = await service.ingest_official_pdf(entry.judgment, SUPREME_COURT_OF_INDIA, path)
+                    print(result.model_dump(mode="json"))
+                except Exception as exc:
+                    print({"artifact": entry.artifact_name, "outcome": "failed", "error_type": type(exc).__name__, "error": str(exc)}); failures += 1
+            print(case_repository.stats()); return 1 if failures else 0
+        if command == "case-law-stats": print(case_repository.stats()); return 0
+        if args.profile == "nvidia": case_provider = NvidiaEmbeddingProvider(get_settings())
+        elif args.profile == "bge-m3": case_provider = BGEM3EmbeddingProvider()
+        else: case_provider = DeterministicEmbeddingProvider()
+        case_retrieval = CaseLawRetrievalService(case_repository, case_provider)
+        if command == "case-law-embed-missing": print({"embedded": await case_retrieval.embed_missing()}); return 0
+        if command == "case-law-evaluate":
+            fixture = Path(__file__).resolve().parent / "tests" / "fixtures" / "case_law_eval.json"
+            metrics = await evaluate_case_law(case_retrieval, [CaseLawEvaluationCase(**item) for item in json.loads(fixture.read_text())])
+            print(json.dumps(metrics, indent=2)); return 0
+        if not args.query: raise SystemExit("case-law-search requires a query")
+        packet = await case_retrieval.search(CaseLawSearchQuery(query_text=args.query, current_case_jurisdiction="India"))
+        print(packet.model_dump_json(indent=2)); return 0
     if command == "ingest":
         if not args.document or not args.file: raise SystemExit("ingest requires --document and --file")
         path, document = Path(args.file), INITIAL_DOCUMENTS[args.document]

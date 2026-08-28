@@ -7,10 +7,14 @@ from app.legal.repositories import InMemoryLegalCorpusRepository, SqliteLegalCor
 from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery, LegalRetrievalPacket
 from app.legal.embeddings import create_embedding_provider
 from app.core.config import get_settings
+from app.legal.case_law import CaseLawRetrievalPacket, CaseLawSearchQuery
+from app.legal.case_repositories import InMemoryCaseLawRepository, SqliteCaseLawRepository
+from app.legal.case_retrieval import CaseLawRetrievalService
 
 router = APIRouter(prefix="/api/legal", tags=["legal-debug"])
 _database_path = Path("data/legal/corpus.sqlite3")
 repository = SqliteLegalCorpusRepository(_database_path) if _database_path.exists() else InMemoryLegalCorpusRepository()
+case_repository = SqliteCaseLawRepository(_database_path) if _database_path.exists() else InMemoryCaseLawRepository()
 
 
 @router.get("/documents")
@@ -35,3 +39,21 @@ async def chunk(chunk_id: UUID) -> dict[str, object]:
 @router.post("/search", response_model=LegalRetrievalPacket)
 async def search(query: LegalSearchQuery) -> LegalRetrievalPacket:
     return await LegalRetrievalService(repository, create_embedding_provider(get_settings())).search(query)
+
+
+@router.get("/judgments")
+async def judgments() -> list[dict[str, object]]:
+    return [item.model_dump(mode="json") for item in case_repository.judgments.values()]
+
+
+@router.get("/judgments/{judgment_id}")
+async def judgment(judgment_id: str) -> dict[str, object]:
+    item = case_repository.judgments.get(judgment_id)
+    if not item: raise HTTPException(404, "Judgment not found.")
+    paragraph_count = sum(p.judgment_id == judgment_id for p in case_repository.paragraphs.values())
+    return {**item.model_dump(mode="json"), "paragraph_count": paragraph_count}
+
+
+@router.post("/case-law/search", response_model=CaseLawRetrievalPacket)
+async def search_case_law(query: CaseLawSearchQuery) -> CaseLawRetrievalPacket:
+    return await CaseLawRetrievalService(case_repository, create_embedding_provider(get_settings())).search(query)
