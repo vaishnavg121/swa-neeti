@@ -8,3 +8,7 @@ Unsupported M4 items are removed and recorded as warnings. Corpus gaps from M3 r
 # M5 regression
 
 M4 grounding and evidence-description safety remain covered by the offline regression suite. Expanded corpus retrieval does not change authority-ID validation or scenario material-fact provenance.
+
+## M8 relationships
+
+Primary and opposing arguments remain separate nodes connected to their issue by `ARGUES_FOR` or `ARGUES_AGAINST`. Factual support uses case facts/evidence; legal support uses statute or precedent edges. Contradictions retain their typed references. Material facts connect to issues, while case-turn scenarios are marked hypothetical and connect through `CHANGES_IF`/`RELEVANT_TO`; they are never presented as current facts.

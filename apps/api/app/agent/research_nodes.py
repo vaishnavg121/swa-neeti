@@ -189,6 +189,7 @@ class LLMBasedPreliminarySynthesis:
         ) or "No authorities."
         gaps_text = "\n".join(f"- {gap.description}: {gap.reason}" for gap in state.research_gaps) or "No gaps."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
+        matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if state.support_matrices else "No validated support matrix is available."
 
         user_prompt = f"""CASE SUMMARY: {state.case_summary}
 
@@ -205,6 +206,9 @@ UNRESOLVED FACTS:
 {missing_text}
 
 RESEARCH STATUS: {state.research_status.value}
+
+VALIDATED ISSUE SUPPORT MATRICES:
+{matrices_text}
 
 Produce a concise preliminary legal research analysis summary. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
 

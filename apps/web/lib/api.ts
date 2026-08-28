@@ -1,4 +1,4 @@
-import type { CaseState, StreamEvent } from "./types";
+import type { CaseDocument, CaseState, DocumentSource, EvidenceCard, ReasoningGraphSummary, StreamEvent } from "./types";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
 
@@ -33,3 +33,38 @@ export async function streamAnalysis(caseId: string, onEvent: (event: StreamEven
   }
 }
 
+export async function uploadCaseDocument(caseId: string, file: File) {
+  const mediaType = file.type || (file.name.toLowerCase().endsWith(".md") ? "text/markdown" : "text/plain");
+  const response = await fetch(`${API}/api/cases/${caseId}/documents`, { method: "POST", headers: { "Content-Type": mediaType, "X-Filename": encodeURIComponent(file.name) }, body: file });
+  if (!response.ok) { const payload = await response.json().catch(() => null) as { detail?: string } | null; throw new Error(payload?.detail ?? "The document could not be uploaded."); }
+  return response.json() as Promise<{ document: CaseDocument }>;
+}
+
+export async function listCaseDocuments(caseId: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/documents`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Documents could not be loaded.");
+  return (await response.json() as { documents: CaseDocument[] }).documents;
+}
+
+export async function getDocumentSource(caseId: string, documentId: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/documents/${documentId}/source`, { cache: "no-store" });
+  if (!response.ok) throw new Error("The extracted source could not be loaded.");
+  return response.json() as Promise<DocumentSource>;
+}
+
+export async function deleteCaseDocument(caseId: string, documentId: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/documents/${documentId}`, { method: "DELETE" });
+  if (!response.ok) throw new Error("The document could not be deleted.");
+}
+
+export async function listEvidenceCards(caseId: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/evidence`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Evidence could not be loaded.");
+  return (await response.json() as { evidence: EvidenceCard[] }).evidence;
+}
+
+export async function getReasoningGraph(caseId: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/reasoning-graph`, { cache: "no-store" });
+  if (!response.ok) throw new Error("The reasoning map is not available yet.");
+  return response.json() as Promise<ReasoningGraphSummary>;
+}

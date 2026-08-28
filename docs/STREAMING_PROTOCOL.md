@@ -33,3 +33,7 @@ The stream contains concise progress summaries, not prompt contents, tool calls,
 # M4 events
 
 After research, the stream may emit argument analysis, primary/opposing completion, contradiction check/detection, material-fact identification, scenario generation/case-turn identification, and balanced-assessment events. These are high-level progress messages, never chain-of-thought.
+
+## M8 events
+
+The bounded status stream adds `document_fact_reconciliation_started`, `document_fact_reconciled`, `reasoning_graph_build_started`, `reasoning_graph_build_completed`, `reasoning_graph_validation_started`, `reasoning_graph_validation_completed`, `support_matrix_started`, and `support_matrix_completed`. Metadata is limited to IDs, counts, statuses, and validation totals; source text and hidden reasoning are not streamed.

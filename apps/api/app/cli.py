@@ -25,12 +25,13 @@ from app.legal.case_evaluation import CaseLawEvaluationCase, evaluate_case_law
 from app.legal.evidence import EvidenceSearchQuery, EvidenceType, DocumentUploadRequest
 from app.legal.evidence_repositories import SqliteEvidenceRepository
 from app.legal.evidence_services import DocumentIngestionService, EvidenceRetrievalService
+from app.legal.reasoning_evaluation import run_m8_evaluation
 
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="python -m app.cli legal")
     root.add_argument("legal", choices=["legal"])
-    root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate", "case-law-ingest", "case-law-stats", "case-law-search", "case-law-embed-missing", "case-law-evaluate", "evidence-upload", "evidence-list", "evidence-search", "evidence-extract-facts", "evidence-link-fact", "evidence-stats"])
+    root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate", "case-law-ingest", "case-law-stats", "case-law-search", "case-law-embed-missing", "case-law-evaluate", "evidence-upload", "evidence-list", "evidence-search", "evidence-extract-facts", "evidence-link-fact", "evidence-stats", "reasoning-graph-evaluate"])
     root.add_argument("--query-text", default=None)
     root.add_argument("--database", default="../../data/legal/corpus.sqlite3")
     root.add_argument("--document", choices=sorted(INITIAL_DOCUMENTS))
@@ -50,6 +51,8 @@ def parser() -> argparse.ArgumentParser:
 
 async def run(args: argparse.Namespace) -> int:
     repository = SqliteLegalCorpusRepository(Path(args.database)); command = args.command
+    if command == "reasoning-graph-evaluate":
+        metrics = run_m8_evaluation(); print(json.dumps(metrics, indent=2)); return 0 if metrics["cases_passed"] == metrics["cases_total"] else 1
     if command.startswith("evidence-"):
         evidence_repository = SqliteEvidenceRepository(Path(args.database))
         if args.profile == "nvidia":

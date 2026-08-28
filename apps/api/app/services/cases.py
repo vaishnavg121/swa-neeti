@@ -8,6 +8,7 @@ from app.domain.models import CaseState, CaseStatus
 from app.providers.base import LLMProvider, LLMProviderError
 from app.repositories.cases import CaseRepository
 from app.schemas.events import AgentStreamEvent, StreamEventType
+from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler
 
 
 class CaseNotFoundError(KeyError):
@@ -15,8 +16,9 @@ class CaseNotFoundError(KeyError):
 
 
 class CaseService:
-    def __init__(self, repository: CaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None):
+    def __init__(self, repository: CaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None):
         self.repository, self.provider, self.retrieval_tool, self.adversarial_service = repository, provider, retrieval_tool, adversarial_service
+        self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler = reasoning_graph_builder, graph_validator, fact_reconciler
 
     async def create(self, intake: str, jurisdiction: str | None = None) -> CaseState:
         case = CaseState(raw_intake=intake, jurisdiction=jurisdiction)
@@ -32,7 +34,7 @@ class CaseService:
         case = await self.get(case_id)
         yield event(StreamEventType.CASE_CREATED, "case", "Case received", "The case workspace is ready for initial analysis.", case_id=str(case_id))
         try:
-            async for stream_event in execute_analysis(case, self.provider, self.retrieval_tool, self.adversarial_service):
+            async for stream_event in execute_analysis(case, self.provider, self.retrieval_tool, self.adversarial_service, self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler):
                 yield stream_event
             await self.repository.save(case)
         except LLMProviderError:

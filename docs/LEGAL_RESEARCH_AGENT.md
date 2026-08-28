@@ -35,4 +35,8 @@ Research actions are safe execution trace events, not chain-of-thought: planning
 Adversarial reasoning consumes only the M3 research packet. It does not launch a second retrieval loop or provide law from memory. Scenarios are conditional and preserve retained-authority provenance.
 # M5 coverage behavior
 
-Coverage is derived from actual document metadata through `CorpusCoverageService`. Because BSA and BNSS artifacts are not yet ingested, evidence and criminal-procedure branches remain explicit non-retryable corpus gaps. Adding those documents will unlock the domains without changes to the research loop.
+Coverage is derived from actual document metadata through `CorpusCoverageService`. The current eight-source central-law corpus includes BSA and BNSS. A branch becomes a non-retryable corpus gap only when its required domain is genuinely absent; adding a document unlocks that domain without changing agent logic.
+
+## M8 graph-aware synthesis
+
+After bounded legal and adversarial research, retained authority IDs are converted into typed statute/precedent edges. Unresolved authority labels are skipped. The preliminary synthesis receives validated issue support matrices and is not run when graph validation fails. Explicit citations and evidence quotations are checked again before the generated summary is retained.

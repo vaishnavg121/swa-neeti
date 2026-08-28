@@ -350,6 +350,9 @@ class CaseState(BaseModel):
     research_gaps: list[ResearchGap] = Field(default_factory=list)
     research_warnings: list[str] = Field(default_factory=list)
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
+    reasoning_graph_summary: dict[str, object] = Field(default_factory=dict)
+    support_matrices: list[dict[str, object]] = Field(default_factory=list)
+    analysis_stale: bool = False
     warnings: list[str] = Field(default_factory=list)
     status: CaseStatus = CaseStatus.DRAFT
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

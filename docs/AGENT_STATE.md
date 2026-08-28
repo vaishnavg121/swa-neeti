@@ -46,3 +46,7 @@ Only a material, issue-changing missing fact (for example, whether a transfer wa
 # M4 adversarial additions
 
 `CaseState` now carries `legal_arguments`, `argument_pairs`, `argument_assessments`, `material_fact_analyses`, `case_turn_scenarios`, and `balanced_assessments`. Existing `contradictions` remains backwards compatible and now supports typed references, materiality, authority IDs, and status.
+
+## M8 derived reasoning state
+
+`reasoning_graph_summary`, `support_matrices`, and `analysis_stale` record the validated graph revision and the compact issue views consumed by synthesis/frontend. Canonical facts, evidence, authorities, and scenarios remain in their existing fields. A document mutation marks the analysis stale; a successful graph validation clears it. Invalid graphs clear support matrices and block synthesis.

@@ -31,6 +31,7 @@ class EvidenceRepository(Protocol):
     def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateDocumentFact]: ...
     def save_fact_evidence_links(self, links: list[FactEvidenceLink]) -> None: ...
     def list_fact_evidence_links(self, case_id: UUID, fact_id: UUID | None = None) -> list[FactEvidenceLink]: ...
+    def delete_document(self, case_id: UUID, document_id: UUID) -> bool: ...
     def stats(self) -> dict[str, int]: ...
 
 
@@ -101,6 +102,22 @@ class InMemoryEvidenceRepository:
             "candidate_facts": len(self.candidate_facts),
             "fact_evidence_links": len(self.fact_evidence_links),
         }
+
+    def delete_document(self, case_id: UUID, document_id: UUID) -> bool:
+        document = self.documents.get(document_id)
+        if not document or document.case_id != case_id:
+            return False
+        version_ids = {key for key, value in self.versions.items() if value.case_id == case_id and value.document_id == document_id}
+        chunk_ids = {key for key, value in self.chunks.items() if value.case_id == case_id and value.document_id == document_id}
+        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and value.document_id == document_id}
+        del self.documents[document_id]
+        for key in version_ids: self.versions.pop(key, None)
+        for key in chunk_ids: self.chunks.pop(key, None)
+        for key in fact_ids: self.candidate_facts.pop(key, None)
+        for key, link in list(self.fact_evidence_links.items()):
+            if link.case_id == case_id and (link.fact_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_chunk_ids)):
+                self.fact_evidence_links.pop(key, None)
+        return True
 
 
 EVIDENCE_SCHEMA = """
@@ -197,5 +214,29 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
         for chunk in chunks:
             self._write("chunk", chunk, chunk.chunk_id)
 
+    def save_candidate_facts(self, facts: list[CandidateDocumentFact]) -> None:
+        super().save_candidate_facts(facts)
+        for fact in facts:
+            self._write("candidate_fact", fact, fact.fact_id)
+
+    def save_fact_evidence_links(self, links: list[FactEvidenceLink]) -> None:
+        super().save_fact_evidence_links(links)
+        for link in links:
+            self._write("fact_evidence_link", link, link.link_id)
+
     def close(self) -> None:
         self.connection.close()
+
+    def delete_document(self, case_id: UUID, document_id: UUID) -> bool:
+        document = self.documents.get(document_id)
+        if not document or document.case_id != case_id:
+            return False
+        version_ids = {key for key, value in self.versions.items() if value.case_id == case_id and value.document_id == document_id}
+        chunk_ids = {key for key, value in self.chunks.items() if value.case_id == case_id and value.document_id == document_id}
+        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and value.document_id == document_id}
+        link_ids = {key for key, link in self.fact_evidence_links.items() if link.case_id == case_id and (link.fact_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_chunk_ids))}
+        removed = super().delete_document(case_id, document_id)
+        targets = [("document", document_id), *[("version", key) for key in version_ids], *[("chunk", key) for key in chunk_ids], *[("candidate_fact", key) for key in fact_ids], *[("fact_evidence_link", key) for key in link_ids]]
+        self.connection.executemany("DELETE FROM evidence_records WHERE record_type = ? AND record_id = ?", [(kind, str(key)) for kind, key in targets])
+        self.connection.commit()
+        return removed

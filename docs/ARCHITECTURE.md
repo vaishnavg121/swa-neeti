@@ -41,6 +41,12 @@ All providers implement:
 
 Space isolation is strict: each profile maintains its own vector map on `LegalChunk.embeddings[profile_id]`. Retrieval only compares vectors within the same profile. Cross-profile queries are rejected by dimension/profile checks.
 
+## M8 unified reasoning layer
+
+The execution path now continues through evidence reconciliation, deterministic reasoning-graph construction, strict validation, support-matrix generation, and graph-aware preliminary synthesis. The graph is rebuilt from canonical case/evidence/legal repositories and identified by `graph_version` plus `source_revision`; no redundant derived graph database is required.
+
+The web/API boundary exposes document management, exact source inspection, evidence cards, graph summaries, support matrices, and bounded provenance traces. It never exposes vectors, local storage paths, prompts, or hidden reasoning. See `CASE_REASONING_GRAPH.md`, `DOCUMENT_EVIDENCE.md`, and `SECURITY.md`.
+
 ## BGE-M3 local provider (M5.2)
 
 - Model: BAAI/bge-m3 (loaded once per process lifecycle)

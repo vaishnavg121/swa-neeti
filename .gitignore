@@ -7,6 +7,8 @@ node_modules/
 .pnpm-store/
 coverage/
 data/legal/raw_sources/
+data/legal/raw_judgments/
+data/evidence/
 data/legal/normalized/
 apps/api/data/legal/raw_sources/
 *.sqlite3

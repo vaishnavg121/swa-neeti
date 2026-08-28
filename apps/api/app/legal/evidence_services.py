@@ -86,12 +86,9 @@ class DocumentIngestionService:
         self,
         request: DocumentUploadRequest,
     ) -> DocumentUploadResponse:
-        # Validate file
-        if not request.file_content:
-            raise ValueError("File content is empty")
-
-        if len(request.file_content) > 50 * 1024 * 1024:
-            raise ValueError("File size exceeds 50 MB limit")
+        validation_errors = self.extractor.validate(request.file_content, request.media_type)
+        if validation_errors:
+            raise ValueError("; ".join(validation_errors))
 
         sha256_hash = self._compute_hash(request.file_content)
 
@@ -171,6 +168,8 @@ class DocumentIngestionService:
             version.extraction_status = DocumentExtractionStatus.OCR_REQUIRED
             document.extraction_status = DocumentExtractionStatus.OCR_REQUIRED
             document.warnings.append("No extractable text found; OCR required")
+            self.repository.save_document(document)
+            self.repository.save_version(version)
             return
 
         version.extraction_status = DocumentExtractionStatus.EXTRACTED
@@ -378,9 +377,10 @@ class EvidenceRetrievalService:
         for chunk in chunks:
             lexical_score = self._lexical_score(query.query_text, chunk.normalized_text)
             dense_score = 0.0
-            if query_vector and chunk.embeddings:
-                profile = next(iter(chunk.embeddings))
-                dense_score = self._cosine_similarity(query_vector, chunk.embeddings[profile].vector)
+            if query_vector and self.embedding_provider:
+                stored = chunk.embeddings.get(self.embedding_provider.profile_id)
+                if stored and stored.space.dimension == len(query_vector):
+                    dense_score = self._cosine_similarity(query_vector, stored.vector)
 
             # Combined score
             score = 0.4 * lexical_score + 0.6 * dense_score

@@ -8,6 +8,7 @@ from app.agent.research_nodes import LLMBasedPreliminarySynthesis, run_research_
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
 from app.providers.base import LLMProvider
 from app.schemas.events import AgentStreamEvent, StreamEventType
+from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler, GroundedSynthesisValidator, SupportMatrixService
 
 
 def event(event_type: StreamEventType, stage: str, title: str, summary: str, **metadata: object) -> AgentStreamEvent:
@@ -19,6 +20,9 @@ async def execute_analysis(
     provider: LLMProvider,
     retrieval_tool: RestrictedLegalRetrievalTool | None = None,
     adversarial_service: AdversarialReasoningService | None = None,
+    reasoning_graph_builder: CaseReasoningGraphBuilder | None = None,
+    graph_validator: CaseReasoningGraphValidator | None = None,
+    fact_reconciler: DocumentFactReconciler | None = None,
 ) -> AsyncIterator[AgentStreamEvent]:
     """M3 graph: intake -> missing facts -> issue spotting -> research loop -> synthesis."""
     state.status = CaseStatus.ANALYZING
@@ -95,10 +99,41 @@ async def execute_analysis(
             async for activity in adversarial_service.run(state):
                 yield event(mapping[activity.kind], "adversarial_reasoning", activity.title, activity.summary, **activity.metadata)
 
-        synthesis = LLMBasedPreliminarySynthesis(provider)
-        yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "initial_summary", "Preparing preliminary research analysis", "Compiling the structured analysis with its authority links and limitations.")
-        summary_text = await synthesis.synthesize(state)
-        state.research_warnings.append(summary_text)
+        graph_is_valid = True
+        reasoning_graph = None
+        if reasoning_graph_builder and graph_validator and fact_reconciler:
+            yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Reconciling document facts", "Comparing candidate document facts with existing facts and unresolved questions.")
+            reconciliations = fact_reconciler.reconcile(state, reasoning_graph_builder.evidence_repository)
+            for item in reconciliations:
+                yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document fact reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_fact_id), status=item.status.value)
+            yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Connecting validated facts, evidence, legal authority, arguments, and uncertainties.")
+            reasoning_graph = reasoning_graph_builder.build(state, reconciliations)
+            yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Built {len(reasoning_graph.nodes)} nodes and {len(reasoning_graph.edges)} validated candidate relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
+            yield event(StreamEventType.REASONING_GRAPH_VALIDATION_STARTED, "reasoning_graph", "Validating reasoning map", "Checking identities, case isolation, provenance, and legal/factual support boundaries.")
+            validation = graph_validator.validate(reasoning_graph, reasoning_graph_builder.evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
+            graph_is_valid = validation.valid
+            state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
+            yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validation complete", "The reasoning map is valid." if validation.valid else "Unsupported graph relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)
+            if validation.valid:
+                state.analysis_stale = False
+                yield event(StreamEventType.SUPPORT_MATRIX_STARTED, "reasoning_graph", "Building issue support matrix", "Organising factual support, legal authority, arguments, and unresolved dependencies by issue.")
+                matrix_service = SupportMatrixService()
+                matrices = [matrix_service.generate(reasoning_graph, issue.id) for issue in state.legal_issues]
+                state.support_matrices = [item.model_dump(mode="json") for item in matrices]
+                yield event(StreamEventType.SUPPORT_MATRIX_COMPLETED, "reasoning_graph", "Issue support matrix complete", f"Prepared {len(matrices)} grounded issue view(s).", issues=len(matrices))
+            else:
+                state.support_matrices = []
+                state.research_warnings.append("Graph validation failed; graph-aware synthesis was blocked.")
+
+        if graph_is_valid:
+            synthesis = LLMBasedPreliminarySynthesis(provider)
+            yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "initial_summary", "Preparing preliminary research analysis", "Compiling the structured analysis with its authority links and limitations.")
+            summary_text = await synthesis.synthesize(state)
+            claim_validation = GroundedSynthesisValidator().validate(summary_text, state, reasoning_graph) if reasoning_graph else None
+            if claim_validation and not claim_validation.valid:
+                state.research_warnings.append("Generated synthesis contained unsupported citations or quotations and was rejected.")
+            else:
+                state.research_warnings.append(summary_text)
 
     state.status = CaseStatus.NEEDS_CLARIFICATION if state.missing_facts else CaseStatus.ANALYZED
     state.updated_at = datetime.now(timezone.utc)
