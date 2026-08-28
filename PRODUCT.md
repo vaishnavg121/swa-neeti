@@ -30,7 +30,7 @@ Swa Neeti (सवा नीति) is a legal case workspace that ingests a plai
 
 The meaningfully different mechanism: **Grounded case reasoning with zero fabrication guarantees**. Unlike general LLM legal tools, Swa Neeti:
 - Runs a deterministic multi-stage agent pipeline (intake → missing facts → issues → research → synthesis)
-- Retrieves only from a curated Indian legal corpus (Bharatiya Nyaya Sanhita 2023, Indian Contract Act 1872, Supreme Court judgments)
+- Retrieves only from a curated Indian legal corpus (8 central statutes + Supreme Court judgments)
 - Enforces provenance validation at the reasoning graph layer (invalid edges rejected, orphan references flagged)
 - Maintains strict case isolation — no evidence or authority leaks between cases
 - Exposes the full reasoning trace (facts → evidence → authority → arguments → synthesis) for audit
@@ -68,7 +68,7 @@ A neighboring product could not truthfully copy the combination of: deterministi
 - Document upload, chunking, candidate fact extraction, reconciliation
 
 **Technical constraints**:
-- Corpus currently limited to Indian central statutes (BNS 2023, Contract Act 1872) and Supreme Court case law — no evidence law, procedural law, limitation law, constitutional law, or High Court judgments unless uploaded
+- Corpus covers 8 Indian central statutes (Constitution of India; BNS 2023; BNSS 2023; BSA 2023; Indian Contract Act 1872; IT Act 2000; Limitation Act 1963; Consumer Protection Act 2019) and Supreme Court case law — no High Court judgments, tribunal decisions, or state-level legislation unless uploaded
 - Dense indexing requires local BGE-M3 (transformers + torch); falls back to lexical-only with warning
 - 50MB upload limit per document
 - No authentication/authorization in current build (single-user local)
@@ -77,7 +77,7 @@ A neighboring product could not truthfully copy the combination of: deterministi
 **Explicitly undecided**:
 - Production deployment target (Vercel, Docker, Railway, etc.)
 - Multi-user / authentication model
-- Extended corpus coverage (High Courts, tribunals, evidence law, procedural law)
+- Extended corpus coverage (High Courts, tribunals, state legislation, subordinate legislation)
 - Internationalization beyond Indian legal system
 - Real-time collaboration features
 
@@ -101,14 +101,22 @@ A neighboring product could not truthfully copy the combination of: deterministi
 ## Evidence on Hand
 
 **Real content**:
-- Indian legal corpus: Bharatiya Nyaya Sanhita 2023 (full text, hierarchical), Indian Contract Act 1872 (full text)
-- Supreme Court of India judgments (sample set with paragraph-level provenance)
+- Indian legal corpus (8 central statutes, full text, hierarchical):
+  - Constitution of India
+  - Bharatiya Nyaya Sanhita, 2023 (BNS)
+  - Bharatiya Nagarik Suraksha Sanhita, 2023 (BNSS)
+  - Bharatiya Sakshya Adhiniyam, 2023 (BSA)
+  - Indian Contract Act, 1872
+  - Information Technology Act, 2000
+  - Limitation Act, 1963
+  - Consumer Protection Act, 2019
+- Supreme Court of India judgments (official registry: 19+ curated judgments with paragraph-level provenance)
 - BGE-M3 embeddings (1024-dim) for dense retrieval when local model available
 
 **Absences future work must not fabricate**:
 - No testimonials, case studies, or customer logos
 - No pricing, licensing, or deployment claims
-- No High Court judgments, tribunal decisions, evidence law (Bharatiya Sakshya Adhiniyam), procedural law (BNSS/CrPC/CPC), limitation law, or constitutional law unless explicitly added to corpus
+- No High Court judgments, tribunal decisions, or state-level legislation unless explicitly added to corpus
 - No user-generated content beyond case intake and uploaded evidence
 
 ## Product Principles
