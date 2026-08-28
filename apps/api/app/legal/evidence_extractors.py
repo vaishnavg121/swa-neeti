@@ -110,6 +110,16 @@ def chunk_text(
     overlap_chars: int = 200,
 ) -> list[str]:
     """Split text into overlapping chunks."""
+    if max_chars <= 0:
+        raise ValueError("max_chars must be strictly positive")
+    if overlap_chars < 0:
+        raise ValueError("overlap_chars must be non-negative")
+    if overlap_chars >= max_chars:
+        raise ValueError("overlap_chars must be strictly less than max_chars")
+
+    if not text:
+        return []
+
     if len(text) <= max_chars:
         return [text]
 
@@ -125,7 +135,15 @@ def chunk_text(
             if break_point > start:
                 end = break_point + 1
         chunks.append(text[start:end])
-        start = end - overlap_chars
-        if start >= len(text):
+        
+        if end >= len(text):
             break
+            
+        next_start = end - overlap_chars
+        # Defensive progress invariant: must make strict forward progress
+        if next_start <= start:
+            next_start = start + 1
+            
+        start = next_start
+        
     return chunks
