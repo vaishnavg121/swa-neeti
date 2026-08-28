@@ -20,6 +20,7 @@ class NvidiaProvider:
         self._timeout = settings.llm_timeout_seconds
 
     async def structured(self, *, system_prompt: str, user_prompt: str, schema: type[T]) -> T:
+        schema_json = json.dumps(schema.model_json_schema())
         payload = {
             "model": self._model,
             "temperature": 0.1,
@@ -27,7 +28,7 @@ class NvidiaProvider:
                 {"role": "system", "content": system_prompt},
                 {
                     "role": "user",
-                    "content": f"{user_prompt}\n\nReturn JSON matching this schema exactly:\n{json.dumps(schema.model_json_schema())}",
+                    "content": f"{user_prompt}\n\nReturn ONLY the JSON object with the actual values filled in (not the schema). Match this schema exactly:\n{schema_json}",
                 },
             ],
             "response_format": {"type": "json_object"},
