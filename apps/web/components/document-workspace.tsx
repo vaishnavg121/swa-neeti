@@ -27,7 +27,7 @@ export function DocumentWorkspace({ caseId, caseState }: { caseId: string | null
 
   async function upload(file: File) {
     if (!caseId) return;
-    setBusy(`Uploading and validating ${file.name}`); setError(null);
+    setBusy(`Uploading ${file.name}; validation, extraction, and local indexing run before it is ready`); setError(null);
     try { await uploadCaseDocument(caseId, file); await refresh(); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Upload failed."); }
     finally { setBusy(null); }

@@ -162,7 +162,15 @@ class DocumentIngestionService:
         )
 
         extractor = EvidenceTextExtractor()
-        extracted = extractor.extract(artifact)
+        try:
+            extracted = extractor.extract(artifact)
+        except Exception:
+            version.extraction_status = DocumentExtractionStatus.FAILED
+            document.extraction_status = DocumentExtractionStatus.FAILED
+            document.warnings.append("Text extraction failed; no evidence was indexed.")
+            self.repository.save_document(document)
+            self.repository.save_version(version)
+            return
 
         if not extracted.has_extractable_text:
             version.extraction_status = DocumentExtractionStatus.OCR_REQUIRED
@@ -208,17 +216,20 @@ class DocumentIngestionService:
 
         # Generate embeddings if provider available
         if self.embedding_provider and chunks:
-            texts = [c.normalized_text for c in chunks]
-            vectors = await self.embedding_provider.embed_texts(texts, input_type="passage")
-            for chunk, vector in zip(chunks, vectors, strict=True):
-                from app.legal.models import EmbeddingSpace
-                space = EmbeddingSpace(
-                    profile_id=self.embedding_provider.profile_id,
-                    provider=self.embedding_provider.provider,
-                    model=self.embedding_provider.model,
-                    dimension=len(vector),
-                )
-                chunk.embeddings[space.profile_id] = StoredEmbedding(space=space, vector=vector)
+            try:
+                texts = [c.normalized_text for c in chunks]
+                vectors = await self.embedding_provider.embed_texts(texts, input_type="passage")
+                for chunk, vector in zip(chunks, vectors, strict=True):
+                    from app.legal.models import EmbeddingSpace
+                    space = EmbeddingSpace(
+                        profile_id=self.embedding_provider.profile_id,
+                        provider=self.embedding_provider.provider,
+                        model=self.embedding_provider.model,
+                        dimension=len(vector),
+                    )
+                    chunk.embeddings[space.profile_id] = StoredEmbedding(space=space, vector=vector)
+            except Exception:
+                document.warnings.append("Dense evidence indexing failed; lexical evidence retrieval remains active.")
 
         self.repository.save_chunks(chunks)
 
