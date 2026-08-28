@@ -4,6 +4,8 @@ import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from pydantic import BaseModel
+
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     AuthoritySupport,
@@ -22,6 +24,10 @@ from app.domain.models import (
     ResearchSufficiency,
     SufficiencyLevel,
 )
+
+
+class PreliminarySynthesisOutput(BaseModel):
+    summary: str
 from app.legal.repositories import CorpusCoverageService, InMemoryLegalCorpusRepository
 from app.legal.retrieval import LegalRetrievalPacket, LegalRetrievalResult, LegalSearchQuery
 from app.legal.case_law import CaseLawSearchQuery
@@ -212,11 +218,12 @@ VALIDATED ISSUE SUPPORT MATRICES:
 
 Produce a concise preliminary legal research analysis summary. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
 
-        return await self.provider.structured(
+        result = await self.provider.structured(
             system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
             user_prompt=user_prompt,
-            schema=str,
+            schema=PreliminarySynthesisOutput,
         )
+        return result.summary
 
 
 async def generate_search_queries(

@@ -2,6 +2,7 @@ import re
 from uuid import uuid4
 
 from app.agent.nodes import IntakeExtraction, IssueSpottingOutput, MissingFactsOutput
+from app.agent.research_nodes import PreliminarySynthesisOutput
 from app.domain.models import (
     AuthoritySupport,
     CaseEvent,
@@ -38,6 +39,8 @@ class DeterministicProvider:
             return self._issue_analysis(text, user_prompt)
         if schema is ResearchSufficiency:
             return self._sufficiency(text, user_prompt)
+        if schema is PreliminarySynthesisOutput:
+            return PreliminarySynthesisOutput(summary=self._synthesis(text, user_prompt))
         if schema is str:
             return self._synthesis(text, user_prompt)
         raise ValueError(f"Unsupported schema: {schema.__name__}")
