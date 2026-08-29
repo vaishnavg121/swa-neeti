@@ -1,6 +1,20 @@
 import type { CaseDocument, CaseState, DocumentSource, EvidenceCard, ReasoningGraphSummary, StreamEvent } from "./types";
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+export function getApiBaseUrl() {
+  const url = process.env.NEXT_PUBLIC_API_BASE_URL;
+  if (url && url.trim() !== "") {
+    let cleanUrl = url.trim().replace(/\/+$/, "");
+    // On Windows, localhost can resolve to IPv6 ::1, which FastAPI might not be listening on.
+    // Replace localhost with 127.0.0.1 to ensure IPv4 resolution hits the backend.
+    if (cleanUrl.includes("localhost")) {
+      cleanUrl = cleanUrl.replace("localhost", "127.0.0.1");
+    }
+    return cleanUrl;
+  }
+  return "http://127.0.0.1:8000";
+}
+
+const API = getApiBaseUrl();
 
 export async function createCase(intake: string) {
   const response = await fetch(`${API}/api/cases`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ intake }) });

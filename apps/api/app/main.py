@@ -7,7 +7,7 @@ from app.api.legal_routes import router as legal_router
 app = FastAPI(title="Swa Neeti API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

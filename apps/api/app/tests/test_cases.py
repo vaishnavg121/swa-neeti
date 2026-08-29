@@ -86,3 +86,16 @@ def test_http_sse_endpoint_emits_terminal_event() -> None:
     assert "event: facts_extracted" in body
     assert "event: analysis_completed" in body
     app.dependency_overrides.clear()
+
+def test_cors_preflight_allows_any_origin() -> None:
+    client = TestClient(app)
+    response = client.options(
+        "/api/cases",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "Content-Type",
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "*"
