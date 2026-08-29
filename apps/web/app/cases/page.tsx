@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { FileText, Upload, X, Spinner } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { createCase, uploadCaseDocument } from "@/lib/api";
-import { streamAnalysis } from "@/lib/api";
-import type { CaseState, StreamEvent } from "@/lib/types";
+import type { StreamEvent } from "@/lib/types";
 
 const acceptedTypes = ".pdf,.txt,.md,text/plain,text/markdown,application/pdf";
 
@@ -23,8 +22,6 @@ export default function NewCasePage() {
   const [dragging, setDragging] = useState(false);
   const [stage, setStage] = useState<"composer" | "transition" | "conversation">("composer");
   const [caseId, setCaseId] = useState<string | null>(null);
-  const [_events, setEvents] = useState<StreamEvent[]>([]);
-  const [_caseState, setCaseState] = useState<CaseState | null>(null);
 
   const handleDragEnter = (e: DragEvent) => { e.preventDefault(); setDragging(true); };
   const handleDragOver = (e: DragEvent) => { e.preventDefault(); };
@@ -83,11 +80,6 @@ export default function NewCasePage() {
       for (const file of files) {
         await uploadCaseDocument(created.case_id, file);
       }
-      await streamAnalysis(created.case_id, (event) => {
-        setEvents(prev => [...prev, event]);
-      });
-      const finalState = await getCase(created.case_id);
-      setCaseState(finalState);
       setStage("conversation");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Analysis could not be started.");
@@ -99,13 +91,13 @@ export default function NewCasePage() {
 
   useEffect(() => {
     if (stage === "conversation" && caseId) {
-      router.push(`/cases/${caseId}`);
+      router.push(`/cases/${caseId}?start=true`);
     }
   }, [stage, caseId, router]);
 
   if (stage === "composer") {
     return (
-      <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+      <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8 bg-shell-bg text-text-primary">
         <header className="mb-10 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-lg font-black text-shell-bg">S</span>
@@ -199,7 +191,7 @@ export default function NewCasePage() {
 
   if (stage === "transition") {
     return (
-      <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8 flex items-center justify-center">
+      <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8 flex items-center justify-center bg-shell-bg text-text-primary">
         <div className="text-center animate-lift">
           <Spinner className="h-10 w-10 mx-auto text-accent animate-spin mb-4" />
           <p className="text-body text-text-secondary">Preparing your case workspace…</p>
@@ -209,18 +201,11 @@ export default function NewCasePage() {
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8 flex items-center justify-center">
+    <main className="mx-auto min-h-screen max-w-3xl px-4 py-12 sm:px-6 lg:px-8 flex items-center justify-center bg-shell-bg text-text-primary">
       <div className="text-center animate-lift">
         <Spinner className="h-10 w-10 mx-auto text-accent animate-spin mb-4" />
         <p className="text-body text-text-secondary">Loading case workspace…</p>
       </div>
       </main>
     );
-  }
-
-async function getCase(caseId: string) {
-  const API = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
-  const response = await fetch(`${API}/api/cases/${caseId}`, { cache: "no-store" });
-  if (!response.ok) throw new Error("The case analysis could not be loaded.");
-  return (await response.json() as { case: CaseState }).case;
 }

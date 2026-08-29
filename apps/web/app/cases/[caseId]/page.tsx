@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Spinner, CaretLeft, CaretRight } from "@phosphor-icons/react";
 import { CaseInspector } from "@/components/inspector/CaseInspector";
 import { ConversationView } from "@/components/case-workspace/ConversationView";
@@ -12,6 +12,7 @@ import type { CaseState, StreamEvent, CaseDocument } from "@/lib/types";
 export default function CaseWorkspacePage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const caseId = params.caseId as string;
 
   const [caseState, setCaseState] = useState<CaseState | null>(null);
@@ -22,23 +23,6 @@ export default function CaseWorkspacePage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [activeInspectorTab, setActiveInspectorTab] = useState<"sources" | "evidence" | "law" | "reasoning">("sources");
-
-  useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const state = await getCaseApi(caseId);
-        setCaseState(state);
-        const docs = await listCaseDocuments(caseId);
-        setDocuments(docs);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Could not load case.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [caseId]);
 
   const startAnalysis = useCallback(async (_intake: string) => {
     setLoading(true);
@@ -53,8 +37,30 @@ export default function CaseWorkspacePage() {
       setDocuments(docs);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Analysis could not be completed.");
+    } finally {
+      setLoading(false);
     }
   }, [caseId]);
+
+  useEffect(() => {
+    async function load() {
+      setLoading(true);
+      try {
+        const state = await getCaseApi(caseId);
+        setCaseState(state);
+        const docs = await listCaseDocuments(caseId);
+        setDocuments(docs);
+        if (state.status === "pending" || searchParams.get("start") === "true") {
+          startAnalysis("");
+        }
+      } catch (caught) {
+        setError(caught instanceof Error ? caught.message : "Could not load case.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [caseId, startAnalysis, searchParams]);
 
   const handleUpload = async (file: File) => {
     try {
