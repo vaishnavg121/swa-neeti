@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { FileText, Upload, X, Spinner } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/Button";
 import { createCase, uploadCaseDocument } from "@/lib/api";
-import type { StreamEvent } from "@/lib/types";
 
 const acceptedTypes = ".pdf,.txt,.md,text/plain,text/markdown,application/pdf";
 

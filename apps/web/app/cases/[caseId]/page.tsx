@@ -24,7 +24,8 @@ export default function CaseWorkspacePage() {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [activeInspectorTab, setActiveInspectorTab] = useState<"sources" | "evidence" | "law" | "reasoning">("sources");
 
-  const startAnalysis = useCallback(async (_intake: string) => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const startAnalysis = useCallback(async (intake: string) => {
     setLoading(true);
     setError(null);
     try {
