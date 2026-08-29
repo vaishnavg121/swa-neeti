@@ -1,4 +1,4 @@
-export type StreamEvent = { type: string; stage: string; title: string; summary: string; timestamp: string; metadata: Record<string, unknown> };
+export type StreamEvent = { type: string; stage: string; title: string; summary: string; timestamp: string; metadata: Record<string, unknown> & { _dedupedCount?: number } };
 export type MissingFact = { id: string; question: string; reason: string; materiality: "low" | "medium" | "high" };
 export type LegalIssue = { id: string; category: string; explanation: string; confidence: string; preliminary: boolean; requires_authoritative_research: boolean };
 export type CaseState = {
