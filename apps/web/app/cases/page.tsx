@@ -14,7 +14,9 @@ export default function NewCasePage() {
   const router = useRouter();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [intake, setIntake] = useState("");
+  const exampleText = "I transferred ₹3 lakh to a friend who promised to return it in three months. It has been eight months and he refuses. I have the bank transfer record and WhatsApp messages.";
+  
+  const [intake, setIntake] = useState(exampleText);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -23,8 +25,6 @@ export default function NewCasePage() {
   const [caseId, setCaseId] = useState<string | null>(null);
   const [_events, setEvents] = useState<StreamEvent[]>([]);
   const [_caseState, setCaseState] = useState<CaseState | null>(null);
-
-  const exampleText = "I transferred ₹3 lakh to a friend who promised to return it in three months. It has been eight months and he refuses. I have the bank transfer record and WhatsApp messages.";
 
   const handleDragEnter = (e: DragEvent) => { e.preventDefault(); setDragging(true); };
   const handleDragOver = (e: DragEvent) => { e.preventDefault(); };
@@ -131,7 +131,6 @@ export default function NewCasePage() {
               onChange={(e) => setIntake(e.target.value)}
               required
               minLength={20}
-              defaultValue={exampleText}
               aria-label="Case description"
               placeholder="Describe what happened, who was involved, when it occurred, what evidence you have, and what you want to understand."
               className="h-56 w-full resize-y rounded-base border border-border-default bg-surface-base p-4 text-body leading-6 text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent focus:ring-2 focus:ring-accent/20 mb-6"
