@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Scales } from "@phosphor-icons/react";
 import { AnalysisWorkspace } from "@/components/analysis-workspace";
 import { CaseComposer } from "@/components/case-composer";
 import { InlineResearchPanel } from "@/components/inline-research-panel";
@@ -109,18 +110,20 @@ export default function Home() {
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-7 flex items-center justify-between">
+      <header className="mb-8 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-400 text-lg font-black text-slate-950">S</span>
+          <div className="grid h-10 w-10 place-items-center rounded-lg bg-accent-brass">
+            <Scales className="h-6 w-6 text-shell-bg" aria-hidden="true" />
+          </div>
           <div>
-            <p className="text-base font-semibold text-white">Swa Neeti</p>
-            <p className="text-xs text-slate-500">Legal case workspace</p>
+            <p className="text-lg font-display font-semibold tracking-tight text-text-primary">Swa.Neeti</p>
+            <p className="text-xs text-text-muted">Legal case workspace</p>
           </div>
         </div>
-        <span className="rounded-full border border-slate-800 px-3 py-1 text-xs text-slate-400">Grounded case reasoning</span>
+        <span className="rounded-full border border-border-subtle px-3 py-1 text-[11px] font-medium text-text-muted">Grounded case reasoning</span>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(19rem,0.8fr)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(22rem,0.8fr)]">
         <div className="space-y-5">
           <CaseComposer
             caseId={caseId}

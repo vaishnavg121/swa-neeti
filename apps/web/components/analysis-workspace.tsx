@@ -1,10 +1,19 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { Scales, FileText, Question, Flag, ChatCircle, Gavel, MagnifyingGlass, ArrowCounterClockwise } from "@phosphor-icons/react";
 import type { CaseState, MissingFact } from "@/lib/types";
 
-const tabs = ["Facts", "Questions", "Issues", "Arguments", "Case turns", "Evidence", "Sources"] as const;
-type Tab = (typeof tabs)[number];
+const tabs = [
+  { id: "Facts", label: "Facts", icon: FileText },
+  { id: "Questions", label: "Questions", icon: Question },
+  { id: "Issues", label: "Issues", icon: Flag },
+  { id: "Arguments", label: "Arguments", icon: ChatCircle },
+  { id: "Case turns", label: "Case turns", icon: ArrowCounterClockwise },
+  { id: "Evidence", label: "Evidence", icon: MagnifyingGlass },
+  { id: "Sources", label: "Sources", icon: Gavel },
+] as const;
+type Tab = (typeof tabs)[number]["id"];
 
 interface ActiveQuestion extends MissingFact {
   quickReplies?: { label: string; value: string; icon?: React.ReactNode }[];
@@ -38,49 +47,52 @@ export function AnalysisWorkspace({
 
   if (!caseState) {
     return (
-      <section className="rounded-2xl border border-dashed border-slate-700 bg-slate-950/30 p-8 text-center">
-        <p className="text-sm text-slate-500">Your structured case analysis will appear here after you begin.</p>
+      <section className="rounded-xl border border-border-subtle bg-surface-base/50 p-10 text-center">
+        <Scales className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
+        <p className="text-sm text-text-muted">Your structured case analysis will appear here after you begin.</p>
       </section>
     );
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/50">
-      <div className="border-b border-slate-800 px-5 pt-5">
+    <section className="rounded-xl border border-border-default bg-surface-base">
+      <div className="border-b border-border-subtle px-5 pt-5 pb-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">Case analysis</p>
-            <h2 className="mt-2 text-xl font-semibold text-white">Based on the facts currently provided</h2>
-            <p className="mt-2 pb-5 text-sm leading-6 text-slate-400">{caseState.case_summary}</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-brass">Case analysis</p>
+            <h2 className="mt-1.5 text-xl font-display font-semibold text-text-primary">Based on the facts currently provided</h2>
+            <p className="mt-2 text-sm leading-6 text-text-secondary">{caseState.case_summary}</p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {isNeedsClarification && (
-              <span className="rounded-full border border-amber-700/60 bg-amber-950/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-amber-300">
+              <span className="rounded-full border border-semantic-missing/40 bg-semantic-missing/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-semantic-missing">
                 Clarification needed
               </span>
             )}
             {isAnalysisComplete && !isNeedsClarification && (
-              <span className="rounded-full border border-emerald-900/60 bg-emerald-950/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              <span className="rounded-full border border-semantic-success/40 bg-semantic-success/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-semantic-success">
                 Analysis complete
               </span>
             )}
             {!isAnalysisComplete && !isNeedsClarification && (
-              <span className="rounded-full border border-sky-700/60 bg-sky-950/20 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-sky-300">
+              <span className="rounded-full border border-semantic-analysis/40 bg-semantic-analysis/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-semantic-analysis">
                 Research in progress
               </span>
             )}
           </div>
         </div>
-        <div className="-mb-px flex gap-5 overflow-auto">
+        <div className="mt-4 -mb-px flex gap-1 overflow-auto">
           {tabs.map((item) => (
             <button
-              key={item}
-              onClick={() => setTab(item)}
-              className={`border-b-2 px-0.5 py-3 text-sm font-medium transition ${
-                tab === item ? "border-sky-400 text-sky-300" : "border-transparent text-slate-500 hover:text-slate-300"
+              key={item.id}
+              onClick={() => setTab(item.id as Tab)}
+              className={`border-b-2 px-3 py-2.5 text-sm font-medium transition whitespace-nowrap ${
+                tab === item.id
+                  ? "border-accent-brass text-text-primary"
+                  : "border-transparent text-text-muted hover:text-text-secondary"
               }`}
             >
-              {item}
+              {item.label}
             </button>
           ))}
         </div>
@@ -94,7 +106,7 @@ export function AnalysisWorkspace({
         />
       )}
 
-      <div className="min-h-64 p-5">
+      <div className="p-5">
         <TabContent
           tab={tab}
           caseState={caseState}
@@ -117,27 +129,27 @@ function ClarificationBanner({
   onDismiss: () => void;
 }) {
   return (
-    <div className="border-b border-amber-900/50 bg-amber-950/10 px-5 py-4">
+    <div className="border-b border-semantic-missing/30 bg-semantic-missing/5 px-5 py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">Clarification needed</span>
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-semantic-missing">Clarification needed</span>
             <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
               question.materiality === "high"
-                ? "border-rose-900/60 bg-rose-950/20 text-rose-300"
+                ? "border-semantic-error/50 bg-semantic-error/10 text-semantic-error"
                 : question.materiality === "medium"
-                ? "border-amber-700/60 bg-amber-950/20 text-amber-300"
-                : "border-slate-700 bg-slate-800 text-slate-400"
+                ? "border-semantic-missing/50 bg-semantic-missing/10 text-semantic-missing"
+                : "border-border-subtle bg-surface-base text-text-muted"
             }`}>
               {question.materiality}
             </span>
           </div>
-          <p className="text-sm font-medium text-amber-100">{question.question}</p>
-          <p className="mt-1 text-xs text-slate-400">Why it matters: {question.reason}</p>
+          <p className="text-sm font-medium text-text-primary">{question.question}</p>
+          <p className="mt-1 text-xs text-text-muted">Why it matters: {question.reason}</p>
         </div>
         <button
           onClick={onDismiss}
-          className="flex-shrink-0 p-1.5 rounded-base hover:bg-slate-800 transition text-slate-500"
+          className="flex-shrink-0 p-1.5 rounded-base hover:bg-surface-raised transition text-text-muted"
           aria-label="Dismiss question"
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -146,16 +158,16 @@ function ClarificationBanner({
           </svg>
         </button>
       </div>
-      {question.quickReplies?.length ? (
+      {question.quickReplies && question.quickReplies.length > 0 ? (
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick replies">
           {question.quickReplies.map((option, index) => (
             <button
               key={`${option.value}-${index}`}
               type="button"
               onClick={() => onAnswer(question.id, option.value)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-slate-700 bg-slate-900/50 text-sm font-medium text-slate-300 hover:border-sky-400 hover:bg-sky-950/20 hover:text-sky-300 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition"
             >
-              {option.icon && <span className="flex-shrink-0" aria-hidden="true">{option.icon}</span>}
+              {option.icon && <span className="flex-shrink-0 text-accent-brass" aria-hidden="true">{option.icon}</span>}
               {option.label}
             </button>
           ))}
@@ -165,7 +177,7 @@ function ClarificationBanner({
           <input
             type="text"
             placeholder="Type your answer…"
-            className="flex-1 rounded-base border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+            className="flex-1 rounded-base border border-border-subtle bg-surface-base px-3 py-2 text-sm text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-brass focus:ring-2 focus:ring-accent-brass/20"
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 const target = e.target as HTMLInputElement;
@@ -185,7 +197,7 @@ function ClarificationBanner({
                 input.value = "";
               }
             }}
-            className="px-4 py-2 rounded-base bg-sky-400 text-shell-bg text-sm font-medium hover:bg-sky-300 transition"
+            className="px-4 py-2 rounded-base bg-accent-brass text-shell-bg text-sm font-medium hover:bg-accent-brass-light transition"
           >
             Send
           </button>
@@ -211,14 +223,22 @@ function TabContent({
   if (tab === "Facts") {
     return (
       <div className="space-y-3">
-        {caseState.established_facts.map((fact) => (
-          <article key={fact.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-            <p className="text-sm leading-6 text-slate-200">{fact.statement}</p>
-            <p className="mt-2 text-xs text-slate-500">Stated in the case description</p>
+        {caseState.established_facts.map((fact, index) => (
+          <article key={fact.id} className="border-l-2 border-semantic-fact/30 pl-4 py-3 bg-surface-raised/50">
+            <div className="flex items-start gap-3">
+              <span className="flex-shrink-0 text-xs font-semibold text-semantic-fact/60 w-8 text-right">{String(index + 1).padStart(2, "0")}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm leading-6 text-text-primary">{fact.statement}</p>
+                <p className="mt-1.5 text-xs text-text-muted">Stated in the case description</p>
+              </div>
+            </div>
           </article>
         ))}
         {caseState.disputed_facts.length > 0 && (
-          <p className="text-sm text-slate-400">Disputed facts are shown separately when identified.</p>
+          <p className="text-sm text-text-muted">Disputed facts are shown separately when identified.</p>
+        )}
+        {caseState.established_facts.length === 0 && (
+          <Empty text="No facts have been extracted yet." />
         )}
       </div>
     );
@@ -230,10 +250,10 @@ function TabContent({
     return (
       <div className="space-y-3">
         {hasActiveQuestion && (
-          <p className="text-xs text-sky-300">One question is shown above. Answer it there or dismiss to see it here.</p>
+          <p className="text-xs text-semantic-analysis">One question is shown above. Answer it there or dismiss to see it here.</p>
         )}
         {isNeedsClarification && missingFactsForDisplay.length === 0 && caseState.missing_facts.length > 0 && (
-          <p className="text-sm font-medium text-amber-300">
+          <p className="text-sm font-medium text-semantic-missing">
             The analysis requires additional information to proceed. Answer the question above to continue.
           </p>
         )}
@@ -241,23 +261,22 @@ function TabContent({
           missingFactsForDisplay.map((fact) => (
             <article
               key={fact.id}
-              className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4"
+              className="border-l-2 border-semantic-missing/30 pl-4 py-3 bg-semantic-missing/5 cursor-pointer transition hover:bg-semantic-missing/10"
               onClick={() =>
                 onSetActiveQuestion({
                   ...fact,
                   quickReplies: getQuickRepliesForFact(fact),
                 })
               }
-              style={{ cursor: "pointer" }}
             >
               <div className="flex items-start justify-between gap-4">
-                <p className="text-sm font-medium leading-6 text-amber-100">{fact.question}</p>
-                <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                <p className="text-sm font-medium text-text-primary">{fact.question}</p>
+                <span className="rounded-full border border-semantic-missing/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-semantic-missing">
                   {fact.materiality}
                 </span>
               </div>
-              <p className="mt-2 text-sm leading-6 text-slate-400">Why it matters: {fact.reason}</p>
-              <p className="mt-2 text-xs text-sky-300">Click to answer</p>
+              <p className="mt-2 text-sm leading-6 text-text-secondary">Why it matters: {fact.reason}</p>
+              <p className="mt-2 text-xs text-semantic-analysis">Click to answer</p>
             </article>
           ))
         ) : (
@@ -274,10 +293,10 @@ function TabContent({
           caseState.legal_issues.map((issue) => {
             const analysis = caseState.issue_analyses?.find((item) => item.issue_id === issue.id);
             return (
-              <article key={issue.id} className="rounded-xl border border-violet-900/50 bg-violet-950/15 p-4">
-                <p className="text-sm font-semibold text-violet-100">Potential {issue.category}</p>
-                <p className="mt-2 text-sm leading-6 text-slate-300">{analysis?.preliminary_assessment ?? issue.explanation}</p>
-                <p className="mt-3 text-xs text-violet-300">Preliminary only · {analysis?.uncertainty ?? issue.confidence}</p>
+              <article key={issue.id} className="border-l-2 border-semantic-precedent/30 pl-4 py-3 bg-semantic-precedent/5">
+                <p className="text-sm font-semibold text-semantic-precedent">Potential {issue.category}</p>
+                <p className="mt-2 text-sm leading-6 text-text-secondary">{analysis?.preliminary_assessment ?? issue.explanation}</p>
+                <p className="mt-3 text-xs text-text-muted">Preliminary only · {analysis?.uncertainty ?? issue.confidence}</p>
               </article>
             );
           })
@@ -294,16 +313,16 @@ function TabContent({
         {caseState.legal_issues.map((issue) => {
           const argumentsForIssue = caseState.legal_arguments?.filter((item) => item.issue_id === issue.id) ?? [];
           return (
-            <article key={issue.id} className="rounded-xl border border-slate-800 bg-slate-900/40 p-4">
-              <p className="text-sm font-semibold text-white">{issue.category}</p>
+            <article key={issue.id} className="border border-border-subtle bg-surface-raised/50 rounded-xl p-4">
+              <p className="text-sm font-semibold text-text-primary">{issue.category}</p>
               {argumentsForIssue.map((item) => (
-                <div key={item.id} className="mt-3 rounded-lg border border-slate-800 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">
+                <div key={item.id} className="mt-3 border-l-2 border-border-subtle pl-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-accent-brass">
                     {item.side === "primary" ? "Primary interpretation" : "Opposing interpretation"}
                   </p>
-                  <p className="mt-1 text-sm leading-6 text-slate-200">{item.claim}</p>
+                  <p className="mt-1 text-sm leading-6 text-text-secondary">{item.claim}</p>
                   {item.unresolved_dependencies.length > 0 && (
-                    <p className="mt-2 text-xs text-amber-200">Current uncertainty: {item.unresolved_dependencies.join(" · ")}</p>
+                    <p className="mt-2 text-xs text-semantic-missing">Current uncertainty: {item.unresolved_dependencies.join(" · ")}</p>
                   )}
                 </div>
               ))}
@@ -311,20 +330,20 @@ function TabContent({
           );
         })}
         {(caseState.material_fact_analyses?.length ?? 0) > 0 && (
-          <article className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4">
-            <p className="text-sm font-semibold text-amber-100">Key uncertainties</p>
+          <article className="border border-semantic-missing/30 bg-semantic-missing/5 rounded-xl p-4">
+            <p className="text-sm font-semibold text-semantic-missing">Key uncertainties</p>
             {caseState.material_fact_analyses.map((item) => (
-              <p key={item.id} className="mt-2 text-sm text-slate-300">
-                {item.description} <span className="text-xs text-amber-300">· {item.materiality}</span>
+              <p key={item.id} className="mt-2 text-sm text-text-secondary">
+                {item.description} <span className="text-xs text-semantic-missing">· {item.materiality}</span>
               </p>
             ))}
           </article>
         )}
         {caseState.contradictions?.map((item) => (
-          <article key={item.id} className="rounded-xl border border-rose-900/50 bg-rose-950/15 p-4">
-            <p className="text-sm font-medium text-rose-100">Potential inconsistency</p>
-            <p className="mt-1 text-sm text-slate-300">{item.description}</p>
-            <p className="mt-1 text-xs text-slate-400">{item.explanation}</p>
+          <article key={item.id} className="border border-semantic-contradiction/30 bg-semantic-contradiction/5 rounded-xl p-4">
+            <p className="text-sm font-medium text-semantic-contradiction">Potential inconsistency</p>
+            <p className="mt-1 text-sm text-text-secondary">{item.description}</p>
+            <p className="mt-1 text-xs text-text-muted">{item.explanation}</p>
           </article>
         ))}
       </div>
@@ -336,15 +355,23 @@ function TabContent({
       <div className="space-y-3">
         {caseState.case_turn_scenarios?.length ? (
           caseState.case_turn_scenarios.map((item) => (
-            <article key={item.id} className="rounded-xl border border-sky-900/50 bg-sky-950/15 p-4">
-              <p className="text-sm font-semibold text-sky-100">{item.title}</p>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-400">If</p>
-              <p className="mt-1 text-sm text-slate-200">{item.assumption}</p>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Then</p>
-              <p className="mt-1 text-sm text-slate-200">{item.legal_impact}</p>
-              <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-slate-400">What would establish this</p>
-              <p className="mt-1 text-sm text-slate-300">{item.new_questions.join(" ")}</p>
-              <p className="mt-3 text-xs text-sky-300">Authority: {item.authority_ids.join(", ")}</p>
+            <article key={item.id} className="border-l-2 border-semantic-analysis/30 pl-4 py-3 bg-semantic-analysis/5">
+              <p className="text-sm font-semibold text-semantic-analysis">{item.title}</p>
+              <div className="mt-3 space-y-3 text-sm">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">If</p>
+                  <p className="mt-0.5 text-text-secondary">{item.assumption}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Then</p>
+                  <p className="mt-0.5 text-text-secondary">{item.legal_impact}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">What would establish this</p>
+                  <p className="mt-0.5 text-text-secondary">{item.new_questions.join(" ")}</p>
+                </div>
+                <p className="text-xs text-semantic-analysis">Authority: {item.authority_ids.join(", ")}</p>
+              </div>
             </article>
           ))
         ) : (
@@ -359,9 +386,9 @@ function TabContent({
       <div className="space-y-3">
         {caseState.evidence.length ? (
           caseState.evidence.map((item) => (
-            <article key={item.id} className="rounded-xl border border-slate-800 bg-slate-900/50 p-4">
-              <p className="text-sm font-medium text-slate-200">{item.description}</p>
-              <p className="mt-2 text-sm leading-6 text-slate-400">Mentioned: “{item.source_text}”</p>
+            <article key={item.id} className="border-l-2 border-semantic-evidence/30 pl-4 py-3 bg-semantic-evidence/5">
+              <p className="text-sm font-medium text-text-primary">{item.description}</p>
+              <p className="mt-2 text-sm leading-6 text-text-secondary">Mentioned: &ldquo;{item.source_text}&rdquo;</p>
             </article>
           ))
         ) : (
@@ -373,11 +400,12 @@ function TabContent({
 
   if (!caseState.retrieved_authorities?.length) {
     return (
-      <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/30 p-6">
-        <p className="text-sm font-medium text-slate-200">Authoritative legal research has not yet been run.</p>
-        <p className="mt-2 text-sm leading-6 text-slate-500">This workspace never fabricates statutes, cases, or citations.</p>
+      <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-8">
+        <Scales className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
+        <p className="text-sm font-medium text-text-secondary">Authoritative legal research has not yet been run.</p>
+        <p className="mt-2 text-sm leading-6 text-text-muted">This workspace never fabricates statutes, cases, or citations.</p>
         {isNeedsClarification && (
-          <p className="mt-3 text-sm text-amber-300">Clarification is needed before authoritative research can proceed.</p>
+          <p className="mt-3 text-sm text-semantic-missing">Clarification is needed before authoritative research can proceed.</p>
         )}
       </div>
     );
@@ -386,19 +414,19 @@ function TabContent({
   return (
     <div className="space-y-3">
       {caseState.retrieved_authorities.map((source) => (
-        <article key={source.id} className="rounded-xl border border-sky-900/50 bg-sky-950/15 p-4">
-          <p className="text-sm font-medium text-sky-100">{source.citation ?? source.title}</p>
-          <p className="mt-2 text-xs text-slate-400">Authoritative source · {source.provenance}</p>
-          <a className="mt-3 inline-block text-xs font-medium text-sky-300 hover:text-sky-200" href={source.provenance} target="_blank" rel="noreferrer">
+        <article key={source.id} className="border-l-2 border-semantic-statute/30 pl-4 py-3 bg-surface-raised/50" style={{ borderLeftColor: source.source_type === "case_law" ? "var(--color-semantic-precedent)" : "var(--color-semantic-statute)" }}>
+          <p className="text-sm font-medium text-text-primary">{source.citation ?? source.title}</p>
+          <p className="mt-2 text-xs text-text-muted">Authoritative source · {source.provenance}</p>
+          <a className="mt-3 inline-block text-xs font-medium text-accent-brass hover:text-accent-brass-light" href={source.provenance} target="_blank" rel="noreferrer">
             View official source
           </a>
         </article>
       ))}
       {caseState.research_gaps?.map((gap) => (
-        <article key={gap.id} className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4">
-          <p className="text-sm font-medium text-amber-100">Research incomplete</p>
-          <p className="mt-1 text-sm text-slate-300">{gap.description}</p>
-          <p className="mt-1 text-xs text-slate-500">{gap.reason}</p>
+        <article key={gap.id} className="border-l-2 border-semantic-uncertainty/30 pl-4 py-3 bg-semantic-uncertainty/5">
+          <p className="text-sm font-medium text-semantic-uncertainty">Research incomplete</p>
+          <p className="mt-1 text-sm text-text-secondary">{gap.description}</p>
+          <p className="mt-1 text-xs text-text-muted">{gap.reason}</p>
         </article>
       ))}
     </div>
@@ -406,7 +434,12 @@ function TabContent({
 }
 
 function Empty({ text }: { text: string }) {
-  return <p className="py-8 text-center text-sm text-slate-500">{text}</p>;
+  return (
+    <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-8 text-center">
+      <Scales className="mx-auto h-8 w-8 text-text-muted/30 mb-2" aria-hidden="true" />
+      <p className="text-sm text-text-muted">{text}</p>
+    </div>
+  );
 }
 
 function getQuickRepliesForFact(fact: MissingFact): { label: string; value: string; icon?: React.ReactNode }[] {

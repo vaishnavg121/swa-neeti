@@ -105,13 +105,13 @@ export function CaseComposer({
 
   if (!caseId) {
     return (
-      <section className="rounded-2xl border border-slate-800 bg-slate-950/50 p-5 shadow-2xl shadow-black/10" aria-labelledby="composer-heading">
+      <section className="rounded-xl border border-border-default bg-surface-base p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)]" aria-labelledby="composer-heading">
         <div className="mb-5">
-          <p id="composer-heading" className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-300">
+          <p id="composer-heading" className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-brass">
             New case
           </p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white">Describe what happened</h1>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-slate-400">
+          <h1 className="mt-2 text-2xl font-display font-semibold tracking-tight text-text-primary">Describe what happened</h1>
+          <p className="mt-2 max-w-xl text-sm leading-6 text-text-secondary">
             Include who was involved, when it occurred, evidence you have, and what you want to understand.
           </p>
         </div>
@@ -125,7 +125,7 @@ export function CaseComposer({
               required
               minLength={20}
               aria-label="Case description"
-              className="h-52 w-full resize-y rounded-xl border border-slate-700 bg-slate-900/80 p-4 text-[15px] leading-6 text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+              className="h-52 w-full resize-y rounded-lg border border-border-default bg-surface-raised p-4 text-base leading-6 text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-brass focus:ring-2 focus:ring-accent-brass/20 disabled:opacity-50"
               placeholder="Describe what happened, who was involved, when it occurred, what evidence you have, and what you want to understand."
               disabled={loading}
             />
@@ -134,7 +134,7 @@ export function CaseComposer({
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              className={`absolute inset-0 rounded-xl border-2 border-dashed transition pointer-events-none ${dragging ? "border-emerald-400 bg-emerald-950/20" : "border-transparent"}`}
+              className={`absolute inset-0 rounded-lg border-2 border-dashed transition pointer-events-none ${dragging ? "border-accent-brass/50 bg-accent-brass/5" : "border-transparent"}`}
               aria-hidden="true"
             />
           </div>
@@ -142,11 +142,11 @@ export function CaseComposer({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-slate-700 bg-slate-900/50 text-sm font-medium text-slate-300 hover:border-emerald-400 hover:bg-emerald-950/20 hover:text-emerald-300 transition disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition disabled:opacity-50"
               disabled={loading}
               aria-label="Attach files"
             >
-<Paperclip className="h-4 w-4" />
+              <Paperclip className="h-4 w-4" />
               <span>Attach</span>
             </button>
             <input
@@ -161,12 +161,12 @@ export function CaseComposer({
             {files.length > 0 && (
               <div className="flex items-center gap-1.5 flex-wrap">
                 {files.map((file, index) => (
-                  <span key={index} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-base bg-slate-800 border border-slate-700 text-xs text-slate-300">
+                  <span key={index} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-base bg-surface-raised border border-border-subtle text-xs text-text-secondary">
                     {file.name}
                     <button
                       type="button"
                       onClick={() => removeFile(index)}
-                      className="ml-1 p-0.5 hover:text-rose-300 transition"
+                      className="ml-1 p-0.5 hover:text-semantic-error transition"
                       aria-label={`Remove ${file.name}`}
                     >
                       <X className="h-3 w-3" />
@@ -177,11 +177,11 @@ export function CaseComposer({
             )}
           </div>
           <div className="mt-4 flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-500">Legal information support — not a substitute for a qualified lawyer.</p>
+            <p className="text-xs text-text-muted">Legal information support — not a substitute for a qualified lawyer.</p>
             <button
               type="submit"
               disabled={loading || (!text.trim() && files.length === 0)}
-              className="rounded-lg bg-sky-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
+              className="rounded-base bg-accent-brass px-5 py-2.5 text-sm font-semibold text-shell-bg transition hover:bg-accent-brass-light disabled:cursor-not-allowed disabled:opacity-50"
             >
               {loading ? "Starting analysis…" : "Start initial analysis"}
             </button>
@@ -192,29 +192,29 @@ export function CaseComposer({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-800 bg-slate-950/50 p-5" aria-labelledby="composer-heading">
+    <section className="rounded-xl border border-border-default bg-surface-base p-5" aria-labelledby="composer-heading">
       {activeQuestion && (
-        <div className="mb-4 p-3 rounded-xl border border-amber-900/50 bg-amber-950/15">
+        <div className="mb-4 p-3 rounded-lg border border-semantic-missing/30 bg-semantic-missing/5">
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">Clarification needed</span>
+                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-semantic-missing">Clarification needed</span>
                 <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
                   activeQuestion.materiality === "high"
-                    ? "border-rose-900/60 bg-rose-950/20 text-rose-300"
+                    ? "border-semantic-error/50 bg-semantic-error/10 text-semantic-error"
                     : activeQuestion.materiality === "medium"
-                    ? "border-amber-700/60 bg-amber-950/20 text-amber-300"
-                    : "border-slate-700 bg-slate-800 text-slate-400"
+                    ? "border-semantic-missing/50 bg-semantic-missing/10 text-semantic-missing"
+                    : "border-border-subtle bg-surface-raised text-text-muted"
                 }`}>
                   {activeQuestion.materiality}
                 </span>
               </div>
-              <p className="text-sm font-medium text-amber-100">{activeQuestion.question}</p>
-              <p className="mt-1 text-xs text-slate-400">Why it matters: {activeQuestion.reason}</p>
+              <p className="text-sm font-medium text-text-primary">{activeQuestion.question}</p>
+              <p className="mt-1 text-xs text-text-muted">Why it matters: {activeQuestion.reason}</p>
             </div>
             <button
               onClick={onClearActiveQuestion}
-              className="flex-shrink-0 p-1.5 rounded-base hover:bg-slate-800 transition text-slate-500"
+              className="flex-shrink-0 p-1.5 rounded-base hover:bg-surface-raised transition text-text-muted"
               aria-label="Dismiss question"
             >
               <X className="h-4 w-4" />
@@ -228,9 +228,9 @@ export function CaseComposer({
                   type="button"
                   onClick={() => handleQuickReply(option.value)}
                   disabled={loading}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-slate-700 bg-slate-900/50 text-sm font-medium text-slate-300 hover:border-sky-400 hover:bg-sky-950/20 hover:text-sky-300 transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition disabled:opacity-50"
                 >
-                  {option.icon && <span className="flex-shrink-0" aria-hidden="true">{option.icon}</span>}
+                  {option.icon && <span className="flex-shrink-0 text-accent-brass" aria-hidden="true">{option.icon}</span>}
                   {option.label}
                 </button>
               ))}
@@ -246,7 +246,7 @@ export function CaseComposer({
             value={text}
             onChange={(e) => setText(e.target.value)}
             aria-label={placeholder}
-            className="h-28 w-full resize-y rounded-xl border border-slate-700 bg-slate-900/80 p-4 text-sm leading-6 text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20 disabled:opacity-50"
+            className="h-28 w-full resize-y rounded-lg border border-border-default bg-surface-raised p-4 text-sm leading-6 text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-brass focus:ring-2 focus:ring-accent-brass/20 disabled:opacity-50"
             placeholder={placeholder}
             disabled={loading}
             rows={3}
@@ -256,7 +256,7 @@ export function CaseComposer({
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
-            className={`absolute inset-0 rounded-xl border-2 border-dashed transition pointer-events-none ${dragging ? "border-emerald-400 bg-emerald-950/20" : "border-transparent"}`}
+            className={`absolute inset-0 rounded-lg border-2 border-dashed transition pointer-events-none ${dragging ? "border-accent-brass/50 bg-accent-brass/5" : "border-transparent"}`}
             aria-hidden="true"
           />
         </div>
@@ -264,7 +264,7 @@ export function CaseComposer({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-slate-700 bg-slate-900/50 text-sm font-medium text-slate-300 hover:border-emerald-400 hover:bg-emerald-950/20 hover:text-emerald-300 transition disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition disabled:opacity-50"
             disabled={loading}
             aria-label="Attach files"
           >
@@ -283,12 +283,12 @@ export function CaseComposer({
           {files.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {files.map((file, index) => (
-                <span key={index} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-base bg-slate-800 border border-slate-700 text-xs text-slate-300">
+                <span key={index} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-base bg-surface-raised border border-border-subtle text-xs text-text-secondary">
                   {file.name}
                   <button
                     type="button"
                     onClick={() => removeFile(index)}
-                    className="ml-1 p-0.5 hover:text-rose-300 transition"
+                    className="ml-1 p-0.5 hover:text-semantic-error transition"
                     aria-label={`Remove ${file.name}`}
                   >
                     <X className="h-3 w-3" />
@@ -299,11 +299,11 @@ export function CaseComposer({
           )}
         </div>
         <div className="mt-4 flex items-center justify-between gap-4">
-          <p className="text-xs text-slate-500">Legal information support — not a substitute for a qualified lawyer.</p>
+          <p className="text-xs text-text-muted">Legal information support — not a substitute for a qualified lawyer.</p>
           <button
             type="submit"
             disabled={loading || (!text.trim() && files.length === 0)}
-            className="rounded-lg bg-sky-400 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-base bg-accent-brass px-4 py-2.5 text-sm font-semibold text-shell-bg transition hover:bg-accent-brass-light disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading ? "Sending…" : "Send"}
           </button>

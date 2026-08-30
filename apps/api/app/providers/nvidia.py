@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+import time
 
 import httpx
 from pydantic import BaseModel
@@ -96,7 +97,8 @@ class NvidiaProvider:
             "response_format": {"type": "json_object"},
         }
         last_error: Exception | None = None
-        for attempt in range(3):  # Increase retries to 3
+        for attempt in range(3):
+            attempt_start = time.monotonic()
             try:
                 async with httpx.AsyncClient(timeout=self._structured_timeout) as client:
                     response = await client.post(
@@ -104,12 +106,17 @@ class NvidiaProvider:
                         headers={"Authorization": f"Bearer {self._key}"},
                         json=payload,
                     )
+                http_status = response.status_code
                 response.raise_for_status()
-                content = response.json()["choices"][0]["message"]["content"]
+                response_json = response.json()
+                content = response_json["choices"][0]["message"]["content"]
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
                 
-                # DEBUG: Log raw content for troubleshooting
-                logger.warning(f"NVIDIA structured response (attempt {attempt+1}): model=%s, content_len=%d, preview=%s", 
-                              self._model, len(content), content[:200])
+                # Structured diagnostics (safe - no secrets, no case content)
+                logger.warning(
+                    "NVIDIA structured response: attempt=%d model=%s http_status=%d elapsed_ms=%d content_len=%d preview=%s",
+                    attempt + 1, self._model, http_status, elapsed_ms, len(content), content[:200]
+                )
                 
                 # Extract JSON, handling markdown fences and schema echo
                 json_content = _extract_json(content)
@@ -117,9 +124,29 @@ class NvidiaProvider:
                 # Fix incorrectly formatted enum values
                 parsed = _fix_enum_values(parsed)
                 return schema.model_validate(parsed)
-            except (httpx.HTTPError, KeyError, ValueError) as exc:
+            except httpx.HTTPStatusError as exc:
                 last_error = exc
-                logger.warning(f"NVIDIA structured attempt {attempt+1} failed: %s: %s", type(exc).__name__, exc)
-                if attempt < 2:  # Don't sleep after last attempt
-                    await asyncio.sleep(1.5 * (attempt + 1))  # Exponential backoff
-        raise LLMProviderError("The NVIDIA model returned an unusable response.") from last_error
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+                logger.warning(
+                    "NVIDIA HTTP error: attempt=%d model=%s http_status=%d elapsed_ms=%d error=%s",
+                    attempt + 1, self._model, exc.response.status_code, elapsed_ms, type(exc).__name__
+                )
+            except httpx.TimeoutException as exc:
+                last_error = exc
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+                logger.warning(
+                    "NVIDIA timeout: attempt=%d model=%s elapsed_ms=%d",
+                    attempt + 1, self._model, elapsed_ms
+                )
+            except (httpx.RequestError, KeyError, ValueError, json.JSONDecodeError) as exc:
+                last_error = exc
+                elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
+                logger.warning(
+                    "NVIDIA request/parse error: attempt=%d model=%s elapsed_ms=%d error=%s: %s",
+                    attempt + 1, self._model, elapsed_ms, type(exc).__name__, exc
+                )
+            if attempt < 2:
+                await asyncio.sleep(1.5 * (attempt + 1))
+        raise LLMProviderError(
+            f"The NVIDIA model '{self._model}' returned an unusable response after 3 attempts."
+        ) from last_error

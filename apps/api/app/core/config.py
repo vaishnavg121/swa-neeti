@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_ENV_FILE, extra="ignore")
 
     nvidia_api_key: str | None = None
-    nvidia_llm_model: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    nvidia_llm_model: str = "meta/llama-3.1-70b-instruct"
     nvidia_embed_model: str = "nvidia/nemotron-3-embed-1b"
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     legal_embedding_profile: str = "nvidia"
