@@ -1,13 +1,40 @@
 "use client";
 
-import { useState } from "react";
-import type { CaseState } from "@/lib/types";
+import { useState, useMemo } from "react";
+import type { CaseState, MissingFact } from "@/lib/types";
 
 const tabs = ["Facts", "Questions", "Issues", "Arguments", "Case turns", "Evidence", "Sources"] as const;
 type Tab = (typeof tabs)[number];
 
-export function AnalysisWorkspace({ caseState }: { caseState: CaseState | null }) {
+interface ActiveQuestion extends MissingFact {
+  quickReplies?: { label: string; value: string; icon?: React.ReactNode }[];
+}
+
+interface AnalysisWorkspaceProps {
+  caseState: CaseState | null;
+  activeQuestion: ActiveQuestion | null;
+  onAnswerQuestion: (questionId: string, answer: string) => void;
+  onDismissQuestion: () => void;
+  onSetActiveQuestion: (question: ActiveQuestion | null) => void;
+}
+
+export function AnalysisWorkspace({
+  caseState,
+  activeQuestion,
+  onAnswerQuestion,
+  onDismissQuestion,
+  onSetActiveQuestion,
+}: AnalysisWorkspaceProps) {
   const [tab, setTab] = useState<Tab>("Facts");
+
+  const isNeedsClarification = caseState?.status === "needs_clarification" || caseState?.research_status === "needs_clarification";
+  const isAnalysisComplete = caseState?.status === "analyzed" || caseState?.research_status === "completed";
+
+  const missingFactsForDisplay = useMemo(() => {
+    if (!caseState) return [];
+    if (!activeQuestion) return caseState.missing_facts;
+    return caseState.missing_facts.filter((f) => f.id !== activeQuestion.id);
+  }, [caseState, activeQuestion]);
 
   if (!caseState) {
     return (
@@ -16,9 +43,6 @@ export function AnalysisWorkspace({ caseState }: { caseState: CaseState | null }
       </section>
     );
   }
-
-  const isNeedsClarification = caseState.status === "needs_clarification" || caseState.research_status === "needs_clarification";
-  const isAnalysisComplete = caseState.status === "analyzed" || caseState.research_status === "completed";
 
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950/50">
@@ -61,10 +85,113 @@ export function AnalysisWorkspace({ caseState }: { caseState: CaseState | null }
           ))}
         </div>
       </div>
+
+      {activeQuestion && (
+        <ClarificationBanner
+          question={activeQuestion}
+          onAnswer={onAnswerQuestion}
+          onDismiss={onDismissQuestion}
+        />
+      )}
+
       <div className="min-h-64 p-5">
-        <TabContent tab={tab} caseState={caseState} isNeedsClarification={isNeedsClarification} />
+        <TabContent
+          tab={tab}
+          caseState={caseState}
+          isNeedsClarification={isNeedsClarification}
+          missingFactsForDisplay={missingFactsForDisplay}
+          onSetActiveQuestion={onSetActiveQuestion}
+        />
       </div>
     </section>
+  );
+}
+
+function ClarificationBanner({
+  question,
+  onAnswer,
+  onDismiss,
+}: {
+  question: ActiveQuestion;
+  onAnswer: (questionId: string, answer: string) => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="border-b border-amber-900/50 bg-amber-950/10 px-5 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-300">Clarification needed</span>
+            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+              question.materiality === "high"
+                ? "border-rose-900/60 bg-rose-950/20 text-rose-300"
+                : question.materiality === "medium"
+                ? "border-amber-700/60 bg-amber-950/20 text-amber-300"
+                : "border-slate-700 bg-slate-800 text-slate-400"
+            }`}>
+              {question.materiality}
+            </span>
+          </div>
+          <p className="text-sm font-medium text-amber-100">{question.question}</p>
+          <p className="mt-1 text-xs text-slate-400">Why it matters: {question.reason}</p>
+        </div>
+        <button
+          onClick={onDismiss}
+          className="flex-shrink-0 p-1.5 rounded-base hover:bg-slate-800 transition text-slate-500"
+          aria-label="Dismiss question"
+        >
+          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      {question.quickReplies?.length ? (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Quick replies">
+          {question.quickReplies.map((option, index) => (
+            <button
+              key={`${option.value}-${index}`}
+              type="button"
+              onClick={() => onAnswer(question.id, option.value)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-slate-700 bg-slate-900/50 text-sm font-medium text-slate-300 hover:border-sky-400 hover:bg-sky-950/20 hover:text-sky-300 transition"
+            >
+              {option.icon && <span className="flex-shrink-0" aria-hidden="true">{option.icon}</span>}
+              {option.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 flex gap-2">
+          <input
+            type="text"
+            placeholder="Type your answer…"
+            className="flex-1 rounded-base border border-slate-700 bg-slate-900/80 px-3 py-2 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-sky-500 focus:ring-2 focus:ring-sky-500/20"
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                const target = e.target as HTMLInputElement;
+                if (target.value.trim()) {
+                  onAnswer(question.id, target.value.trim());
+                  target.value = "";
+                }
+              }
+            }}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              const input = (e.currentTarget.parentElement?.querySelector("input") as HTMLInputElement);
+              if (input?.value.trim()) {
+                onAnswer(question.id, input.value.trim());
+                input.value = "";
+              }
+            }}
+            className="px-4 py-2 rounded-base bg-sky-400 text-shell-bg text-sm font-medium hover:bg-sky-300 transition"
+          >
+            Send
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -72,10 +199,14 @@ function TabContent({
   tab,
   caseState,
   isNeedsClarification,
+  missingFactsForDisplay,
+  onSetActiveQuestion,
 }: {
   tab: Tab;
   caseState: CaseState;
   isNeedsClarification: boolean;
+  missingFactsForDisplay: MissingFact[];
+  onSetActiveQuestion: (question: ActiveQuestion | null) => void;
 }) {
   if (tab === "Facts") {
     return (
@@ -94,32 +225,31 @@ function TabContent({
   }
 
   if (tab === "Questions") {
-    if (isNeedsClarification && caseState.missing_facts.length > 0) {
-      return (
-        <div className="space-y-3">
-          <p className="text-sm font-medium text-amber-300">
-            The analysis requires additional information to proceed. Please answer the following questions.
-          </p>
-          {caseState.missing_facts.map((fact) => (
-            <article key={fact.id} className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4">
-              <div className="flex items-start justify-between gap-4">
-                <p className="text-sm font-medium leading-6 text-amber-100">{fact.question}</p>
-                <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
-                  {fact.materiality}
-                </span>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-slate-400">Why it matters: {fact.reason}</p>
-            </article>
-          ))}
-        </div>
-      );
-    }
+    const hasActiveQuestion = missingFactsForDisplay.length < caseState.missing_facts.length;
 
     return (
       <div className="space-y-3">
-        {caseState.missing_facts.length ? (
-          caseState.missing_facts.map((fact) => (
-            <article key={fact.id} className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4">
+        {hasActiveQuestion && (
+          <p className="text-xs text-sky-300">One question is shown above. Answer it there or dismiss to see it here.</p>
+        )}
+        {isNeedsClarification && missingFactsForDisplay.length === 0 && caseState.missing_facts.length > 0 && (
+          <p className="text-sm font-medium text-amber-300">
+            The analysis requires additional information to proceed. Answer the question above to continue.
+          </p>
+        )}
+        {missingFactsForDisplay.length ? (
+          missingFactsForDisplay.map((fact) => (
+            <article
+              key={fact.id}
+              className="rounded-xl border border-amber-900/50 bg-amber-950/15 p-4"
+              onClick={() =>
+                onSetActiveQuestion({
+                  ...fact,
+                  quickReplies: getQuickRepliesForFact(fact),
+                })
+              }
+              style={{ cursor: "pointer" }}
+            >
               <div className="flex items-start justify-between gap-4">
                 <p className="text-sm font-medium leading-6 text-amber-100">{fact.question}</p>
                 <span className="rounded-full border border-amber-700/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
@@ -127,6 +257,7 @@ function TabContent({
                 </span>
               </div>
               <p className="mt-2 text-sm leading-6 text-slate-400">Why it matters: {fact.reason}</p>
+              <p className="mt-2 text-xs text-sky-300">Click to answer</p>
             </article>
           ))
         ) : (
@@ -276,4 +407,34 @@ function TabContent({
 
 function Empty({ text }: { text: string }) {
   return <p className="py-8 text-center text-sm text-slate-500">{text}</p>;
+}
+
+function getQuickRepliesForFact(fact: MissingFact): { label: string; value: string; icon?: React.ReactNode }[] {
+  const q = fact.question.toLowerCase();
+  if (q.includes("yes") || q.includes("no") || q.includes("agreed") || q.includes("confirmed")) {
+    return [
+      { label: "Yes", value: "Yes", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12" /></svg> },
+      { label: "No", value: "No", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
+      { label: "Not sure", value: "Not sure / I don't know", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg> },
+    ];
+  }
+  if (q.includes("date") || q.includes("when")) {
+    return [
+      { label: "Specific date", value: "A specific date was agreed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg> },
+      { label: "Approximate", value: "Approximate timeframe only", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg> },
+      { label: "Never discussed", value: "No specific date was discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
+    ];
+  }
+  if (q.includes("amount") || q.includes("how much") || q.includes("₹") || q.includes("money")) {
+    return [
+      { label: "Exact amount", value: "Exact amount was specified", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg> },
+      { label: "Approximate", value: "Approximate amount discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg> },
+      { label: "Not specified", value: "No specific amount was discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
+    ];
+  }
+  return [
+    { label: "Yes", value: "Yes" },
+    { label: "No", value: "No" },
+    { label: "Other", value: "Other (I'll type below)" },
+  ];
 }

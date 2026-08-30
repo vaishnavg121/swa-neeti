@@ -82,3 +82,29 @@ export async function getReasoningGraph(caseId: string) {
   if (!response.ok) throw new Error("The reasoning map is not available yet.");
   return response.json() as Promise<ReasoningGraphSummary>;
 }
+
+export async function submitClarification(caseId: string, questionId: string, answer: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/clarify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question_id: questionId, answer }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { detail?: string } | null;
+    throw new Error(payload?.detail ?? "Could not submit clarification.");
+  }
+  return response.json() as Promise<{ case: CaseState }>;
+}
+
+export async function submitFollowUp(caseId: string, question: string) {
+  const response = await fetch(`${API}/api/cases/${caseId}/followup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null) as { detail?: string } | null;
+    throw new Error(payload?.detail ?? "Could not submit follow-up question.");
+  }
+  return response.json() as Promise<{ case: CaseState }>;
+}
