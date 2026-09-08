@@ -11,6 +11,8 @@
   --color-text-primary: #F5F0E8;
   --color-text-secondary: #C8C0B0;
   --color-text-muted: #8A8478;
+  --color-text-on-document: #2B271E;
+  --color-text-on-document-muted: #5C5545;
   --color-border-subtle: #2A2C33;
   --color-border-default: #3A3C44;
   --color-accent-brass: #C6A56A;
@@ -71,13 +73,27 @@
 
   body {
     min-height: 100vh;
-    background: 
-      radial-gradient(ellipse at 15% -10%, rgba(198, 165, 106, 0.08) 0%, transparent 40%),
-      radial-gradient(ellipse at 85% 110%, rgba(198, 165, 106, 0.05) 0%, transparent 50%),
+    background:
+      radial-gradient(ellipse at 15% -10%, rgba(200, 169, 107, 0.08) 0%, transparent 40%),
+      radial-gradient(ellipse at 85% 110%, rgba(200, 169, 107, 0.05) 0%, transparent 50%),
       var(--color-shell-bg);
     font-family: var(--font-sans);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     line-height: 1.6;
+  }
+
+  /* Restrained judicial line-art layer: engraved scales motif fixed behind the
+     shell at very low opacity. Decorative only, never interactive. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640' viewBox='0 0 200 200' fill='none' stroke='rgba(200,169,107,0.05)' stroke-width='1.2'%3E%3Cline x1='100' y1='30' x2='100' y2='150'/%3E%3Ccircle cx='100' cy='24' r='7'/%3E%3Cline x1='42' y1='52' x2='158' y2='52'/%3E%3Ccircle cx='100' cy='52' r='4'/%3E%3Cline x1='42' y1='52' x2='52' y2='86'/%3E%3Cline x1='42' y1='52' x2='32' y2='86'/%3E%3Cpath d='M26 86 a16 11 0 0 0 32 0'/%3E%3Cline x1='158' y1='52' x2='168' y2='86'/%3E%3Cline x1='158' y1='52' x2='148' y2='86'/%3E%3Cpath d='M142 86 a16 11 0 0 0 32 0'/%3E%3Cpath d='M70 168 h60'/%3E%3Cpath d='M80 160 h40'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 92% 6%;
+    background-size: min(46vw, 560px);
   }
 
   button, textarea, input, select {

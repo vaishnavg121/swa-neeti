@@ -18,3 +18,7 @@ apps/api/cleanup_*.py
 apps/api/inspect_*.py
 apps/api/test_*.py
 apps/api/requirements.txt
+
+# AI instruction trees (not needed for runtime/build)
+.agents/
+.codex/

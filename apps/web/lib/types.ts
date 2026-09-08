@@ -1,5 +1,7 @@
 export type StreamEvent = { type: string; stage: string; title: string; summary: string; timestamp: string; metadata: Record<string, unknown> & { _dedupedCount?: number } };
 export type MissingFact = { id: string; question: string; reason: string; materiality: "low" | "medium" | "high" };
+export type Clarification = { id: string; question_id: string; question: string; answer: string; source_type: string; answered_at: string };
+export type FollowUpExchange = { id: string; question: string; answer: string; authority_ids: string[]; warnings: string[]; asked_at: string };
 export type LegalIssue = { id: string; category: string; explanation: string; confidence: string; preliminary: boolean; requires_authoritative_research: boolean };
 export type CaseState = {
   case_id: string; case_summary: string | null; status: string;
@@ -9,6 +11,8 @@ export type CaseState = {
   missing_facts: MissingFact[]; legal_issues: LegalIssue[];
   retrieved_authorities: { id: string; title: string; provenance: string; citation: string | null; source_type: "statute" | "case_law"; judgment_id?: string | null; paragraph_ids?: string[]; court?: string | null; decision_date?: string | null; binding_status?: string | null; exact_text?: string | null }[];
   research_gaps: { id: string; description: string; reason: string; blocking: boolean }[];
+  clarifications: Clarification[];
+  follow_ups: FollowUpExchange[];
   issue_analyses: { issue_id: string; preliminary_assessment: string; uncertainty: string; research_gaps: string[] }[];
   legal_arguments: { id: string; issue_id: string; side: "primary" | "opposing" | "neutral"; claim: string; supporting_fact_ids: string[]; adverse_fact_ids: string[]; unresolved_dependencies: string[]; warnings: string[] }[];
   material_fact_analyses: { id: string; description: string; current_status: string; materiality: string; why_material: string; authority_ids: string[] }[];

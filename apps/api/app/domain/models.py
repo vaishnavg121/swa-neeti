@@ -319,6 +319,32 @@ class ResearchIteration(BaseModel):
     sufficiency: ResearchSufficiency | None = None
 
 
+class ClarificationRecord(BaseModel):
+    """A user-provided answer to a specific clarification question.
+
+    Provenance is explicit: the answer is tied to the question it resolves,
+    never inferred from free text by string matching.
+    """
+
+    id: str
+    question_id: str
+    question: str
+    answer: str
+    source_type: str = "user_clarification"
+    answered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class FollowUpExchange(BaseModel):
+    """A grounded follow-up question asked inside an existing case workspace."""
+
+    id: str
+    question: str
+    answer: str
+    authority_ids: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    asked_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
 class CaseState(BaseModel):
     case_id: UUID = Field(default_factory=uuid4)
     jurisdiction: str | None = None
@@ -348,6 +374,8 @@ class CaseState(BaseModel):
     research_iterations: list[ResearchIteration] = Field(default_factory=list)
     issue_analyses: list[IssueAnalysis] = Field(default_factory=list)
     research_gaps: list[ResearchGap] = Field(default_factory=list)
+    clarifications: list[ClarificationRecord] = Field(default_factory=list)
+    follow_ups: list[FollowUpExchange] = Field(default_factory=list)
     research_warnings: list[str] = Field(default_factory=list)
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
     reasoning_graph_summary: dict[str, object] = Field(default_factory=dict)

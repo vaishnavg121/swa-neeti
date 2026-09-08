@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.core.config import get_settings
+from app.providers.base import LLMProviderError
 from app.providers.factory import create_provider
 from app.legal.embeddings import BGEM3EmbeddingProvider, create_embedding_provider
 from app.legal.repositories import InMemoryLegalCorpusRepository, SqliteLegalCorpusRepository
@@ -14,9 +15,9 @@ from app.legal.retrieval import LegalRetrievalService
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.agent.adversarial import AdversarialReasoningService
 from app.repositories.cases import InMemoryCaseRepository
-from app.schemas.cases import CaseCreatedResponse, CaseResponse, CreateCaseRequest
+from app.schemas.cases import CaseCreatedResponse, CaseResponse, ClarifyRequest, CreateCaseRequest, FollowUpRequest
 from app.schemas.evidence import DocumentListResponse, DocumentSourceResponse, DocumentUploadPublicResponse, EvidenceCardsResponse, ReasoningGraphSummaryResponse
-from app.services.cases import CaseNotFoundError, CaseService
+from app.services.cases import CaseNotFoundError, CaseNotReadyError, CaseService, ClarificationQuestionNotFoundError
 from app.legal.case_repositories import InMemoryCaseLawRepository, SqliteCaseLawRepository
 from app.legal.case_retrieval import CaseLawRetrievalService
 from app.legal.evidence import DocumentUploadRequest
@@ -167,6 +168,40 @@ async def provenance_trace(case_id: UUID, node_id: str) -> dict[str, object]:
     try: trace = CaseGraphQueryService(graph).trace_provenance(unquote(node_id))
     except KeyError as exc: raise HTTPException(status_code=404, detail="Reasoning node not found.") from exc
     return trace.model_dump(mode="json")
+
+
+@router.post("/{case_id}/clarify", response_model=CaseResponse)
+async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+    """Record a user-provided answer to a specific clarification question and mark the case stale.
+
+    The answer is bound to the question ID; it is never inferred from free text.
+    """
+    try:
+        return CaseResponse(case=await service.answer_clarification(case_id, payload.question_id, payload.answer))
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+    except ClarificationQuestionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="That clarification question is not open for this case.") from exc
+    except CaseNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{case_id}/followup", response_model=CaseResponse)
+async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+    """Answer a bounded follow-up question inside the case workspace.
+
+    Uses the same grounded primitives as the analysis pipeline: restricted legal
+    retrieval, schema-typed synthesis, and authority-ID validation. This is not an
+    unrestricted chat endpoint.
+    """
+    try:
+        return CaseResponse(case=await service.answer_followup(case_id, payload.question))
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+    except CaseNotReadyError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=503, detail="The language-model provider could not answer this follow-up. Please try again.") from exc
 
 
 @router.post("/{case_id}/analyze", response_model=CaseResponse)

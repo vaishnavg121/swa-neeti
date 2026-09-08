@@ -112,10 +112,11 @@ class NvidiaProvider:
                 content = response_json["choices"][0]["message"]["content"]
                 elapsed_ms = int((time.monotonic() - attempt_start) * 1000)
                 
-                # Structured diagnostics (safe - no secrets, no case content)
+                # Privacy-bounded diagnostics: metadata only — never log generated content,
+                # case text, citations, prompts, or completions.
                 logger.warning(
-                    "NVIDIA structured response: attempt=%d model=%s http_status=%d elapsed_ms=%d content_len=%d preview=%s",
-                    attempt + 1, self._model, http_status, elapsed_ms, len(content), content[:200]
+                    "NVIDIA structured response: attempt=%d model=%s http_status=%d elapsed_ms=%d content_len=%d",
+                    attempt + 1, self._model, http_status, elapsed_ms, len(content)
                 )
                 
                 # Extract JSON, handling markdown fences and schema echo

@@ -2,7 +2,7 @@ import re
 from uuid import uuid4
 
 from app.agent.nodes import IntakeExtraction, IssueSpottingOutput, MissingFactsOutput
-from app.agent.research_nodes import PreliminarySynthesisOutput
+from app.agent.research_nodes import FollowUpAnswerOutput, PreliminarySynthesisOutput
 from app.domain.models import (
     AuthoritySupport,
     CaseEvent,
@@ -41,6 +41,8 @@ class DeterministicProvider:
             return self._sufficiency(text, user_prompt)
         if schema is PreliminarySynthesisOutput:
             return PreliminarySynthesisOutput(summary=self._synthesis(text, user_prompt))
+        if schema is FollowUpAnswerOutput:
+            return self._follow_up(user_prompt)
         if schema is str:
             return self._synthesis(text, user_prompt)
         raise ValueError(f"Unsupported schema: {schema.__name__}")
@@ -193,3 +195,19 @@ class DeterministicProvider:
 
     def _synthesis(self, text: str, user_prompt: str) -> str:
         return "Preliminary legal research analysis based on Indian Contract Act 1872 and BNS 2023. Corpus does not include evidence law, procedural law, or case law. Analysis is authority-grounded but preliminary."
+
+    def _follow_up(self, user_prompt: str) -> "FollowUpAnswerOutput":
+        authority_ids = re.findall(r"\[([^\]]+)\]", user_prompt.split("FOLLOW-UP QUESTION:")[0])
+        grounded = (
+            "Based on the current case record, this question can only be addressed from the authorities retrieved so far. "
+            "The current corpus is limited to the Indian Contract Act 1872 and the Bharatiya Nyaya Sanhita 2023; "
+            "procedural law, limitation law, and judicial interpretation are not available in this environment."
+        )
+        if authority_ids:
+            grounded += f" Relevant retrieved material: {', '.join(authority_ids[:3])}."
+        else:
+            grounded += " No relevant authority was retrieved for this question, so no grounded legal proposition can be offered."
+        return FollowUpAnswerOutput(
+            answer=f"{grounded} This is preliminary legal research support, not legal advice. A qualified lawyer should assess the specific question against complete facts and current law.",
+            authority_ids=authority_ids[:3],
+        )

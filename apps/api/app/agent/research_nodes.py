@@ -28,6 +28,11 @@ from app.domain.models import (
 
 class PreliminarySynthesisOutput(BaseModel):
     summary: str
+
+
+class FollowUpAnswerOutput(BaseModel):
+    answer: str
+    authority_ids: list[str] = []
 from app.legal.repositories import CorpusCoverageService, InMemoryLegalCorpusRepository
 from app.legal.retrieval import LegalRetrievalPacket, LegalRetrievalResult, LegalSearchQuery
 from app.legal.case_law import CaseLawSearchQuery
@@ -224,6 +229,55 @@ Produce a concise preliminary legal research analysis summary. State corpus limi
             schema=PreliminarySynthesisOutput,
         )
         return result.summary
+
+
+class LLMBasedFollowUpAnswerer:
+    """Answers a bounded follow-up question using the same grounded primitives
+    as the main pipeline: case record + retrieved authorities, schema-valid output."""
+
+    def __init__(self, provider: LLMProvider):
+        self.provider = provider
+
+    async def answer(self, state: CaseState, question: str, fresh_authorities: list[LegalAuthority]) -> FollowUpAnswerOutput:
+        from app.agent.prompts import follow_up
+
+        facts_text = "\n".join(f"- {fact.statement}" for fact in state.established_facts) or "No established facts."
+        missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
+        issues_text = "\n".join(f"- {issue.category}: {issue.explanation}" for issue in state.legal_issues) or "No preliminary issues."
+        known_authorities = {item.id: item for item in state.retrieved_authorities}
+        for authority in fresh_authorities:
+            known_authorities.setdefault(authority.id, authority)
+        authorities_text = "\n".join(
+            f"- [{item.id}] {item.citation or item.title} ({item.provenance})" for item in known_authorities.values()
+        ) or "No authorities retrieved."
+
+        user_prompt = f"""CASE SUMMARY: {state.case_summary or state.raw_intake[:500]}
+
+ESTABLISHED FACTS:
+{facts_text}
+
+PRELIMINARY ISSUES:
+{issues_text}
+
+UNRESOLVED QUESTIONS:
+{missing_text}
+
+RETRIEVED AUTHORITIES (only these may be cited, by ID in [brackets]):
+{authorities_text}
+
+FOLLOW-UP QUESTION: {question}
+
+Answer the follow-up question. Use only the authorities listed above; put their IDs in authority_ids. If the material needed is not available, say so plainly."""
+
+        result = await self.provider.structured(
+            system_prompt=follow_up.SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            schema=FollowUpAnswerOutput,
+        )
+        # Validation: drop any authority IDs the model produced that were never retrieved.
+        valid_ids = set(known_authorities)
+        result.authority_ids = [authority_id for authority_id in result.authority_ids if authority_id in valid_ids]
+        return result
 
 
 async def generate_search_queries(
