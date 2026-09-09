@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  backend-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          
+      - name: Install dependencies
+        run: |
+          cd apps/api
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          
+      - name: Run pytest
+        run: |
+          cd apps/api
+          python -m pytest app/tests
+          
+  frontend-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          
+      - name: Install pnpm
+        run: npm install -g pnpm
+          
+      - name: Install frontend dependencies
+        run: |
+          cd apps/web
+          pnpm install
+          
+      - name: Frontend lint
+        run: |
+          cd apps/web
+          pnpm lint
+          
+      - name: Frontend typecheck
+        run: |
+          cd apps/web
+          pnpm typecheck
+          
+      - name: Frontend build
+        run: |
+          cd apps/web
+          pnpm build
