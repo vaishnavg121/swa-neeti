@@ -96,11 +96,11 @@ export async function submitClarification(caseId: string, questionId: string, an
   return response.json() as Promise<{ case: CaseState }>;
 }
 
-export async function submitFollowUp(caseId: string, question: string) {
+export async function submitFollowUp(caseId: string, text: string, intent: string = "case_assessment") {
   const response = await fetch(`${API}/api/cases/${caseId}/followup`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ intent, text }),
   });
   if (!response.ok) {
     const payload = await response.json().catch(() => null) as { detail?: string } | null;

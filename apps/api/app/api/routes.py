@@ -195,7 +195,7 @@ async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseS
     unrestricted chat endpoint.
     """
     try:
-        return CaseResponse(case=await service.answer_followup(case_id, payload.question))
+        return CaseResponse(case=await service.answer_followup(case_id, payload.text, payload.intent))
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     except CaseNotReadyError as exc:

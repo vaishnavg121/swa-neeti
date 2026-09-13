@@ -31,16 +31,30 @@ class ClarifyRequest(BaseModel):
         return value.strip()
 
 
+from enum import Enum
+
+class UserIntent(str, Enum):
+    clarification_answer = "clarification_answer"
+    add_fact = "add_fact"
+    correct_fact = "correct_fact"
+    evidence_question = "evidence_question"
+    statute_question = "statute_question"
+    precedent_question = "precedent_question"
+    case_assessment = "case_assessment"
+    missing_information = "missing_information"
+    hypothetical = "hypothetical"
+
 class FollowUpRequest(BaseModel):
-    """A bounded follow-up question inside an existing case workspace."""
+    """A bounded follow-up question or instruction inside an existing case workspace."""
 
-    question: str = Field(min_length=4, max_length=2_000)
+    intent: UserIntent = Field(default=UserIntent.case_assessment)
+    text: str = Field(min_length=4, max_length=2_000)
 
-    @field_validator("question")
+    @field_validator("text")
     @classmethod
-    def question_not_whitespace(cls, value: str) -> str:
+    def text_not_whitespace(cls, value: str) -> str:
         if not value.strip():
-            raise ValueError("Follow-up question cannot be empty.")
+            raise ValueError("Follow-up text cannot be empty.")
         return value.strip()
 
 

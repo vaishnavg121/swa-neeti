@@ -82,7 +82,7 @@ class CaseService:
         state.updated_at = datetime.now(timezone.utc)
         return await self.repository.save(state)
 
-    async def answer_followup(self, case_id: UUID, question: str) -> CaseState:
+    async def answer_followup(self, case_id: UUID, text: str, intent: str) -> CaseState:
         """Answer a bounded follow-up question through the same grounded primitives:
         retrieve from the restricted legal tool, synthesize with the provider,
         validate returned authority IDs, and store the exchange on the case."""
@@ -93,7 +93,7 @@ class CaseService:
         fresh: list[LegalAuthority] = []
         warnings: list[str] = []
         if self.retrieval_tool is not None:
-            packet = await self.retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=question, limit=3))
+            packet = await self.retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text, limit=3))
             for item in packet.results:
                 authority_id = str(item.provenance.get("chunk_id", ""))
                 if not authority_id:
@@ -102,7 +102,7 @@ class CaseService:
         else:
             warnings.append("Legal retrieval is unavailable; the answer relies only on the existing case record.")
 
-        result = await LLMBasedFollowUpAnswerer(self.provider).answer(state, question, fresh)
+        result = await LLMBasedFollowUpAnswerer(self.provider).answer(state, text, intent, fresh)
 
         known_ids = {item.id for item in state.retrieved_authorities}
         for authority in fresh:
@@ -110,8 +110,23 @@ class CaseService:
                 state.retrieved_authorities.append(authority)
 
         state.follow_ups.append(
-            FollowUpExchange(id=f"followup-{uuid4().hex[:8]}", question=question, answer=result.answer, authority_ids=result.authority_ids, warnings=warnings)
+            FollowUpExchange(id=f"followup-{uuid4().hex[:8]}", question=text, answer=result.answer, authority_ids=result.authority_ids, warnings=warnings)
         )
+        
+        if intent in ("add_fact", "correct_fact"):
+            record_id = f"fact-{uuid4().hex[:8]}"
+            prefix = "User Correction" if intent == "correct_fact" else "User Added Fact"
+            state.established_facts.append(
+                MaterialFact(
+                    id=record_id,
+                    statement=f"{prefix}: {text}",
+                    source_text=text,
+                    status=FactStatus.ESTABLISHED,
+                )
+            )
+            state.raw_intake = f"{state.raw_intake}\n\n{prefix}: {text}"
+            state.analysis_stale = True
+
         state.updated_at = datetime.now(timezone.utc)
         return await self.repository.save(state)
 

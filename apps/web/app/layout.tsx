@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} ${crimson.variable}`}>
-      <body className="min-h-screen antialiased">
+      <body className="min-h-screen bg-shell-bg text-text-primary font-sans antialiased selection:bg-accent-brass selection:text-shell-bg">
         {children}
       </body>
     </html>

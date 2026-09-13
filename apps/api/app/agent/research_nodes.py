@@ -238,7 +238,7 @@ class LLMBasedFollowUpAnswerer:
     def __init__(self, provider: LLMProvider):
         self.provider = provider
 
-    async def answer(self, state: CaseState, question: str, fresh_authorities: list[LegalAuthority]) -> FollowUpAnswerOutput:
+    async def answer(self, state: CaseState, text: str, intent: str, fresh_authorities: list[LegalAuthority]) -> FollowUpAnswerOutput:
         from app.agent.prompts import follow_up
 
         facts_text = "\n".join(f"- {fact.statement}" for fact in state.established_facts) or "No established facts."
@@ -265,9 +265,13 @@ UNRESOLVED QUESTIONS:
 RETRIEVED AUTHORITIES (only these may be cited, by ID in [brackets]):
 {authorities_text}
 
-FOLLOW-UP QUESTION: {question}
+USER INTENT: {intent}
+USER TEXT: {text}
 
-Answer the follow-up question. Use only the authorities listed above; put their IDs in authority_ids. If the material needed is not available, say so plainly."""
+Process the user text according to their intent.
+If the intent is hypothetical, treat the scenario as conditional and do not treat it as established fact.
+If the intent is a correction or add_fact, update the analysis based on it.
+Use only the authorities listed above; put their IDs in authority_ids. If the material needed is not available, say so plainly."""
 
         result = await self.provider.structured(
             system_prompt=follow_up.SYSTEM_PROMPT,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useCallback, FormEvent, ChangeEvent } from "react";
-import { Paperclip, X } from "@phosphor-icons/react";
+import { Paperclip, X, Question, Plus, PencilSimple, Lightbulb } from "@phosphor-icons/react";
 
 const accepted = ".pdf,.txt,.md,text/plain,text/markdown,application/pdf";
 
@@ -19,11 +19,20 @@ type ActiveQuestion = {
   quickReplies?: QuickReplyOption[];
 };
 
+type Intent = "ask_question" | "add_fact" | "correct_fact" | "hypothetical";
+
+const INTENTS: { id: Intent; label: string; icon: React.ElementType; prefix: string; placeholder: string }[] = [
+  { id: "add_fact", label: "Add Fact", icon: Plus, prefix: "[ADD FACT] ", placeholder: "Add a new fact to the case..." },
+  { id: "ask_question", label: "Ask Question", icon: Question, prefix: "[QUESTION] ", placeholder: "Ask a question about the analysis..." },
+  { id: "correct_fact", label: "Correct Fact", icon: PencilSimple, prefix: "[CORRECTION] ", placeholder: "Correct an existing fact..." },
+  { id: "hypothetical", label: "Hypothetical", icon: Lightbulb, prefix: "[HYPOTHETICAL] What changes if ", placeholder: "What changes if..." },
+];
+
 type Props = {
   caseId: string | null;
   loading: boolean;
   activeQuestion: ActiveQuestion | null;
-  onSubmit: (text: string, questionId?: string, files?: File[]) => void;
+  onSubmit: (text: string, questionId?: string, intent?: string, files?: File[]) => void;
   onClearActiveQuestion: () => void;
   placeholder?: string;
 };
@@ -34,25 +43,29 @@ export function CaseComposer({
   activeQuestion,
   onSubmit,
   onClearActiveQuestion,
-  placeholder = "Add a fact, answer a question, or ask a follow-up…",
+  placeholder,
 }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
+  const [intent, setIntent] = useState<Intent>("add_fact");
 
   const handleSubmit = useCallback(
     (e: FormEvent<HTMLFormElement>) => {
       e.preventDefault();
       const trimmed = text.trim();
       if (!trimmed && files.length === 0) return;
-      onSubmit(trimmed, activeQuestion?.id, files.length > 0 ? files : undefined);
+      
+      const filesToSubmit = files.length > 0 ? files : undefined;
+      onSubmit(trimmed, activeQuestion?.id, activeQuestion ? undefined : intent, filesToSubmit);
+      
       setText("");
       setFiles([]);
       if (activeQuestion) onClearActiveQuestion();
     },
-    [text, files, activeQuestion, onSubmit, onClearActiveQuestion]
+    [text, files, activeQuestion, onSubmit, onClearActiveQuestion, intent]
   );
 
   const handleFileSelect = useCallback(
@@ -191,6 +204,8 @@ export function CaseComposer({
     );
   }
 
+  const selectedIntentObj = INTENTS.find(i => i.id === intent);
+
   return (
     <section className="rounded-xl border border-border-default bg-surface-base p-5" aria-labelledby="composer-heading">
       {activeQuestion && (
@@ -240,14 +255,34 @@ export function CaseComposer({
       )}
 
       <form onSubmit={handleSubmit}>
+        {!activeQuestion && (
+          <div className="mb-3 flex gap-2 overflow-x-auto scrollbar-hide pb-1">
+            {INTENTS.map((i) => (
+              <button
+                key={i.id}
+                type="button"
+                onClick={() => setIntent(i.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors border ${
+                  intent === i.id
+                    ? "bg-accent-brass/10 border-accent-brass/30 text-accent-brass"
+                    : "bg-surface-raised border-transparent text-text-muted hover:text-text-primary"
+                }`}
+              >
+                <i.icon weight={intent === i.id ? "fill" : "regular"} />
+                {i.label}
+              </button>
+            ))}
+          </div>
+        )}
+        
         <div className="relative">
           <textarea
             ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
-            aria-label={placeholder}
+            aria-label={selectedIntentObj?.placeholder || placeholder}
             className="h-28 w-full resize-y rounded-lg border border-border-default bg-surface-raised p-4 text-sm leading-6 text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-brass focus:ring-2 focus:ring-accent-brass/20 disabled:opacity-50"
-            placeholder={placeholder}
+            placeholder={selectedIntentObj?.placeholder || placeholder}
             disabled={loading}
             rows={3}
           />

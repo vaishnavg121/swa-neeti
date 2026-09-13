@@ -6,42 +6,47 @@ export default {
     extend: {
       colors: {
         shell: {
-          bg: "#0B0B0D",
-          "bg-alt": "#0D0E10",
+          bg: "#07110F", // Deep forest-black
+          "bg-alt": "#091311",
+          secondary: "#0E1815",
+          "secondary-alt": "#111C18",
         },
         surface: {
-          base: "#111216",
-          raised: "#14151A",
-          document: "#EAE2D3",
-          "document-raised": "#F1EADF",
+          base: "#07110F",
+          raised: "#0E1815",
+          document: "#F3EFE6", // Warm ivory
+          "document-raised": "#E8E0D1",
         },
         text: {
-          primary: "#F5F0E8",
-          secondary: "#C8C0B0",
+          primary: "#F3EFE6",
+          secondary: "#C8C0B0", // Retaining muted text
           muted: "#8A8478",
-          "on-document": "#2B271E",
-          "on-document-muted": "#5C5545",
+          "on-document": "#07110F",
+          "on-document-muted": "#18352D",
         },
         border: {
-          subtle: "#2A2C33",
-          default: "#3A3C44",
+          subtle: "#18352D", // Muted green border
+          default: "#244D40",
         },
         accent: {
-          brass: "#C8A96B",
-          "brass-muted": "#B69255",
-          "brass-light": "#D8BF87",
+          brass: "#C5A15B",
+          "brass-muted": "#B78D43",
+          "brass-light": "#DAC187",
         },
         semantic: {
-          success: "#6BAA7A",
-          warning: "#D4A843",
-          error: "#C05A5A",
-          evidence: "#B8A43A",
-          statute: "#5A9E6E",
-          precedent: "#8B6FAE",
+          success: "#10B981", // restrained emerald
+          warning: "#F59E0B", // muted amber
+          error: "#F43F5E", // restrained rose
+          info: "#6BA3C8", // desaturated cool accent
+          
+          // Legacy mapping
+          evidence: "#C5A15B",
+          statute: "#10B981",
+          precedent: "#6BA3C8",
           analysis: "#6BA3C8",
-          missing: "#D4A843",
-          contradiction: "#C05A5A",
-          uncertainty: "#D4A843",
+          missing: "#F59E0B",
+          contradiction: "#F43F5E",
+          uncertainty: "#F59E0B",
         },
       },
       fontFamily: {

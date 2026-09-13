@@ -1,179 +1,141 @@
-"use client";
+import Link from "next/link";
+import { BalanceScales, SupremeCourtGeometry, DocumentStack, ReasoningNetwork } from "@/components/visuals/justice-vectors";
+import { ArrowRight, ShieldCheck } from "@phosphor-icons/react/dist/ssr";
 
-import { useState } from "react";
-import { Scales } from "@phosphor-icons/react";
-import { AnalysisWorkspace } from "@/components/analysis-workspace";
-import { CaseComposer } from "@/components/case-composer";
-import { InlineResearchPanel } from "@/components/inline-research-panel";
-import { DocumentWorkspace } from "@/components/document-workspace";
-import { createCase, getCase, streamAnalysis, submitClarification, submitFollowUp } from "@/lib/api";
-import type { CaseState, StreamEvent, MissingFact } from "@/lib/types";
-
-interface ActiveQuestion extends MissingFact {
-  quickReplies?: { label: string; value: string; icon?: React.ReactNode }[];
-}
-
-export default function Home() {
-  const [events, setEvents] = useState<StreamEvent[]>([]);
-  const [caseState, setCaseState] = useState<CaseState | null>(null);
-  const [caseId, setCaseId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [activeQuestion, setActiveQuestion] = useState<ActiveQuestion | null>(null);
-
-  async function beginAnalysis(intake: string) {
-    setLoading(true);
-    setError(null);
-    setEvents([]);
-    setCaseState(null);
-    try {
-      const created = await createCase(intake);
-      setCaseId(created.case_id);
-      await streamAnalysis(created.case_id, (event) => setEvents((old) => [...old, event]));
-      const updated = await getCase(created.case_id);
-      setCaseState(updated);
-      checkForClarification(updated);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Analysis could not be completed.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleClarificationAnswer(questionId: string, answer: string) {
-    if (!caseId) return;
-    setLoading(true);
-    setError(null);
-    setEvents([]);
-    try {
-      await submitClarification(caseId, questionId, answer);
-      await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
-      const updated = await getCase(caseId);
-      setCaseState(updated);
-      checkForClarification(updated);
-      setActiveQuestion(null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not submit clarification.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleFollowUp(question: string) {
-    if (!caseId) return;
-    setLoading(true);
-    setError(null);
-    setEvents([]);
-    try {
-      await submitFollowUp(caseId, question);
-      await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
-      const updated = await getCase(caseId);
-      setCaseState(updated);
-      checkForClarification(updated);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not submit follow-up.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function checkForClarification(state: CaseState) {
-    const isNeedsClarification = state.status === "needs_clarification" || state.research_status === "needs_clarification";
-    if (isNeedsClarification && state.missing_facts.length > 0) {
-      const nextQuestion = state.missing_facts[0];
-      setActiveQuestion({
-        ...nextQuestion,
-        quickReplies: getQuickRepliesForFact(nextQuestion),
-      });
-    } else {
-      setActiveQuestion(null);
-    }
-  }
-
-  function handleComposerSubmit(text: string, questionId?: string) {
-    if (questionId) {
-      handleClarificationAnswer(questionId, text);
-    } else if (caseId) {
-      handleFollowUp(text);
-    } else if (text.trim().length >= 20) {
-      beginAnalysis(text);
-    }
-  }
-
-  function handleDismissQuestion() {
-    setActiveQuestion(null);
-  }
-
-  function handleSetActiveQuestion(question: ActiveQuestion | null) {
-    setActiveQuestion(question);
-  }
-
+export default function LandingPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-8 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="grid h-10 w-10 place-items-center rounded-lg bg-accent-brass">
-            <Scales className="h-6 w-6 text-shell-bg" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-lg font-display font-semibold tracking-tight text-text-primary">Swa.Neeti</p>
-            <p className="text-xs text-text-muted">Legal case workspace</p>
-          </div>
+    <div className="min-h-screen bg-shell-bg text-text-primary selection:bg-accent-brass selection:text-shell-bg">
+      {/* Navigation */}
+      <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-6 lg:px-8">
+        <div className="flex items-center gap-2">
+          <BalanceScales className="h-6 w-6 text-accent-brass" />
+          <span className="font-display text-xl font-semibold tracking-tight text-text-primary">Swa.Neeti</span>
         </div>
-        <span className="rounded-full border border-border-subtle px-3 py-1 text-[11px] font-medium text-text-muted">Grounded case reasoning</span>
-      </header>
+        <div className="hidden md:flex gap-8 text-sm font-medium text-text-secondary">
+          <a href="#how-it-works" className="hover:text-text-primary transition-colors">How it works</a>
+          <a href="#capabilities" className="hover:text-text-primary transition-colors">Capabilities</a>
+          <a href="#grounding" className="hover:text-text-primary transition-colors">Grounding</a>
+        </div>
+        <div className="flex items-center gap-4">
+          <Link href="/cases" className="text-sm font-medium text-text-primary hover:text-accent-brass transition-colors">
+            My Cases
+          </Link>
+          <Link href="/cases/new" className="rounded-full bg-accent-brass px-4 py-2 text-sm font-medium text-shell-bg hover:bg-accent-brass-light transition-colors">
+            Start a Case
+          </Link>
+        </div>
+      </nav>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.7fr)_minmax(22rem,0.8fr)]">
-        <div className="space-y-5">
-          <CaseComposer
-            caseId={caseId}
-            loading={loading}
-            activeQuestion={activeQuestion}
-            onSubmit={handleComposerSubmit}
-            onClearActiveQuestion={handleDismissQuestion}
-            placeholder={caseId ? "Add a fact, answer a question, or ask a follow-up…" : "Describe what happened…"}
-          />
-          <AnalysisWorkspace
-            caseState={caseState}
-            activeQuestion={activeQuestion}
-            onAnswerQuestion={handleClarificationAnswer}
-            onDismissQuestion={handleDismissQuestion}
-            onSetActiveQuestion={handleSetActiveQuestion}
-          />
-          <InlineResearchPanel events={events} active={loading} error={error} />
+      {/* Hero Section */}
+      <main>
+        <div className="relative isolate overflow-hidden pt-14 lg:pt-20">
+          <div className="mx-auto max-w-7xl px-6 lg:flex lg:items-center lg:gap-x-10 lg:px-8">
+            <div className="mx-auto max-w-2xl lg:mx-0 lg:max-w-xl lg:flex-auto">
+              <div className="mb-6 flex">
+                <span className="rounded-full border border-border-subtle bg-shell-secondary px-3 py-1 text-[11px] font-semibold uppercase tracking-widest text-accent-brass">
+                  Clarity in Law. Grounded in Evidence.
+                </span>
+              </div>
+              <h1 className="mt-4 max-w-lg font-display text-5xl font-medium tracking-tight text-text-primary sm:text-7xl leading-[1.1]">
+                Better Questions.<br />
+                <span className="text-accent-brass">Stronger Positions.</span>
+              </h1>
+              <p className="mt-6 text-lg leading-relaxed text-text-secondary">
+                Swa.Neeti helps you structure a legal situation, identify missing facts, research Indian law and precedent, connect evidence and receive a grounded preliminary analysis.
+              </p>
+              <div className="mt-10 flex items-center gap-x-6">
+                <Link href="/cases/new" className="group flex items-center gap-2 rounded-full bg-text-primary px-6 py-3 text-sm font-semibold text-shell-bg hover:bg-surface-document transition-colors">
+                  Start a New Case
+                  <ArrowRight className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                </Link>
+                <a href="#how-it-works" className="text-sm font-semibold leading-6 text-text-primary hover:text-accent-brass transition-colors">
+                  See How It Works <span aria-hidden="true">↓</span>
+                </a>
+              </div>
+            </div>
+            
+            {/* Visual Composition */}
+            <div className="mt-16 sm:mt-24 lg:mt-0 lg:flex-shrink-0 lg:flex-grow relative h-[500px] w-full flex justify-center items-center">
+              <div className="absolute inset-0 bg-gradient-to-tr from-shell-bg to-shell-secondary opacity-50 z-0 rounded-full blur-3xl" />
+              <SupremeCourtGeometry className="absolute text-border-default h-96 w-96 opacity-20 transform -translate-y-10" />
+              <ReasoningNetwork className="absolute text-accent-brass h-64 w-64 opacity-40 animate-pulse" style={{ animationDuration: '4s' }} />
+              <DocumentStack className="absolute text-text-primary h-32 w-32 transform translate-x-20 translate-y-20 drop-shadow-level-2" />
+              <BalanceScales className="absolute text-accent-brass h-48 w-48 drop-shadow-level-3 transform -translate-x-10 -translate-y-5" />
+            </div>
+          </div>
         </div>
-        <DocumentWorkspace caseId={caseId} caseState={caseState} />
-      </div>
-    </main>
+
+        {/* How It Works */}
+        <section id="how-it-works" className="py-24 sm:py-32 bg-shell-secondary">
+          <div className="mx-auto max-w-7xl px-6 lg:px-8">
+            <div className="mx-auto max-w-2xl lg:mx-0">
+              <h2 className="font-display text-3xl tracking-tight text-text-primary sm:text-4xl">How it works</h2>
+              <p className="mt-6 text-lg leading-8 text-text-secondary">A structured approach to uncovering the strength of your position.</p>
+            </div>
+            <div className="mx-auto mt-16 max-w-2xl sm:mt-20 lg:mt-24 lg:max-w-none">
+              <dl className="grid max-w-xl grid-cols-1 gap-x-8 gap-y-16 lg:max-w-none lg:grid-cols-4">
+                {[
+                  { name: '01. Describe your case', description: 'Provide the facts as you know them. Plain English is perfectly fine.' },
+                  { name: '02. Fill the gaps', description: 'Swa.Neeti identifies missing facts and asks targeted questions to clarify.' },
+                  { name: '03. Research & analysis', description: 'Automatic grounding against Indian statutes and Supreme Court precedent.' },
+                  { name: '04. Understand your position', description: 'Review what supports you, what weakens you, and the next steps.' },
+                ].map((feature) => (
+                  <div key={feature.name} className="flex flex-col">
+                    <dt className="flex items-center gap-x-3 font-display text-lg font-semibold leading-7 text-text-primary">
+                      {feature.name}
+                    </dt>
+                    <dd className="mt-4 flex flex-auto flex-col font-sans text-base leading-7 text-text-secondary">
+                      <p className="flex-auto">{feature.description}</p>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        {/* Capabilities & Grounding */}
+        <section id="capabilities" className="py-24 sm:py-32 border-t border-border-subtle">
+          <div className="mx-auto max-w-7xl px-6 lg:px-8">
+            <div className="grid lg:grid-cols-2 gap-16">
+              <div>
+                <h2 className="font-display text-3xl tracking-tight text-text-primary">Core Capabilities</h2>
+                <ul className="mt-8 space-y-4 text-text-secondary">
+                  {['Structured case analysis', 'Indian statutes & Supreme Court precedent', 'Missing-fact clarification', 'Evidence/document analysis', 'Adversarial reasoning', 'Provenance / source grounding', 'Case management'].map((item) => (
+                    <li key={item} className="flex items-center gap-3">
+                      <ShieldCheck className="h-5 w-5 text-accent-brass" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div id="grounding">
+                <h2 className="font-display text-3xl tracking-tight text-text-primary mb-8">Grounding Hierarchy</h2>
+                <div className="space-y-4">
+                  {[
+                    { label: 'FACT', color: 'bg-shell-secondary border-border-subtle', text: 'text-text-primary' },
+                    { label: 'EVIDENCE', color: 'bg-border-subtle border-border-default', text: 'text-text-primary' },
+                    { label: 'STATUTE', color: 'bg-semantic-statute/20 border-semantic-statute/50', text: 'text-semantic-statute' },
+                    { label: 'PRECEDENT', color: 'bg-semantic-precedent/20 border-semantic-precedent/50', text: 'text-semantic-precedent' },
+                    { label: 'ANALYSIS', color: 'bg-accent-brass/20 border-accent-brass/50', text: 'text-accent-brass' },
+                  ].map((tier, i) => (
+                    <div key={tier.label} className={`flex items-center p-4 rounded-base border ${tier.color} transition-all`} style={{ marginLeft: `${i * 12}px` }}>
+                      <span className={`font-mono text-sm tracking-widest ${tier.text}`}>{tier.label}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-6 text-sm text-text-muted">Swa.Neeti strictly distinguishes between these categories to ensure reliable preliminary analysis.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-border-subtle py-8">
+        <div className="mx-auto max-w-7xl px-6 lg:px-8 flex justify-between items-center text-xs text-text-muted">
+          <p>Swa.Neeti &copy; 2026. Source-grounded preliminary legal information, not legal advice.</p>
+        </div>
+      </footer>
+    </div>
   );
-}
-
-function getQuickRepliesForFact(fact: MissingFact): { label: string; value: string; icon?: React.ReactNode }[] {
-  const q = fact.question.toLowerCase();
-  if (q.includes("yes") || q.includes("no") || q.includes("agreed") || q.includes("confirmed")) {
-    return [
-      { label: "Yes", value: "Yes", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12" /></svg> },
-      { label: "No", value: "No", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
-      { label: "Not sure", value: "Not sure / I don't know", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg> },
-    ];
-  }
-  if (q.includes("date") || q.includes("when")) {
-    return [
-      { label: "Specific date", value: "A specific date was agreed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg> },
-      { label: "Approximate", value: "Approximate timeframe only", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg> },
-      { label: "Never discussed", value: "No specific date was discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
-    ];
-  }
-  if (q.includes("amount") || q.includes("how much") || q.includes("₹") || q.includes("money")) {
-    return [
-      { label: "Exact amount", value: "Exact amount was specified", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg> },
-      { label: "Approximate", value: "Approximate amount discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></svg> },
-      { label: "Not specified", value: "No specific amount was discussed", icon: <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg> },
-    ];
-  }
-  return [
-    { label: "Yes", value: "Yes" },
-    { label: "No", value: "No" },
-    { label: "Other", value: "Other (I'll type below)" },
-  ];
 }
