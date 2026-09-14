@@ -22,6 +22,12 @@ export async function createCase(intake: string) {
   return response.json() as Promise<{ case_id: string }>;
 }
 
+export async function listCases() {
+  const response = await fetch(`${API}/api/cases`, { cache: "no-store" });
+  if (!response.ok) throw new Error("Could not load case list.");
+  return response.json() as Promise<{ case_id: string, revision: number, intake_snippet: string, status: string }[]>;
+}
+
 export async function getCase(caseId: string) {
   const response = await fetch(`${API}/api/cases/${caseId}`, { cache: "no-store" });
   if (!response.ok) throw new Error("The case analysis could not be loaded.");

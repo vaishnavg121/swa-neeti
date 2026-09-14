@@ -27,12 +27,6 @@ export default function NewCase() {
     setError(null);
     try {
       const created = await createCase(intake);
-      
-      // Save to local storage for the dashboard
-      const stored = localStorage.getItem("swaneeti_cases");
-      const cases = stored ? JSON.parse(stored) : [];
-      localStorage.setItem("swaneeti_cases", JSON.stringify([created.case_id, ...cases]));
-      
       router.push(`/cases/${created.case_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create case");

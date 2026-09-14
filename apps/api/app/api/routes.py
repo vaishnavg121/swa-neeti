@@ -25,6 +25,8 @@ from app.legal.evidence_repositories import InMemoryEvidenceRepository, SqliteEv
 from app.legal.evidence_services import DocumentIngestionService
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, CaseGraphQueryService, DocumentFactReconciler, IssueSupportMatrix, ProvenanceTrace, ReasoningEdgeType, ReasoningNodeType, SourceCategory, SupportMatrixService
 from urllib.parse import unquote
+from uuid import uuid4
+from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 repository = InMemoryCaseRepository()
@@ -33,20 +35,34 @@ evidence_repository = SqliteEvidenceRepository(_database_path) if _database_path
 case_law_repository = SqliteCaseLawRepository(_database_path) if _database_path.exists() else InMemoryCaseLawRepository()
 
 
-def get_case_service() -> CaseService:
+from app.services.cases_v2 import CaseApplicationService
+from app.domain.db_v2 import get_v2_connection, apply_migrations
+from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+
+def get_v2_repository() -> SqliteCanonicalCaseRepository:
+    conn = get_v2_connection()
+    apply_migrations(conn)
+    return SqliteCanonicalCaseRepository(conn)
+
+def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)) -> CaseApplicationService:
     database = Path("data/legal/corpus.sqlite3")
     corpus = SqliteLegalCorpusRepository(database) if database.exists() else InMemoryLegalCorpusRepository()
     embedding_provider = create_embedding_provider(get_settings())
     retrieval = LegalRetrievalService(corpus, embedding_provider)
     case_retrieval = CaseLawRetrievalService(case_law_repository, embedding_provider)
     graph_builder = CaseReasoningGraphBuilder(evidence_repository, corpus, case_law_repository)
-    return CaseService(repository=repository, provider=create_provider(get_settings()), retrieval_tool=RestrictedLegalRetrievalTool(retrieval, case_retrieval), adversarial_service=AdversarialReasoningService(), reasoning_graph_builder=graph_builder, graph_validator=CaseReasoningGraphValidator(), fact_reconciler=DocumentFactReconciler())
+    return CaseApplicationService(repository=v2_repo, provider=create_provider(get_settings()), retrieval_tool=RestrictedLegalRetrievalTool(retrieval, case_retrieval), adversarial_service=AdversarialReasoningService(), reasoning_graph_builder=graph_builder, graph_validator=CaseReasoningGraphValidator(), fact_reconciler=DocumentFactReconciler())
 
+async def _case_or_404(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)):
+    try:
+        item = await service.get(case_id)
+        return item
+    except CaseNotFoundError:
+        raise HTTPException(status_code=404, detail="Case not found.")
 
-async def _case_or_404(case_id: UUID):
-    item = await repository.get(case_id)
-    if not item: raise HTTPException(status_code=404, detail="Case not found.")
-    return item
+@router.get("", response_model=list[dict])
+async def list_cases(repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)):
+    return repo.list_cases()
 
 
 def _build_validated_graph(state):
@@ -61,13 +77,13 @@ def _build_validated_graph(state):
 
 
 @router.post("", response_model=CaseCreatedResponse, status_code=201)
-async def create_case(payload: CreateCaseRequest, service: CaseService = Depends(get_case_service)) -> CaseCreatedResponse:
+async def create_case(payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseCreatedResponse:
     case = await service.create(payload.intake, payload.jurisdiction)
     return CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
 
 
 @router.get("/{case_id}", response_model=CaseResponse)
-async def get_case(case_id: UUID, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+async def get_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     try:
         return CaseResponse(case=await service.get(case_id))
     except CaseNotFoundError as exc:
@@ -75,8 +91,8 @@ async def get_case(case_id: UUID, service: CaseService = Depends(get_case_servic
 
 
 @router.post("/{case_id}/documents", response_model=DocumentUploadPublicResponse, status_code=201)
-async def upload_document(case_id: UUID, request: Request) -> dict[str, object]:
-    await _case_or_404(case_id)
+async def upload_document(case_id: UUID, request: Request, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    await _case_or_404(case_id, service)
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > 50 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Document exceeds the 50 MB upload limit.")
@@ -97,7 +113,7 @@ async def upload_document(case_id: UUID, request: Request) -> dict[str, object]:
             await ingestion.extract_candidate_facts(case_id, response.document_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    state = await _case_or_404(case_id); state.analysis_stale = True; await repository.save(state)
+    state = await _case_or_404(case_id, service); state.analysis_stale = True; await repository.save(state)
     document = evidence_repository.get_document(response.document_id)
     if document and embedding_provider is None and document.extraction_status.value == "extracted":
         document.warnings.append("Local BGE-M3 indexing is unavailable in this runtime; lexical evidence retrieval remains active.")
@@ -106,15 +122,15 @@ async def upload_document(case_id: UUID, request: Request) -> dict[str, object]:
 
 
 @router.get("/{case_id}/documents", response_model=DocumentListResponse)
-async def list_documents(case_id: UUID) -> dict[str, object]:
-    await _case_or_404(case_id)
+async def list_documents(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    await _case_or_404(case_id, service)
     documents = sorted(evidence_repository.list_documents(case_id), key=lambda item: item.uploaded_at, reverse=True)
     return {"documents": [item.model_dump(mode="json", exclude={"provenance"}) for item in documents]}
 
 
 @router.get("/{case_id}/documents/{document_id}/source", response_model=DocumentSourceResponse)
-async def document_source(case_id: UUID, document_id: UUID) -> dict[str, object]:
-    await _case_or_404(case_id)
+async def document_source(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    await _case_or_404(case_id, service)
     document = evidence_repository.get_document(document_id)
     if not document or document.case_id != case_id: raise HTTPException(status_code=404, detail="Document not found.")
     chunks = sorted(evidence_repository.list_chunks(case_id, document_id), key=lambda item: item.sequence)
@@ -122,16 +138,20 @@ async def document_source(case_id: UUID, document_id: UUID) -> dict[str, object]
 
 
 @router.delete("/{case_id}/documents/{document_id}", status_code=204)
-async def delete_document(case_id: UUID, document_id: UUID):
-    state = await _case_or_404(case_id)
+async def delete_document(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service)):
+    state = await _case_or_404(case_id, service)
     if not evidence_repository.delete_document(case_id, document_id): raise HTTPException(status_code=404, detail="Document not found.")
-    state.analysis_stale = True; state.reasoning_graph_summary = {**state.reasoning_graph_summary, "stale": True}; state.support_matrices = []
-    await repository.save(state)
+    canonical_case = service.repository.get_case(case_id)
+    service.repository.append_assertion(
+        case_id,
+        Assertion(id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.WITHDRAWN),
+        canonical_case.revision
+    )
 
 
 @router.get("/{case_id}/evidence", response_model=EvidenceCardsResponse)
-async def evidence_cards(case_id: UUID) -> dict[str, object]:
-    state = await _case_or_404(case_id)
+async def evidence_cards(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    state = await _case_or_404(case_id, service)
     documents = {item.document_id: item for item in evidence_repository.list_documents(case_id)}
     links_by_chunk: dict[UUID, list[str]] = {}
     for link in evidence_repository.list_fact_evidence_links(case_id):
@@ -149,29 +169,29 @@ async def evidence_cards(case_id: UUID) -> dict[str, object]:
 
 
 @router.get("/{case_id}/reasoning-graph", response_model=ReasoningGraphSummaryResponse)
-async def reasoning_graph_summary(case_id: UUID) -> dict[str, object]:
-    state = await _case_or_404(case_id); graph, validation, reconciliations = _build_validated_graph(state)
+async def reasoning_graph_summary(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    state = await _case_or_404(case_id, service); graph, validation, reconciliations = _build_validated_graph(state)
     matrices = [SupportMatrixService().generate(graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
     return {"graph_version": graph.graph_version, "source_revision": graph.source_revision, "stale": state.analysis_stale, "node_count": len(graph.nodes), "edge_count": len(graph.edges), "node_counts": {kind.value: sum(node.node_type == kind for node in graph.nodes.values()) for kind in ReasoningNodeType}, "edge_counts": {kind.value: sum(edge.edge_type == kind for edge in graph.edges.values()) for kind in ReasoningEdgeType}, "source_counts": {category.value: sum(node.source_category == category for node in graph.nodes.values()) for category in SourceCategory}, "validation": validation.model_dump(mode="json"), "reconciliations": [item.model_dump(mode="json") for item in reconciliations], "support_matrices": matrices, "performance": {"build_ms": graph.build_ms, "validation_ms": graph.validation_ms, "support_matrix_ms": round(sum(item.get("generated_ms", 0) for item in matrices), 3)}}
 
 
 @router.get("/{case_id}/issues/{issue_id}/support", response_model=IssueSupportMatrix)
-async def issue_support(case_id: UUID, issue_id: str) -> dict[str, object]:
-    state = await _case_or_404(case_id); graph, _, _ = _build_validated_graph(state)
+async def issue_support(case_id: UUID, issue_id: str, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state)
     try: return SupportMatrixService().generate(graph, issue_id).model_dump(mode="json")
     except KeyError as exc: raise HTTPException(status_code=404, detail="Issue not found.") from exc
 
 
 @router.get("/{case_id}/provenance/{node_id}", response_model=ProvenanceTrace)
-async def provenance_trace(case_id: UUID, node_id: str) -> dict[str, object]:
-    state = await _case_or_404(case_id); graph, _, _ = _build_validated_graph(state)
+async def provenance_trace(case_id: UUID, node_id: str, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state)
     try: trace = CaseGraphQueryService(graph).trace_provenance(unquote(node_id))
     except KeyError as exc: raise HTTPException(status_code=404, detail="Reasoning node not found.") from exc
     return trace.model_dump(mode="json")
 
 
 @router.post("/{case_id}/clarify", response_model=CaseResponse)
-async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     """Record a user-provided answer to a specific clarification question and mark the case stale.
 
     The answer is bound to the question ID; it is never inferred from free text.
@@ -187,7 +207,7 @@ async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseServ
 
 
 @router.post("/{case_id}/followup", response_model=CaseResponse)
-async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     """Answer a bounded follow-up question inside the case workspace.
 
     Uses the same grounded primitives as the analysis pipeline: restricted legal
@@ -205,7 +225,7 @@ async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseS
 
 
 @router.post("/{case_id}/analyze", response_model=CaseResponse)
-async def analyze_case(case_id: UUID, service: CaseService = Depends(get_case_service)) -> CaseResponse:
+async def analyze_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     try:
         return CaseResponse(case=await service.analyze(case_id))
     except CaseNotFoundError as exc:
@@ -217,7 +237,7 @@ def encode_sse(event_name: str, payload: dict[str, object]) -> str:
 
 
 @router.post("/{case_id}/analyze/stream")
-async def analyze_case_stream(case_id: UUID, service: CaseService = Depends(get_case_service)) -> StreamingResponse:
+async def analyze_case_stream(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
     async def stream() -> AsyncIterator[str]:
         try:
             async for stream_event in service.analyze_stream(case_id):

@@ -36,14 +36,23 @@ Database files are resolved safely via `SWANEETI_DATA_DIR` in `config.py`. This 
 Currently, `cases_v2.sqlite3` and `evidence.sqlite3` exist as separate SQLite databases. SQLite does not support cross-database foreign key enforcement. 
 **Decision (Strategy B)**: We will temporarily keep the stores separate to avoid a destructive rewrite of the evidence ingestion pipeline in B1. We enforce parent-case existence strictly through the repository service API layer and plan full consolidation into a single data-store in Phase B2/B3.
 
-## Legacy Adapter Strategy
-To avoid a destructive cutover, the current v1 `CaseState` and `InMemoryCaseRepository` remain completely intact and functional for the frontend.
-The v2 models currently operate in parallel and will act as the synchronization target for upcoming API/Route migrations in B2.
+## Milestone B2: Runtime Persistence Cutover
+In Milestone B2, we integrated `cases_v2.sqlite3` directly into the FastAPI application, replacing `InMemoryCaseRepository`.
 
-## What is NOT in B1
-- Event Sourcing: Full event-sourcing with replay engines introduces excessive complexity. We store historical records (versions, corrections) explicitly where required by the domain.
-- The Reasoning Graph: The LangGraph reasoning architecture remains derived memory space. It is not persisted as the canonical source of truth.
-- LLM Token Bloat Solutions: While storing rich history (e.g., `fact_versions`) increases database size, context bloat will be solved using Context Builders / Projections in future phases, which distill this history into minimal context for the LLM.
+### The `CaseApplicationService` Adapter
+- Acts as the orchestrator between canonical state (`cases_v2.sqlite3`) and the legacy LLM analysis engine.
+- Instead of keeping a second authoritative copy of `CaseState` in memory, the adapter **dynamically reconstructs** a legacy `CaseState` struct for the frontend on every request.
+- It pulls the base facts (like user intake) from `CanonicalCase`.
+- It overlays the **derived analysis snapshot**, which is now stored durably as a JSON blob (`result_snapshot`) directly on the `analysis_runs` table.
+
+### Case Creation & Lifecycle
+- `POST /api/cases` writes a durable canonical case and creates a user intake assertion.
+- Analysis execution is orchestrated using `AnalysisRun`. A failed analysis run does **not** fail the case itself. The UI can retry analysis if it fails.
+- Cross-case evidence referential integrity is enforced at the API layer: you cannot upload or delete documents for a case that doesn't exist in `cases_v2.sqlite3`.
+
+### Separation of Canonical and Derived Data
+- The LLM's generated "facts," "issues," and "arguments" are strictly **derived**. They live in the `result_snapshot` of the `AnalysisRun`.
+- Clarifications and follow-ups append to the Canonical `Assertion` table. The adapter handles merging these updates back into the snapshot for legacy compatibility.
 
 ## Restart Durability
 All critical canonical operations survive process termination and DB closure. Assertions, Clarification states, Corrections, and AnalysisRuns are stored durably and persist their identifiers identically across restarts.

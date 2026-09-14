@@ -310,6 +310,7 @@ class ScenarioOverlay(BaseModel):
 class CanonicalCase(BaseModel):
     """The source-of-truth canonical state of a case."""
     id: UUID = Field(default_factory=uuid4)
+    revision: int = 1
     assertions: List[Assertion] = Field(default_factory=list)
     documents: List[Document] = Field(default_factory=list)
     evidence_chunks: List[EvidenceChunk] = Field(default_factory=list)

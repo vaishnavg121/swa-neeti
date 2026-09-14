@@ -4,24 +4,19 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BalanceScales, DocumentStack } from "@/components/visuals/justice-vectors";
 import { Plus, ArrowRight } from "@phosphor-icons/react";
-import { getCase } from "@/lib/api";
-import type { CaseState } from "@/lib/types";
+import { listCases } from "@/lib/api";
+
+type CaseSummary = { case_id: string; revision: number; intake_snippet: string; status: string };
 
 export default function CasesDashboard() {
-  const [cases, setCases] = useState<CaseState[]>([]);
+  const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadCases() {
       try {
-        const stored = localStorage.getItem("swaneeti_cases");
-        if (stored) {
-          const caseIds: string[] = JSON.parse(stored);
-          const loadedCases = await Promise.all(
-            caseIds.map((id) => getCase(id).catch(() => null))
-          );
-          setCases(loadedCases.filter((c): c is CaseState => c !== null));
-        }
+        const loadedCases = await listCases();
+        setCases(loadedCases);
       } catch (err) {
         console.error("Failed to load cases", err);
       } finally {
@@ -98,7 +93,7 @@ export default function CasesDashboard() {
                 <Link key={c.case_id} href={`/cases/${c.case_id}`} className="group relative rounded-base border border-border-subtle bg-surface-raised p-6 hover:border-accent-brass/50 transition-colors">
                   <div className="flex items-start justify-between">
                     <div>
-                      <h2 className="font-display text-xl font-medium">{c.case_summary || "Untitled Case"}</h2>
+                      <h2 className="font-display text-xl font-medium">{c.intake_snippet || "Untitled Case"}...</h2>
                       <div className="mt-2 flex items-center gap-4 text-xs font-medium">
                         <span className={`rounded-full px-2.5 py-0.5 ${c.status === 'needs_clarification' ? 'bg-semantic-missing/10 text-semantic-missing' : 'bg-semantic-success/10 text-semantic-success'}`}>
                           {c.status === 'needs_clarification' ? 'Needs Information' : 'Researching / Complete'}

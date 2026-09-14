@@ -19,7 +19,7 @@ def get_v2_connection(path: Path | None = None) -> sqlite3.Connection:
         path = get_v2_db_path()
     
     # Enable foreign keys and WAL mode for better concurrency and integrity
-    conn = sqlite3.connect(path, isolation_level=None) # We manage transactions explicitly
+    conn = sqlite3.connect(path, isolation_level=None, check_same_thread=False) # We manage transactions explicitly
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     return conn

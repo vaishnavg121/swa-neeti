@@ -5,13 +5,14 @@ from uuid import UUID
 
 from app.domain.models_v2 import (
     Assertion, CanonicalCase, ClarificationAnswer, ClarificationQuestion,
-    Contradiction, Correction, Fact, FactVersion, Proposition, ScenarioOverlay
+    Contradiction, Correction, Fact, FactVersion, Proposition, ScenarioOverlay,
+    ProvenanceRef, AssertionSource, AssertionLifecycle
 )
 from app.domain.db_v2 import StaleCaseRevisionError
 
 
 class AnalysisRunMetadata:
-    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None):
+    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None):
         self.analysis_run_id = analysis_run_id
         self.case_id = case_id
         self.input_case_revision = input_case_revision
@@ -22,6 +23,7 @@ class AnalysisRunMetadata:
         self.research_status = research_status
         self.started_at = started_at
         self.completed_at = completed_at
+        self.result_snapshot = result_snapshot
 
 
 class CanonicalCaseRepository(Protocol):
@@ -35,7 +37,8 @@ class CanonicalCaseRepository(Protocol):
     def store_contradiction(self, case_id: UUID, contradiction: Contradiction, expected_revision: int) -> None: ...
     def store_scenario(self, scenario: ScenarioOverlay) -> None: ...
     def begin_analysis_run(self, run: AnalysisRunMetadata) -> None: ...
-    def complete_analysis_run(self, run_id: UUID, status: str) -> None: ...
+    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None) -> None: ...
+    def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]: ...
 
 
 class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
@@ -75,16 +78,26 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
 
     def get_case(self, case_id: UUID) -> Optional[CanonicalCase]:
         cursor = self.conn.cursor()
-        cursor.execute("SELECT case_id FROM cases WHERE case_id = ?", (str(case_id),))
+        cursor.execute("SELECT case_id, case_revision FROM cases WHERE case_id = ?", (str(case_id),))
         row = cursor.fetchone()
         if not row:
             return None
             
         case = CanonicalCase(id=case_id)
+        # We need case_revision for staleness check
+        case.revision = row[1] # We can attach it directly to the model later or use it here
         
         # Hydrate assertions
         cursor.execute("SELECT assertion_id, source, lifecycle, provenance_json FROM assertions WHERE case_id = ?", (str(case_id),))
-        # Note: minimal hydration implemented. A real implementation would fully construct all models.
+        for a_row in cursor.fetchall():
+            prov_list = [ProvenanceRef(**p) for p in json.loads(a_row[3])]
+            case.assertions.append(Assertion(
+                id=UUID(a_row[0]),
+                case_id=case_id,
+                source=AssertionSource(a_row[1]),
+                lifecycle=AssertionLifecycle(a_row[2]),
+                provenance=prov_list
+            ))
         
         return case
 
@@ -184,10 +197,40 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """, (str(run.analysis_run_id), str(run.case_id), run.input_case_revision, run.status, run.provider, run.model, run.failure_type, run.research_status))
 
-    def complete_analysis_run(self, run_id: UUID, status: str) -> None:
+    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None) -> None:
         with self.conn:
             cursor = self.conn.cursor()
-            cursor.execute("""
-                UPDATE analysis_runs SET status = ?, completed_at = CURRENT_TIMESTAMP WHERE analysis_run_id = ?
-            """, (status, str(run_id)))
+            if result_snapshot:
+                cursor.execute("""
+                    UPDATE analysis_runs SET status = ?, completed_at = CURRENT_TIMESTAMP, result_snapshot = ? WHERE analysis_run_id = ?
+                """, (status, result_snapshot, str(run_id)))
+            else:
+                cursor.execute("""
+                    UPDATE analysis_runs SET status = ?, completed_at = CURRENT_TIMESTAMP WHERE analysis_run_id = ?
+                """, (status, str(run_id)))
+
+    def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
+        cursor = self.conn.cursor()
+        cursor.execute("""
+            SELECT analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot
+            FROM analysis_runs
+            WHERE case_id = ?
+            ORDER BY started_at DESC LIMIT 1
+        """, (str(case_id),))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return AnalysisRunMetadata(
+            analysis_run_id=UUID(row[0]),
+            case_id=case_id,
+            input_case_revision=row[1],
+            status=row[2],
+            provider=row[3],
+            model=row[4],
+            failure_type=row[5],
+            research_status=row[6],
+            started_at=row[7],
+            completed_at=row[8],
+            result_snapshot=row[9]
+        )
 
