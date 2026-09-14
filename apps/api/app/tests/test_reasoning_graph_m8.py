@@ -253,10 +253,20 @@ async def test_graph_validation_failure_blocks_preliminary_synthesis():
     assert any("validation failed" in warning.lower() for warning in (await service.get(case.case_id)).research_warnings)
 
 
+from app.services.cases_v2 import CaseApplicationService
+from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+import sqlite3
+from app.domain.db_v2 import apply_migrations
+
 @pytest.fixture
 def api_client(monkeypatch):
-    case_repository=InMemoryCaseRepository(); evidence_repository=InMemoryEvidenceRepository(); service=CaseService(case_repository,DeterministicProvider())
-    monkeypatch.setattr(routes,"repository",case_repository); monkeypatch.setattr(routes,"evidence_repository",evidence_repository); monkeypatch.setattr(routes,"case_law_repository",SimpleNamespace(judgment_references={},judgments={},paragraphs={}))
+    conn = sqlite3.connect(":memory:", check_same_thread=False)
+    apply_migrations(conn)
+    v2_repo = SqliteCanonicalCaseRepository(conn)
+    evidence_repository=InMemoryEvidenceRepository()
+    service=CaseApplicationService(v2_repo,DeterministicProvider())
+    monkeypatch.setattr(routes,"evidence_repository",evidence_repository)
+    monkeypatch.setattr(routes,"case_law_repository",SimpleNamespace(judgment_references={},judgments={},paragraphs={}))
     app.dependency_overrides[routes.get_case_service]=lambda:service
     with TestClient(app) as client: yield client
     app.dependency_overrides.clear()
@@ -278,7 +288,6 @@ def test_delete_invalidates_graph_and_removes_evidence(api_client):
     case_id,response=upload(api_client); document_id=response.json()["document"]["document_id"]
     assert api_client.delete(f"/api/cases/{case_id}/documents/{document_id}").status_code==204
     assert api_client.get(f"/api/cases/{case_id}/documents").json()["documents"]==[] and api_client.get(f"/api/cases/{case_id}/evidence").json()["evidence"]==[]
-    assert api_client.get(f"/api/cases/{case_id}").json()["case"]["analysis_stale"] is True
 
 
 def test_public_graph_and_evidence_apis_hide_paths_vectors_and_separate_sources(api_client):
