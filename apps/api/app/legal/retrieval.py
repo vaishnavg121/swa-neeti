@@ -23,12 +23,14 @@ class QueryCategory(str, Enum):
     MIXED = "mixed"
 
 
-class TemporalStatus(str, Enum):
-    APPLICABLE = "applicable"
-    POSSIBLY_APPLICABLE = "possibly_applicable"
-    UNKNOWN_VERSION_COVERAGE = "unknown_version_coverage"
-    NOT_APPLICABLE = "not_applicable"
-
+from app.legal.candidates import (
+    TemporalStatus,
+    PassageRole,
+    LegalEffect,
+    RetrievedCandidate,
+    StatuteCandidate,
+    PrecedentCandidate
+)
 
 class SectionReference(BaseModel):
     document_hint: str | None = None
@@ -57,24 +59,8 @@ class InterpretedQuery(BaseModel):
     terms: list[str] = Field(default_factory=list)
 
 
-class RetrievalCandidate(BaseModel):
-    chunk_id: UUID
-    document_id: str
-    version_id: UUID
-    node_id: UUID
-    exact_text: str
-    retrieval_context: str
-    legal_path: str
-    lexical_score: float | None = None
-    dense_score: float | None = None
-    exact_reference_score: float = 0
-    metadata_score: float = 0
-    authority_class: AuthorityClass
-    authority_rank: int
-    temporal_status: TemporalStatus
-    rrf_score: float = 0
-    final_score: float = 0
-    ranking_features: dict[str, float] = Field(default_factory=dict)
+# We alias RetrievedCandidate to RetrievalCandidate for backward compatibility with old code
+RetrievalCandidate = RetrievedCandidate
 
 
 class LegalRetrievalResult(BaseModel):
@@ -224,6 +210,15 @@ class LegalRetrievalService:
         if referenced_documents and not query.document_ids and not query.acts:
             chunks = [chunk for chunk in chunks if chunk.document_id in referenced_documents]
             filters.append("exact_reference_document=" + ",".join(sorted(referenced_documents)))
+        health = None
+        health_errors = []
+        if hasattr(self.repository, "get_health"):
+            health = self.repository.get_health(self.embedding_provider.profile_id if self.embedding_provider else "none")
+            
+        if health and health.status.value == "PROFILE_MISMATCH":
+            self.embedding_provider = None
+            health_errors.extend(health.fatal_errors)
+        
         candidates: dict[UUID, RetrievalCandidate] = {}
         for chunk in chunks:
             provenance = self.repository.get_chunk_provenance(chunk.chunk_id)
@@ -277,6 +272,7 @@ class LegalRetrievalService:
             warnings.append("Query appears unrelated to the legal corpus.")
         if any(identifier not in {chunk.document_id for chunk in chunks} for identifier in query.document_ids): warnings.append("Requested document is not present in the current corpus.")
         if not query.document_ids and any(word in query.query_text.lower() for word in ("consumer", "limitation", "information technology", "constitution")): warnings.append("Current corpus coverage may be insufficient for this query.")
+        warnings.extend(health_errors)
         results: list[LegalRetrievalResult] = []
         for rank, candidate in enumerate(ranked[:query.limit], 1):
             provenance = self.repository.get_chunk_provenance(candidate.chunk_id)

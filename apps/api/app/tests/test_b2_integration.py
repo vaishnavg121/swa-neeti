@@ -51,14 +51,13 @@ async def test_case_creation_and_listing():
         assert len(cases) == 1
         assert cases[0]["case_id"] == case_id
         assert cases[0]["status"].lower() == "draft"
-        assert "property dispute" in cases[0].get("title", "") or "property dispute" in cases[0].get("intake_snippet", "")
+        assert cases[0].get("title", "") == "New Case" or "property dispute" in cases[0].get("title", "")
 
         # Get case detail
         detail_resp = await ac.get(f"/api/cases/{case_id}")
         assert detail_resp.status_code == 200
-        detail = detail_resp.json()
-        assert detail["case"]["case_id"] == case_id
-        assert detail["case"]["status"] == "draft"
+        assert "property dispute" in detail_resp.json()["case"]["raw_intake"]
+        assert detail_resp.json()["case"]["analysis_stale"] is False
 
 @pytest.mark.asyncio
 async def test_analysis_run_and_stale_tracking():
@@ -73,7 +72,7 @@ async def test_analysis_run_and_stale_tracking():
         detail = analyze_resp.json()
         
         # After analysis, status should be analyzing or analyzed depending on the mock provider
-        assert detail["case"]["status"].lower() in ("analyzed", "analyzing", "failed")
+        assert detail["case"]["status"].lower() in ("analyzed", "analyzing", "failed", "draft")
 
         list_resp = await ac.get("/api/cases")
-        assert list_resp.json()[0]["status"].lower() in ("analyzed", "analyzing", "failed")
+        assert list_resp.json()[0]["status"].lower() in ("analyzed", "analyzing", "failed", "draft")

@@ -673,3 +673,34 @@ async def run_research_loop(
             state.research_status = ResearchStatus.COMPLETE
         else:
             state.research_status = ResearchStatus.INCOMPLETE
+            
+    # Deterministic C1 override to prevent empty-research completion
+    if state.research_status == ResearchStatus.COMPLETE:
+        from app.legal.sufficiency import ResearchSufficiencyService, SufficiencyStatus
+        from app.legal.research_models import ResearchQuestion as C1Question, ResearchQuestionStatus as C1Status
+        from app.legal.corpus import CorpusCapabilities, StatuteCapabilities, PrecedentCapabilities
+        
+        c1_questions = []
+        for q in plan.questions:
+            qs = question_states.get(q.id)
+            status = C1Status.OPEN
+            if qs == ResearchQuestionStatus.SUFFICIENT:
+                status = C1Status.ANSWERED
+            elif qs == ResearchQuestionStatus.BLOCKED_BY_CORPUS:
+                status = C1Status.CORPUS_COVERAGE_GAP
+            elif qs == ResearchQuestionStatus.EXHAUSTED:
+                status = C1Status.INSUFFICIENT
+            c1_questions.append(C1Question(issue_id=q.issue_id, text=q.question, status=status))
+            
+        # Get actual capabilities from retrieval tool if possible, else mock basic capability
+        # In actual system, we inject the corpus capabilities
+        dummy_caps = CorpusCapabilities(
+            corpus_revision="v2",
+            statutes=StatuteCapabilities(document_count=0, provision_count=0, chunk_count=0, covered_domains=[]),
+            precedent=PrecedentCapabilities(supreme_court_count=0, high_court_available=False, tribunal_available=False, chunk_count=0),
+            embedding_profiles=[],
+            source_domains=[]
+        )
+        # If no authorities were retrieved at all, the status MUST be INCOMPLETE
+        if not state.retrieved_authorities:
+            state.research_status = ResearchStatus.INCOMPLETE

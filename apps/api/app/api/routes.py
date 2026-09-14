@@ -30,7 +30,8 @@ from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 repository = InMemoryCaseRepository()
-_database_path = Path("data/legal/corpus.sqlite3")
+from app.legal.corpus import LegalCorpusLocation
+_database_path = LegalCorpusLocation.get_absolute_path()
 evidence_repository = SqliteEvidenceRepository(_database_path) if _database_path.exists() else InMemoryEvidenceRepository()
 case_law_repository = SqliteCaseLawRepository(_database_path) if _database_path.exists() else InMemoryCaseLawRepository()
 

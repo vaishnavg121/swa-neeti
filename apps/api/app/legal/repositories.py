@@ -4,7 +4,24 @@ from pathlib import Path
 from typing import Protocol
 from uuid import UUID
 
-from app.legal.models import ChunkProvenance, IngestionRun, LegalChunk, LegalDocument, LegalDocumentVersion, LegalNode, LegalSource
+from app.legal.corpus import (
+    CorpusCapabilities,
+    EmbeddingCoverage,
+    LegalRetrievalHealth,
+    PrecedentCapabilities,
+    RetrievalHealthStatus,
+    StatuteCapabilities,
+)
+from app.legal.models import (
+    ChunkProvenance,
+    DocumentType,
+    IngestionRun,
+    LegalChunk,
+    LegalDocument,
+    LegalDocumentVersion,
+    LegalNode,
+    LegalSource,
+)
 
 
 class LegalCorpusRepository(Protocol):
@@ -22,11 +39,121 @@ class LegalCorpusRepository(Protocol):
     def list_chunks(self) -> list[LegalChunk]: ...
     def has_document(self, document_id: str) -> bool: ...
     def list_documents(self) -> list[LegalDocument]: ...
+    def get_capabilities(self) -> CorpusCapabilities: ...
+    def get_health(self, active_profile: str) -> LegalRetrievalHealth: ...
 
 
 class InMemoryLegalCorpusRepository:
     def __init__(self) -> None:
-        self.sources: dict[str, LegalSource] = {}; self.documents: dict[str, LegalDocument] = {}; self.versions: dict[UUID, LegalDocumentVersion] = {}; self.nodes: dict[UUID, LegalNode] = {}; self.chunks: dict[UUID, LegalChunk] = {}; self.runs: dict[UUID, IngestionRun] = {}
+        self.sources: dict[str, LegalSource] = {}
+        self.documents: dict[str, LegalDocument] = {}
+        self.versions: dict[UUID, LegalDocumentVersion] = {}
+        self.nodes: dict[UUID, LegalNode] = {}
+        self.chunks: dict[UUID, LegalChunk] = {}
+        self.runs: dict[UUID, IngestionRun] = {}
+
+    def get_capabilities(self) -> CorpusCapabilities:
+        statute_doc_count = 0
+        statute_chunk_count = 0
+        statute_node_count = 0
+        statute_domains = set()
+        
+        precedent_sc_count = 0
+        precedent_chunk_count = 0
+        has_hc = False
+        has_tribunal = False
+        
+        for doc in self.documents.values():
+            if doc.document_type == DocumentType.ACT or doc.document_type == DocumentType.CONSTITUTION:
+                statute_doc_count += 1
+                source = self.sources.get(doc.source_id)
+                domains = getattr(source, "legal_domain", None) if source else None
+                if domains:
+                    statute_domains.update(domains)
+            elif doc.document_type == DocumentType.JUDGMENT:
+                # Mock precedent tracking, Swa.Neeti v2 usually puts supreme court cases here
+                precedent_sc_count += 1
+                
+        for node in self.nodes.values():
+            # For simplicity, if it belongs to a statute doc, we count it.
+            # In a real impl, we'd check the document_type of the parent doc.
+            statute_node_count += 1
+            
+        profile_counts = {}
+        for chunk in self.chunks.values():
+            doc = self.documents.get(chunk.document_id)
+            if doc and doc.document_type == DocumentType.ACT:
+                statute_chunk_count += 1
+            elif doc and doc.document_type == DocumentType.JUDGMENT:
+                precedent_chunk_count += 1
+                
+            for profile_id, emb in chunk.embeddings.items():
+                if profile_id not in profile_counts:
+                    profile_counts[profile_id] = {"count": 0, "dim": len(emb.vector)}
+                profile_counts[profile_id]["count"] += 1
+
+        embeddings_list = [
+            EmbeddingCoverage(profile_id=pid, model_identifier=pid, dimensions=data["dim"], vector_count=data["count"])
+            for pid, data in profile_counts.items()
+        ]
+        
+        return CorpusCapabilities(
+            corpus_revision="v2",
+            statutes=StatuteCapabilities(
+                document_count=statute_doc_count,
+                provision_count=statute_node_count,
+                chunk_count=statute_chunk_count,
+                covered_domains=list(statute_domains)
+            ),
+            precedent=PrecedentCapabilities(
+                supreme_court_count=precedent_sc_count,
+                high_court_available=has_hc,
+                tribunal_available=has_tribunal,
+                chunk_count=precedent_chunk_count
+            ),
+            embedding_profiles=embeddings_list,
+            source_domains=list(statute_domains)
+        )
+
+    def get_health(self, active_profile: str) -> LegalRetrievalHealth:
+        caps = self.get_capabilities()
+        warnings = []
+        fatal_errors = []
+        
+        has_statutes = caps.statutes.document_count > 0
+        has_precedent = caps.precedent.supreme_court_count > 0
+        has_corpus = has_statutes or has_precedent
+        
+        dense_coverage = False
+        dense_enabled = False
+        status = RetrievalHealthStatus.CORPUS_UNAVAILABLE
+        
+        if not has_corpus:
+            status = RetrievalHealthStatus.CORPUS_UNAVAILABLE
+            fatal_errors.append("No legal corpus documents found.")
+        else:
+            profile = next((p for p in caps.embedding_profiles if p.profile_id == active_profile), None)
+            if profile:
+                dense_coverage = True
+                dense_enabled = True
+                status = RetrievalHealthStatus.READY_HYBRID
+            else:
+                dense_enabled = False
+                status = RetrievalHealthStatus.PROFILE_MISMATCH
+                fatal_errors.append(f"Configured embedding profile '{active_profile}' has no vectors in the corpus.")
+        
+        return LegalRetrievalHealth(
+            status=status,
+            corpus_available=has_corpus,
+            statute_corpus_available=has_statutes,
+            precedent_corpus_available=has_precedent,
+            configured_embedding_profile=active_profile,
+            dense_coverage=dense_coverage,
+            dense_enabled=dense_enabled,
+            warnings=warnings,
+            fatal_errors=fatal_errors
+        )
+
     def get_source(self, source_id: str) -> LegalSource | None: return self.sources.get(source_id)
     def save_source(self, source: LegalSource) -> None: self.sources[source.source_id] = source
     def get_document(self, document_id: str) -> LegalDocument | None: return self.documents.get(document_id)

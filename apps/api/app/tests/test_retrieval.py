@@ -76,7 +76,7 @@ async def test_rrf_authority_irrelevance_and_evaluation() -> None:
     assert not irrelevant.results
     cases = [EvaluationCase(**item) for item in json.loads((ROOT / "retrieval_eval.json").read_text())]
     metrics = await evaluate(service, cases)
-    assert metrics["hit_at_3"] >= 0.8 and metrics["mrr"] >= 0.6
+    assert metrics["statutes"]["hit_at_3"] >= 0.8 and metrics["statutes"]["mrr"] >= 0.6
 
 
 @pytest.mark.asyncio
