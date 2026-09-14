@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
 
 
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -17,6 +18,9 @@ class Settings(BaseSettings):
     legal_embedding_profile: str = "nvidia"
     legal_agent_provider: str = "auto"
     llm_timeout_seconds: float = 30
+    
+    # Resolves to project root / .swaneeti_data
+    swaneeti_data_dir: Path = Field(default_factory=lambda: Path(__file__).resolve().parents[4] / ".swaneeti_data")
 
 
 @lru_cache
