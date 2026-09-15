@@ -1,6 +1,7 @@
 from uuid import UUID
 from enum import Enum
 from pydantic import BaseModel, Field
+from typing import List
 
 from app.legal.models import AuthorityClass
 
@@ -13,19 +14,43 @@ class TemporalStatus(str, Enum):
 
 
 class PassageRole(str, Enum):
-    HOLDING_OR_RATIO = "holding_or_ratio"
+    HOLDING_CANDIDATE = "holding_candidate"
     REASONING = "reasoning"
     FACTS = "facts"
     PROCEDURAL = "procedural"
-    DICTA = "dicta"
+    DISCUSSION = "discussion"
+    DICTA_CANDIDATE = "dicta_candidate"
     UNKNOWN = "unknown"
 
 
 class LegalEffect(str, Enum):
-    SUPPORTS = "supports"
+    SUPPORTIVE = "supportive"
     ADVERSE = "adverse"
     MIXED = "mixed"
-    UNCLEAR = "unclear"
+    NEUTRAL_OR_UNCLEAR = "neutral_or_unclear"
+    UNKNOWN = "unknown"
+
+
+class AuthoritySuitability(str, Enum):
+    STRONG = "strong"
+    RELEVANT = "relevant"
+    LIMITED = "limited"
+    UNSUITABLE = "unsuitable"
+    UNKNOWN = "unknown"
+
+
+class StatutoryOverlap(str, Enum):
+    EXACT_PROVISION = "exact_provision"
+    SAME_STATUTE = "same_statute"
+    RELATED_CONCEPT = "related_concept"
+    NONE = "none"
+    UNKNOWN = "unknown"
+
+
+class FactualSimilarity(str, Enum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
     UNKNOWN = "unknown"
 
 
@@ -52,14 +77,11 @@ class RetrievedCandidate(BaseModel):
 
 
 class StatuteCandidate(RetrievedCandidate):
-    # Add any statute specific dimensions here
     pass
 
 
 class PrecedentCandidate(RetrievedCandidate):
     issue_relevance: float = 0.0
-    statutory_overlap: float = 0.0
-    factual_overlap: float = 0.0
     
     # Categorical metadata
     court: str = "UNKNOWN"
@@ -71,6 +93,18 @@ class PrecedentCandidate(RetrievedCandidate):
     
     # Position neutral evaluation
     legal_effect: LegalEffect = LegalEffect.UNKNOWN
+
+
+class JudgmentCandidate(BaseModel):
+    document_id: str
+    paragraphs: List[PrecedentCandidate] = Field(default_factory=list)
+    originating_query_ids: List[UUID] = Field(default_factory=list)
+    
+    statutory_overlap: StatutoryOverlap = StatutoryOverlap.UNKNOWN
+    factual_similarity: FactualSimilarity = FactualSimilarity.UNKNOWN
+    authority_suitability: AuthoritySuitability = AuthoritySuitability.UNKNOWN
+    
+    source_validity: bool = False
 
 
 class ValidatedAuthority(BaseModel):

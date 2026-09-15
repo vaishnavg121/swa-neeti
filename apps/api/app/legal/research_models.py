@@ -94,9 +94,15 @@ class CandidateLegalIssue(BaseModel):
 
 
 class CandidateLegalProposition(BaseModel):
-    source_provision_id: str
-    source_span: str
+    proposition_id: UUID = Field(default_factory=uuid4)
+    judgment_id: Optional[str] = None
+    paragraph_ids: List[str] = Field(default_factory=list)
+    source_provision_id: Optional[str] = None
+    exact_source_span: str
     proposition_text: str
+    issue_id: Optional[UUID] = None
+    research_question_id: Optional[UUID] = None
+    passage_role: str = "UNKNOWN"
     provenance: str
     validation_state: str = "pending"
 
