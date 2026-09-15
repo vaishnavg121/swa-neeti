@@ -42,3 +42,10 @@ The dataset is now strictly authenticated. D2 may safely commence optimizing emb
 - **Actual Corpus Counts (Real)**: 0 newly acquired in D3B.
 - **Metadata Limitations**: Cannot extract metadata without an API.
 - **Benchmark Composition**: Deferred until a dataset can be acquired.
+
+
+## 9. D3B.1: SUPLIS Discovery & Blocked Resolution
+- **SUPLIS Inspection**: Successfully implemented SuplisDiscoveryAdapter to pull Case Title, Decision Date, Citation, and Case Number via HTTP POST to 	ime1.asp.
+- **Discovery Yield**: Demonstrated automated extraction of 20 distinct DISCOVERED_UNRESOLVED records from historical date ranges (e.g., Aug 2022).
+- **Resolution Blocker (SCR & APIs)**: To convert a SUPLIS record into an official pi.sci.gov.in document link, the system requires internal numeric tokens (like a Diary Number and randomized hash keys). SUPLIS does not expose these. Mapping via the official SCR search portal (scr.sci.gov.in) explicitly requires solving a CAPTCHA on every query. The main case-status registry (main.sci.gov.in/case-status) is similarly CAPTCHA-protected.
+- **Conclusion & Mirror Strategy**: Official document resolution is securely prevented by anti-bot measures at the API boundary. Moving forward, mirrored transport datasets (e.g., AWS Open Data, Free Law Project) MUST be used for scalable ingestion, strictly acting as transport layers for authenticated metadata, rather than primary sources of truth.
