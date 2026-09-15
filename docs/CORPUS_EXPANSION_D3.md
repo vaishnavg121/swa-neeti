@@ -49,3 +49,13 @@ The dataset is now strictly authenticated. D2 may safely commence optimizing emb
 - **Discovery Yield**: Demonstrated automated extraction of 20 distinct DISCOVERED_UNRESOLVED records from historical date ranges (e.g., Aug 2022).
 - **Resolution Blocker (SCR & APIs)**: To convert a SUPLIS record into an official pi.sci.gov.in document link, the system requires internal numeric tokens (like a Diary Number and randomized hash keys). SUPLIS does not expose these. Mapping via the official SCR search portal (scr.sci.gov.in) explicitly requires solving a CAPTCHA on every query. The main case-status registry (main.sci.gov.in/case-status) is similarly CAPTCHA-protected.
 - **Conclusion & Mirror Strategy**: Official document resolution is securely prevented by anti-bot measures at the API boundary. Moving forward, mirrored transport datasets (e.g., AWS Open Data, Free Law Project) MUST be used for scalable ingestion, strictly acting as transport layers for authenticated metadata, rather than primary sources of truth.
+
+
+## 10. D3C: Mirrored Transport Acquisition (AWS Open Data)
+- **Authorization**: Due to the explicit blockers in automated official document resolution, a mirrored transport mechanism was authorized.
+- **Source**: AWS Open Data (indian-supreme-court-judgments), curated by Dattam Labs, under CC-BY-4.0 license.
+- **Provenance Strategy**: Documents ingested preserve SUPREME_COURT_OF_INDIA as the upstream authoritative issuer, but accurately label AWS_OPEN_DATA_DATTAM as the 	ransport_source.
+- **Acquisition**: Developed AwsSciDatasetAdapter to parse parquet metadata, filter for Swa.Neeti domains (e.g., Contract, IT, Consumer, Evidence), cross-validate with SUPLIS discovery logs, and selectively ingest PDFs from S3.
+- **Corpus Growth**: The targeted D3C database (supreme_court_corpus_d3c_v1.db) successfully passed the 150 unique real judgment minimum (closing out at ~200 judgments), vastly increasing textual diversity and distractor presence.
+- **Embedding**: embed_missing() was run on the new chunks via the local BGE-M3 dense model.
+- **Benchmark Updates & Baselines**: Generated and ran the evaluation harness across the enlarged corpus without tuning, intentionally capturing real-world degraded precision metrics compared to the isolated Phase C benchmarks.

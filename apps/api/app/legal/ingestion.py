@@ -77,13 +77,23 @@ class PrecedentIngestionPipeline:
         if not self.validate_extraction(full_text):
             return False, "EXTRACTION_VALIDATION_FAILED"
             
+        
         # Create Source
         source = LegalSource(
             source_id=f"sci_{doc_id}",
             name="Supreme Court of India Official",
             
-            source_type=SourceType.PRIMARY_COURT, publisher="Supreme Court of India", base_url="https://sci.gov.in", authority_rank=1, authority_class=AuthorityClass.SUPREME_COURT, is_official=True
+            source_type=SourceType.MIRROR if raw_metadata.get("is_mirror") else SourceType.PRIMARY_COURT,
+            publisher="Supreme Court of India", 
+            base_url="https://sci.gov.in", 
+            authority_rank=1, 
+            authority_class=AuthorityClass.SUPREME_COURT, 
+            is_official=True,
+            transport_source=raw_metadata.get("transport_source"),
+            upstream_source=raw_metadata.get("upstream_source"),
+            transport_uri=raw_metadata.get("transport_uri")
         )
+
         self.repository.save_source(source)
         
         # Create Document
@@ -95,12 +105,17 @@ class PrecedentIngestionPipeline:
         )
         self.repository.save_document(doc)
         
+        
         # Create Version
         version = LegalDocumentVersion(
             document_id=doc_id,
             version_label="v1",
             source_url=source.base_url,
-            source_hash=doc_hash, content_hash=doc_hash
+            source_hash=doc_hash, 
+            content_hash=doc_hash,
+            official_source_locator=raw_metadata.get("official_source_locator"),
+            official_metadata_match_status=raw_metadata.get("official_metadata_match_status"),
+            official_metadata_match_method=raw_metadata.get("official_metadata_match_method")
         )
         self.repository.save_version(version)
         

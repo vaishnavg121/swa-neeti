@@ -15,6 +15,7 @@ class SourceType(str, Enum):
     OFFICIAL_PORTAL = "official_portal"
     SECONDARY_REPUTABLE = "secondary_reputable"
     SECONDARY_UNVERIFIED = "secondary_unverified"
+    MIRROR = "mirror"
 
 
 class AuthorityClass(str, Enum):
@@ -84,6 +85,9 @@ class LegalSource(BaseModel):
     authority_rank: int = Field(ge=1, le=100)
     authority_class: AuthorityClass
     is_official: bool
+    transport_source: str | None = None
+    upstream_source: str | None = None
+    transport_uri: str | None = None
     notes: str | None = None
 
 
@@ -114,6 +118,9 @@ class LegalDocumentVersion(BaseModel):
     source_url: str
     source_hash: str
     content_hash: str
+    official_source_locator: str | None = None
+    official_metadata_match_status: str | None = None
+    official_metadata_match_method: str | None = None
     ingested_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     supersedes_version_id: UUID | None = None
     historical_coverage: HistoricalCoverage = HistoricalCoverage.UNKNOWN
