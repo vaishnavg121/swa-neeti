@@ -1,0 +1,32 @@
+{
+  "timestamp": "2026-09-16T01:30:58.685083",
+  "target_judgments": 150,
+  "actual_discovered": 0,
+  "blocker_reason": "OFFICIAL_SOURCE_ACCESSIBILITY_RESTRICTED",
+  "probe_results": [
+    {
+      "endpoint": "https://main.sci.gov.in/judgments",
+      "status_code": null,
+      "content_length": 0,
+      "error": "HTTPSConnectionPool(host='main.sci.gov.in', port=443): Max retries exceeded with url: /judgments (Caused by NameResolutionError(\"HTTPSConnection(host='main.sci.gov.in', port=443): Failed to resolve 'main.sci.gov.in' ([Errno 11001] getaddrinfo failed)\"))"
+    },
+    {
+      "endpoint": "https://sci.gov.in/judgements",
+      "status_code": 200,
+      "content_length": 194537,
+      "error": null
+    },
+    {
+      "endpoint": "https://api.sci.gov.in/judgments",
+      "status_code": 200,
+      "content_length": 0,
+      "error": null
+    },
+    {
+      "endpoint": "https://judgments.ecourts.gov.in/pdfsearch/index.php/ajax/search",
+      "status_code": 200,
+      "content_length": 19689,
+      "error": null
+    }
+  ]
+}

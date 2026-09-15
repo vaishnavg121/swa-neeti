@@ -31,3 +31,14 @@ Expand the authoritative Supreme Court corpus to a level capable of meaningfully
 
 ## 7. Next Steps for D2
 The dataset is now strictly authenticated. D2 may safely commence optimizing embeddings (e.g. testing `nemotron` vs `bge-m3`) against Benchmark V2 knowing that all retrieved passages map securely to official court records.
+
+
+## 8. D3B: Real Official Corpus Acquisition (Blocked)
+- **Goal**: Expand the corpus with 100-200 real unique SCI judgments.
+- **Official Source Strategy**: Query main.sci.gov.in, sci.gov.in/judgements, pi.sci.gov.in, and eCourts (judgments.ecourts.gov.in/pdfsearch) programmatically without using unapproved proxies or scraping Indian Kanoon for primary PDFs.
+- **Discovery**: Failed. main.sci.gov.in faces DNS failures. sci.gov.in loads an initial HTML shell (194KB) with no embedded PDFs and requires manual CAPTCHA/form submission. pi.sci.gov.in offers no public JSON index. eCourts returns HTML search forms.
+- **Download & Rate Handling**: Implemented timeout/backoff in d3b_discovery.py, but endpoints are unresponsive or structural scrapers cannot automatically traverse them in this environment.
+- **Validation**: The ingestion architecture (D3A) remains validated, but data feed is starved.
+- **Actual Corpus Counts (Real)**: 0 newly acquired in D3B.
+- **Metadata Limitations**: Cannot extract metadata without an API.
+- **Benchmark Composition**: Deferred until a dataset can be acquired.
