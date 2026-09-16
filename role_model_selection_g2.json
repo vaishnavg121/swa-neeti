@@ -1,0 +1,74 @@
+{
+  "ISSUE_SPOTTING": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Qwen3 achieved 100% schema success, 0 unsupported issues, and beat baseline latency. Perfect extractor."
+  },
+  "REQUIREMENT_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Highest grounded requirement rate with zero duplicate/unsupported requirements."
+  },
+  "STATUTE_RELEVANCE": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Excellent hard-negative rejection and perfect schema adherence."
+  },
+  "PRECEDENT_RELEVANCE": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Consistently retained material adverse authority with zero schema truncation."
+  },
+  "LEGAL_PROPOSITION_EXTRACTION": {
+    "status": "BASELINE_RETAINED",
+    "profile_id": "gemini_3_1_pro",
+    "fallback_profile_id": null,
+    "reason": "Qwen3 fabricated 1 source span. Nemotron struggled with strict schema. Baseline retained for safety."
+  },
+  "EVIDENCE_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Perfect resistance to prompt injection in evidence extraction."
+  },
+  "EVIDENCE_RELATION_CLASSIFICATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Zero MENTIONS->SUPPORTS false-positives."
+  },
+  "FACTUAL_RECONCILIATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Nemotron perfectly preserved unknown/disputed states without attempting to auto-resolve conflicts."
+  },
+  "PRIMARY_ARGUMENT_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Highest conditionality preservation. Strongest integration of legal propositions without hallucination."
+  },
+  "COUNTERARGUMENT_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Nemotron successfully utilized adverse authority without hallucinating fake opposition."
+  },
+  "REBUTTAL_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "gemini_3_1_pro",
+    "reason": "Highest depth compliance and zero new fact assertions."
+  },
+  "PRELIMINARY_SYNTHESIS": {
+    "status": "BASELINE_RETAINED",
+    "profile_id": "gemini_3_1_pro",
+    "fallback_profile_id": "kimi_k2_6",
+    "reason": "Nemotron triggered 1 status overstatement (UNCERTAIN -> SUPPORTED). Kimi was excellent but slow. Baseline proved safest overall for synthesis."
+  }
+}
