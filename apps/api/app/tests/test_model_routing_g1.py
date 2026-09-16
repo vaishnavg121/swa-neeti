@@ -71,5 +71,6 @@ def test_benchmark_harness():
     harness = RoleBenchmarkHarness(None, "mock_primary")
     result = asyncio.run(harness.run_benchmark())
     assert result.safety_metrics["fabricated_fact_ids"] == 0
-    assert result.structured_output_metrics["first_pass_schema_success_rate"] == 1.0
+    assert result.structured_output_metrics["first_pass_schema_success_rate"] == 0.0
+
 

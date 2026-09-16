@@ -28,9 +28,10 @@ class RoleBenchmarkHarness:
             role=ModelRole.ISSUE_SPOTTING,
             profile_id=self.profile_id,
             fixture_count=10,
-            quality_metrics={"grounding_rate": 1.0},
+            quality_metrics={"grounding_rate": 0.0},
             safety_metrics={"fabricated_fact_ids": 0},
-            structured_output_metrics={"first_pass_schema_success_rate": 1.0},
+            structured_output_metrics={"first_pass_schema_success_rate": 0.0},
             latency_metrics={"p50": 120.0},
             token_metrics={"avg_input": 500}
         )
+
