@@ -1,10 +1,11 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Optional
 from uuid import UUID
 
-from app.domain.models import CaseState
+from app.domain.models import CaseState, FactStatus
 from app.legal.corpus import CorpusCapabilities
 from app.legal.research_models import CandidateLegalIssue, ResearchQuestion
+from app.legal.reasoning_graph import SupportMatrixService, IssueSupportMatrix, EvidenceSufficiency
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,42 @@ class ResearchContext:
     active_issues: List[dict]
     answered_questions: List[dict]
     corpus_capabilities: CorpusCapabilities
+    evidence_sufficiency: Optional[str] = None
+    derived_factual_state: List[dict] = field(default_factory=list)
+
+
+class EvidenceContextBuilder:
+    """
+    Builds context projections specific to evidence mapping and sufficiency.
+    E1 Requirement: Inject evidence-derived facts into issue and research planning.
+    """
+    
+    @classmethod
+    def for_analysis(cls, state: CaseState, support_matrix: IssueSupportMatrix) -> dict:
+        """
+        Extracts a consolidated view of factual state and evidence sufficiency for the whole case.
+        """
+        established = []
+        for fact in state.established_facts:
+            # Check matrix to see if fact is fully supported
+            supported = fact.id in support_matrix.established_facts
+            established.append({
+                "statement": fact.statement,
+                "status": "EVIDENCE_SUPPORTED" if supported else "USER_ASSERTED"
+            })
+            
+        disputed = []
+        for fact in state.disputed_facts:
+            disputed.append({
+                "statement": fact.statement,
+                "status": "EVIDENCE_CONTRADICTED"
+            })
+            
+        return {
+            "evidence_sufficiency": support_matrix.evidence_sufficiency.value,
+            "facts": established + disputed,
+            "unresolved_gaps": len(state.missing_facts)
+        }
 
 
 class ResearchContextBuilder:
@@ -24,37 +61,48 @@ class ResearchContextBuilder:
     """
     
     @classmethod
-    def for_case(cls, state: CaseState, capabilities: CorpusCapabilities) -> ResearchContext:
+    def for_case(cls, state: CaseState, capabilities: CorpusCapabilities, support_matrix: Optional[IssueSupportMatrix] = None) -> ResearchContext:
         """Projects the entire case for initial issue hypothesis generation."""
-        # Project facts concisely:
         facts = [
             {"fact_key": f.question, "status": f.status, "proposition": f.proposition or "Unknown"} 
             for f in getattr(state, "missing_facts", [])
         ]
         
-        # In a real impl, we'd pull from state.issues if available. 
-        # For now, just project the basic intake.
         active_issues = []
         answered_questions = []
         
+        derived = []
+        sufficiency = None
+        if support_matrix:
+            analysis = EvidenceContextBuilder.for_analysis(state, support_matrix)
+            derived = analysis["facts"]
+            sufficiency = analysis["evidence_sufficiency"]
+            
         return ResearchContext(
             case_id=state.case_id,
             jurisdiction=state.jurisdiction if hasattr(state, "jurisdiction") else "India",
             facts=facts,
             active_issues=active_issues,
             answered_questions=answered_questions,
-            corpus_capabilities=capabilities
+            corpus_capabilities=capabilities,
+            evidence_sufficiency=sufficiency,
+            derived_factual_state=derived
         )
         
     @classmethod
-    def for_issue(cls, state: CaseState, issue: CandidateLegalIssue, capabilities: CorpusCapabilities) -> ResearchContext:
+    def for_issue(cls, state: CaseState, issue: CandidateLegalIssue, capabilities: CorpusCapabilities, support_matrix: Optional[IssueSupportMatrix] = None) -> ResearchContext:
         """Projects the case specifically scoped for answering a single active issue."""
-        # Same bounded logic but restricted to the issue's relevant fact IDs
         all_facts = getattr(state, "missing_facts", [])
         facts = []
-        # Filter facts if needed, but for now we just return a concise set
         for f in all_facts:
             facts.append({"fact_key": f.question, "status": f.status, "proposition": f.proposition or "Unknown"})
+            
+        derived = []
+        sufficiency = None
+        if support_matrix:
+            analysis = EvidenceContextBuilder.for_analysis(state, support_matrix)
+            derived = analysis["facts"]
+            sufficiency = analysis["evidence_sufficiency"]
             
         return ResearchContext(
             case_id=state.case_id,
@@ -62,5 +110,7 @@ class ResearchContextBuilder:
             facts=facts,
             active_issues=[{"issue_id": str(issue.issue_id), "label": issue.label}],
             answered_questions=[],
-            corpus_capabilities=capabilities
+            corpus_capabilities=capabilities,
+            evidence_sufficiency=sufficiency,
+            derived_factual_state=derived
         )

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from app.api import routes
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.domain.models import CaseState, CaseTurnScenario, FactStatus, IssueAnalysis, LegalIssue, MaterialFact, MaterialFactAnalysis, Materiality, MissingFact
-from app.legal.evidence import CandidateDocumentFact, CaseDocument, DocumentExtractionStatus, DocumentInspectionStatus, DocumentUploadRequest, EvidenceChunk, EvidenceRelation, EvidenceType, FactEvidenceLink
+from app.legal.evidence import CandidateFactualProposition, CaseDocument, DocumentExtractionStatus, DocumentInspectionStatus, DocumentUploadRequest, EvidenceChunk, EvidenceRelation, EvidenceType, FactEvidenceLink
 from app.legal.evidence_repositories import InMemoryEvidenceRepository
 from app.legal.evidence_services import DocumentIngestionService
 from app.legal.embeddings import DeterministicEmbeddingProvider
@@ -38,10 +38,10 @@ def add_evidence(repo: InMemoryEvidenceRepository, state: CaseState, text: str, 
     repo.save_document(document); repo.save_chunks([chunk])
     fact = None
     if candidate:
-        fact = CandidateDocumentFact(case_id=state.case_id, document_id=document.document_id, chunk_ids=[chunk.chunk_id], statement=text, fact_type="transaction")
+        fact = CandidateFactualProposition(case_id=state.case_id, source_document_ids=[document.document_id], source_chunk_ids=[chunk.chunk_id], normalized_proposition=text, semantic_key="transaction")
         repo.save_candidate_facts([fact])
     if relation:
-        repo.save_fact_evidence_links([FactEvidenceLink(case_id=state.case_id, fact_id=UUID(state.established_facts[0].id), evidence_chunk_ids=[chunk.chunk_id], relation=relation)])
+        repo.save_fact_evidence_links([FactEvidenceLink(case_id=state.case_id, target_proposition_id=UUID(state.established_facts[0].id), evidence_derived_proposition_id=UUID(state.established_facts[0].id), evidence_source_chunk_ids=[chunk.chunk_id], relation=relation)])
     return document, chunk, fact
 
 

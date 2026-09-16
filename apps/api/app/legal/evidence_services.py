@@ -13,7 +13,7 @@ from app.legal.evidence import (
     EvidenceType,
     DocumentExtractionStatus,
     DocumentInspectionStatus,
-    CandidateDocumentFact,
+    CandidateFactualProposition,
     CandidateFactStatus,
     FactEvidenceLink,
     EvidenceRelation,
@@ -285,7 +285,7 @@ class DocumentIngestionService:
         case_id: UUID,
         document_id: UUID,
         max_facts: int = 10,
-    ) -> list[CandidateDocumentFact]:
+    ) -> list[CandidateFactualProposition]:
         """Extract candidate facts from document chunks using simple heuristics."""
         chunks = self.repository.list_chunks(case_id, document_id)
         if not chunks:
@@ -306,11 +306,11 @@ class DocumentIngestionService:
                 "repay", "repayment", "loan", "borrowed", "lent",
                 "on date", "on or about", "dated", "signed on",
             ]):
-                fact = CandidateDocumentFact(
+                fact = CandidateFactualProposition(
                     case_id=case_id,
                     document_id=document_id,
                     chunk_ids=[chunk.chunk_id for chunk in chunks[:3] if chunk.chunk_id],
-                    statement=text[:500],
+                    normalized_proposition=text[:500],
                     fact_type="financial_transaction" if any(kw in text.lower() for kw in ["paid", "transferred", "loan", "repay"]) else "agreement",
                     confidence=0.6,
                     status=CandidateFactStatus.CANDIDATE,
@@ -328,7 +328,7 @@ class DocumentIngestionService:
     def link_fact_to_evidence(
         self,
         case_id: UUID,
-        fact_id: UUID,
+        proposition_id: UUID,
         chunk_ids: list[UUID],
         relation: str,
         confidence: float = 0.5,
@@ -336,7 +336,7 @@ class DocumentIngestionService:
     ) -> FactEvidenceLink:
         link = FactEvidenceLink(
             case_id=case_id,
-            fact_id=fact_id,
+            proposition_id=proposition_id,
             evidence_chunk_ids=chunk_ids,
             relation=EvidenceRelation(relation),
             confidence=confidence,

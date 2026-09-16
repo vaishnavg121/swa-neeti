@@ -12,7 +12,7 @@ from uuid import UUID, uuid5, NAMESPACE_URL
 from pydantic import BaseModel, Field, model_validator
 
 from app.domain.models import CaseState
-from app.legal.evidence import CandidateDocumentFact, EvidenceRelation
+from app.legal.evidence import CandidateFactualProposition, EvidenceRelation
 
 
 class ReasoningNodeType(str, Enum):
@@ -181,7 +181,7 @@ class SynthesisClaimValidationResult(BaseModel):
 
 
 class CandidateFactReconciliation(BaseModel):
-    candidate_fact_id: UUID
+    candidate_proposition_id: UUID
     status: ReconciliationStatus
     related_fact_ids: list[str] = Field(default_factory=list)
     evidence_chunk_ids: list[UUID] = Field(default_factory=list)
@@ -252,7 +252,7 @@ class DocumentFactReconciler:
         seen_hashes: set[str] = set()
         seen_document_hashes: set[str] = set()
         for candidate in facts:
-            chunks = [evidence_repository.get_chunk(chunk_id) for chunk_id in candidate.chunk_ids]
+            chunks = [evidence_repository.get_chunk(chunk_id) for chunk_id in candidate.source_chunk_ids]
             chunks = [chunk for chunk in chunks if chunk and chunk.case_id == state.case_id]
             content_hash = hashlib.sha256("|".join(sorted(chunk.content_hash for chunk in chunks)).encode()).hexdigest()
             independent_docs = {chunk.document_id for chunk in chunks if chunk.document_id in documents}
@@ -267,18 +267,18 @@ class DocumentFactReconciler:
                 status = ReconciliationStatus.DUPLICATE; explanation = "Equivalent source content was already considered and is not independent corroboration."
             else:
                 for fact in state.established_facts + state.disputed_facts:
-                    if any(a in candidate.statement.casefold() and b in fact.statement.casefold() or b in candidate.statement.casefold() and a in fact.statement.casefold() for a, b in self.opposites):
+                    if any(a in candidate.normalized_proposition.casefold() and b in fact.statement.casefold() or b in candidate.normalized_proposition.casefold() and a in fact.statement.casefold() for a, b in self.opposites):
                         status = ReconciliationStatus.CONTRADICTS_EXISTING_FACT; related.append(fact.id); explanation = "The candidate statement uses a directly conflicting characterization."
-                    elif _overlap(candidate.statement, fact.statement) >= 0.35:
+                    elif _overlap(candidate.normalized_proposition, fact.statement) >= 0.35:
                         status = ReconciliationStatus.CORROBORATES_EXISTING_FACT; related.append(fact.id); explanation = "The candidate statement materially overlaps an existing case fact."
                 if status == ReconciliationStatus.NEW_UNVERIFIED_FACT:
                     for missing in state.missing_facts:
-                        if _overlap(candidate.statement, f"{missing.question} {missing.reason}") >= 0.25:
+                        if _overlap(candidate.normalized_proposition, f"{missing.question} {missing.reason}") >= 0.25:
                             status = ReconciliationStatus.POTENTIALLY_RESOLVES_MISSING_FACT; related.append(missing.id); explanation = "The candidate may address a missing fact but is not auto-promoted."
                             break
-                if not candidate.statement.strip():
+                if not candidate.normalized_proposition.strip():
                     status = ReconciliationStatus.AMBIGUOUS; explanation = "The extracted candidate statement is empty or ambiguous."
-            result.append(CandidateFactReconciliation(candidate_fact_id=candidate.fact_id, status=status, related_fact_ids=related, evidence_chunk_ids=[chunk.chunk_id for chunk in chunks], independent_document_count=len(document_hashes), normalized_dates=_parse_explicit_dates(candidate.statement), explanation=explanation))
+            result.append(CandidateFactReconciliation(candidate_proposition_id=candidate.proposition_id, status=status, related_fact_ids=related, evidence_chunk_ids=[chunk.chunk_id for chunk in chunks], independent_document_count=len(document_hashes), normalized_dates=_parse_explicit_dates(candidate.normalized_proposition), explanation=explanation))
         return result
 
 
@@ -294,7 +294,7 @@ class CaseReasoningGraphBuilder:
         revision_parts = [state.model_dump_json(), *(doc.sha256 for doc in documents)]
         source_revision = hashlib.sha256("|".join(revision_parts).encode()).hexdigest()
         graph = CaseReasoningGraph(case_id=state.case_id, graph_version="m8-v1", source_revision=source_revision)
-        reconciliation_by_id = {item.candidate_fact_id: item for item in reconciliations or []}
+        reconciliation_by_id = {item.candidate_proposition_id: item for item in reconciliations or []}
 
         def node(node_type: ReasoningNodeType, canonical: object, label: str, category: SourceCategory, *, text: str | None = None, hypothetical: bool = False, metadata: dict[str, Any] | None = None) -> str:
             canonical_id = str(canonical); identifier = graph_node_id(node_type, canonical_id)
@@ -323,30 +323,30 @@ class CaseReasoningGraphBuilder:
                 edge(document_nodes[chunk.document_id], ReasoningEdgeType.CONTAINS, chunk_nodes[chunk.chunk_id], "evidence_repository", [chunk.document_id, chunk.chunk_id], "document_contains_chunk", evidence_ids=[chunk.chunk_id])
         candidate_nodes: dict[UUID, str] = {}
         for candidate in self.evidence_repository.list_candidate_facts(state.case_id):
-            reconciliation = reconciliation_by_id.get(candidate.fact_id)
-            candidate_nodes[candidate.fact_id] = node(ReasoningNodeType.CANDIDATE_DOCUMENT_FACT, candidate.fact_id, "Candidate document fact", SourceCategory.EVIDENCE, text=candidate.statement, metadata={"status": candidate.status.value, "reconciliation": reconciliation.status.value if reconciliation else None, "auto_promoted": False})
-            for chunk_id in candidate.chunk_ids:
-                if chunk_id in chunk_nodes:
-                    edge(candidate_nodes[candidate.fact_id], ReasoningEdgeType.DERIVED_FROM, chunk_nodes[chunk_id], "candidate_document_fact", [candidate.fact_id], "candidate_derived_from_chunk", GraphConfidence.TENTATIVE, evidence_ids=[chunk_id])
+            reconciliation = reconciliation_by_id.get(candidate.proposition_id)
+            candidate_nodes[candidate.proposition_id] = node(ReasoningNodeType.CANDIDATE_DOCUMENT_FACT, candidate.proposition_id, "Candidate document fact", SourceCategory.EVIDENCE, text=candidate.normalized_proposition, metadata={"status": candidate.validation_state, "reconciliation": reconciliation.status.value if reconciliation else None, "auto_promoted": False})
+            for chunk_id in candidate.source_chunk_ids:
+                # if chunk_id in chunk_nodes:
+                    edge(candidate_nodes[candidate.proposition_id], ReasoningEdgeType.DERIVED_FROM, chunk_nodes[chunk_id], "candidate_document_fact", [candidate.proposition_id], "candidate_derived_from_chunk", GraphConfidence.TENTATIVE, evidence_ids=[chunk_id])
             if reconciliation:
                 relation = ReasoningEdgeType.SUPPORTED_BY if reconciliation.status == ReconciliationStatus.CORROBORATES_EXISTING_FACT else ReasoningEdgeType.CONTRADICTED_BY if reconciliation.status == ReconciliationStatus.CONTRADICTS_EXISTING_FACT else ReasoningEdgeType.RELEVANT_TO
                 for related in reconciliation.related_fact_ids:
                     target = fact_nodes.get(related) or missing_nodes.get(related)
                     if target:
-                        edge(candidate_nodes[candidate.fact_id], relation, target, "document_fact_reconciler", [candidate.fact_id, related], f"reconcile_{reconciliation.status.value}", GraphConfidence.TENTATIVE, evidence_ids=reconciliation.evidence_chunk_ids)
+                        edge(candidate_nodes[candidate.proposition_id], relation, target, "document_fact_reconciler", [candidate.proposition_id, related], f"reconcile_{reconciliation.status.value}", GraphConfidence.TENTATIVE, evidence_ids=reconciliation.evidence_chunk_ids)
                 if reconciliation.status == ReconciliationStatus.CONTRADICTS_EXISTING_FACT:
-                    contradiction_id = f"document-conflict-{candidate.fact_id}"
+                    contradiction_id = f"document-conflict-{candidate.proposition_id}"
                     contradiction_node = node(ReasoningNodeType.CONTRADICTION, contradiction_id, "Unresolved document conflict", SourceCategory.SYSTEM, text=reconciliation.explanation, metadata={"type": "document_vs_case_fact", "status": "unresolved"})
-                    edge(contradiction_node, ReasoningEdgeType.CONTRADICTED_BY, candidate_nodes[candidate.fact_id], "document_fact_reconciler", [candidate.fact_id], "document_conflict_candidate", GraphConfidence.UNRESOLVED, evidence_ids=reconciliation.evidence_chunk_ids)
+                    edge(contradiction_node, ReasoningEdgeType.CONTRADICTED_BY, candidate_nodes[candidate.proposition_id], "document_fact_reconciler", [candidate.proposition_id], "document_conflict_candidate", GraphConfidence.UNRESOLVED, evidence_ids=reconciliation.evidence_chunk_ids)
                     for related in reconciliation.related_fact_ids:
                         if related in fact_nodes:
-                            edge(contradiction_node, ReasoningEdgeType.CONTRADICTED_BY, fact_nodes[related], "document_fact_reconciler", [candidate.fact_id, related], "document_conflict_case_fact", GraphConfidence.UNRESOLVED, evidence_ids=reconciliation.evidence_chunk_ids)
+                            edge(contradiction_node, ReasoningEdgeType.CONTRADICTED_BY, fact_nodes[related], "document_fact_reconciler", [candidate.proposition_id, related], "document_conflict_case_fact", GraphConfidence.UNRESOLVED, evidence_ids=reconciliation.evidence_chunk_ids)
 
         for link in self.evidence_repository.list_fact_evidence_links(state.case_id):
-            source = fact_nodes.get(str(link.fact_id)) or candidate_nodes.get(link.fact_id)
+            source = fact_nodes.get(str(link.target_proposition_id)) or candidate_nodes.get(link.target_proposition_id)
             if not source: continue
             relation = {EvidenceRelation.SUPPORTS: ReasoningEdgeType.SUPPORTED_BY, EvidenceRelation.CONTRADICTS: ReasoningEdgeType.CONTRADICTED_BY, EvidenceRelation.MENTIONS: ReasoningEdgeType.MENTIONED_BY, EvidenceRelation.UNCLEAR: ReasoningEdgeType.MENTIONED_BY}[link.relation]
-            for chunk_id in link.evidence_chunk_ids:
+            for chunk_id in link.evidence_source_chunk_ids:
                 if chunk_id in chunk_nodes:
                     edge(source, relation, chunk_nodes[chunk_id], "fact_evidence_link", [link.link_id], "validated_fact_evidence_link", GraphConfidence.SUPPORTED if link.relation == EvidenceRelation.SUPPORTS else GraphConfidence.UNRESOLVED, evidence_ids=[chunk_id])
 

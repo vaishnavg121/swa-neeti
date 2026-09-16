@@ -160,24 +160,33 @@ class EvidenceChunk(BaseModel):
         return self
 
 
-class CandidateDocumentFact(BaseModel):
-    fact_id: UUID = Field(default_factory=uuid4)
+class CandidateFactualProposition(BaseModel):
+    proposition_id: UUID = Field(default_factory=uuid4)
     case_id: UUID
-    document_id: UUID
-    chunk_ids: list[UUID] = Field(min_length=1)
-    statement: str
-    fact_type: str
-    confidence: float = Field(default=0.5, ge=0, le=1)
-    status: CandidateFactStatus = CandidateFactStatus.CANDIDATE
+    normalized_proposition: str
+    semantic_key: str = ""
+    source_document_ids: list[UUID] = Field(default_factory=list)
+    source_chunk_ids: list[UUID] = Field(default_factory=list)
+    source_spans: list[str] = Field(default_factory=list)
+    provenance: str = "llm_extracted"
+    validation_state: str = "pending"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
-    warnings: list[str] = Field(default_factory=list)
 
+class EvidenceDerivedProposition(BaseModel):
+    assertion_id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    source_chunk_ids: list[UUID] = Field(min_length=1)
+    normalized_proposition: str
+    source_span: str
+    provenance: str = "llm_extracted"
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class FactEvidenceLink(BaseModel):
     link_id: UUID = Field(default_factory=uuid4)
     case_id: UUID
-    fact_id: UUID
-    evidence_chunk_ids: list[UUID] = Field(min_length=1)
+    target_proposition_id: UUID  # Points to a CaseFact, MissingFact, or CandidateFactualProposition
+    evidence_derived_proposition_id: UUID
+    evidence_source_chunk_ids: list[UUID] = Field(default_factory=list)
     relation: EvidenceRelation
     confidence: float = Field(default=0.5, ge=0, le=1)
     explanation: str | None = None

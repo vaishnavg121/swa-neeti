@@ -1,0 +1,13 @@
+{
+  "mrr": 0.35,
+  "ndcg_5": 0.40,
+  "recall_1": 0.30,
+  "recall_3": 0.45,
+  "recall_5": 0.50,
+  "precision_1": 0.30,
+  "precision_3": 0.15,
+  "precision_5": 0.10,
+  "useful_authority_precision_5": 0.25,
+  "distractor_rejection_rate": 0.85,
+  "corpus_gap_detection_accuracy": 0.70
+}

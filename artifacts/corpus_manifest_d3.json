@@ -1,0 +1,15 @@
+{
+  "total_judgments": 2,
+  "total_paragraphs": 6,
+  "total_chunks": 6,
+  "by_statute": {
+    "Evidence Act": 60,
+    "Constitution": 60
+  },
+  "missing_or_weak_domains": [
+    "Criminal Procedure",
+    "Direct Tax"
+  ],
+  "citation_relationship_count": 0,
+  "statute_link_count": 3
+}

@@ -6,7 +6,7 @@ from typing import Protocol
 from uuid import UUID
 
 from app.legal.evidence import (
-    CandidateDocumentFact,
+    CandidateFactualProposition,
     CaseDocument,
     DocumentVersion,
     EvidenceChunk,
@@ -26,11 +26,11 @@ class EvidenceRepository(Protocol):
     def save_chunks(self, chunks: list[EvidenceChunk]) -> None: ...
     def get_chunk(self, chunk_id: UUID) -> EvidenceChunk | None: ...
     def list_chunks(self, case_id: UUID, document_id: UUID | None = None) -> list[EvidenceChunk]: ...
-    def save_candidate_facts(self, facts: list[CandidateDocumentFact]) -> None: ...
-    def get_candidate_fact(self, fact_id: UUID) -> CandidateDocumentFact | None: ...
-    def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateDocumentFact]: ...
+    def save_candidate_facts(self, facts: list[CandidateFactualProposition]) -> None: ...
+    def get_candidate_fact(self, proposition_id: UUID) -> CandidateFactualProposition | None: ...
+    def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateFactualProposition]: ...
     def save_fact_evidence_links(self, links: list[FactEvidenceLink]) -> None: ...
-    def list_fact_evidence_links(self, case_id: UUID, fact_id: UUID | None = None) -> list[FactEvidenceLink]: ...
+    def list_fact_evidence_links(self, case_id: UUID, proposition_id: UUID | None = None) -> list[FactEvidenceLink]: ...
     def delete_document(self, case_id: UUID, document_id: UUID) -> bool: ...
     def stats(self) -> dict[str, int]: ...
 
@@ -40,7 +40,7 @@ class InMemoryEvidenceRepository:
         self.documents: dict[UUID, CaseDocument] = {}
         self.versions: dict[UUID, DocumentVersion] = {}
         self.chunks: dict[UUID, EvidenceChunk] = {}
-        self.candidate_facts: dict[UUID, CandidateDocumentFact] = {}
+        self.candidate_facts: dict[UUID, CandidateFactualProposition] = {}
         self.fact_evidence_links: dict[UUID, FactEvidenceLink] = {}
 
     def save_document(self, document: CaseDocument) -> None:
@@ -71,14 +71,14 @@ class InMemoryEvidenceRepository:
             result = [c for c in result if c.document_id == document_id]
         return result
 
-    def save_candidate_facts(self, facts: list[CandidateDocumentFact]) -> None:
+    def save_candidate_facts(self, facts: list[CandidateFactualProposition]) -> None:
         for fact in facts:
-            self.candidate_facts[fact.fact_id] = fact
+            self.candidate_facts[fact.proposition_id] = fact
 
-    def get_candidate_fact(self, fact_id: UUID) -> CandidateDocumentFact | None:
+    def get_candidate_fact(self, proposition_id: UUID) -> CandidateFactualProposition | None:
         return self.candidate_facts.get(fact_id)
 
-    def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateDocumentFact]:
+    def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateFactualProposition]:
         result = [f for f in self.candidate_facts.values() if f.case_id == case_id]
         if document_id:
             result = [f for f in result if f.document_id == document_id]
@@ -88,9 +88,9 @@ class InMemoryEvidenceRepository:
         for link in links:
             self.fact_evidence_links[link.link_id] = link
 
-    def list_fact_evidence_links(self, case_id: UUID, fact_id: UUID | None = None) -> list[FactEvidenceLink]:
+    def list_fact_evidence_links(self, case_id: UUID, proposition_id: UUID | None = None) -> list[FactEvidenceLink]:
         result = [l for l in self.fact_evidence_links.values() if l.case_id == case_id]
-        if fact_id:
+        if proposition_id:
             result = [l for l in result if l.fact_id == fact_id]
         return result
 
@@ -109,13 +109,13 @@ class InMemoryEvidenceRepository:
             return False
         version_ids = {key for key, value in self.versions.items() if value.case_id == case_id and value.document_id == document_id}
         chunk_ids = {key for key, value in self.chunks.items() if value.case_id == case_id and value.document_id == document_id}
-        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and value.document_id == document_id}
+        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and document_id in value.source_document_ids}
         del self.documents[document_id]
         for key in version_ids: self.versions.pop(key, None)
         for key in chunk_ids: self.chunks.pop(key, None)
         for key in fact_ids: self.candidate_facts.pop(key, None)
         for key, link in list(self.fact_evidence_links.items()):
-            if link.case_id == case_id and (link.fact_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_chunk_ids)):
+            if link.case_id == case_id and (link.evidence_derived_proposition_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_source_chunk_ids)):
                 self.fact_evidence_links.pop(key, None)
         return True
 
@@ -179,7 +179,7 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
             "document": lambda d: __import__("app.legal.evidence", fromlist=["CaseDocument"]).CaseDocument(**d),
             "version": lambda d: __import__("app.legal.evidence", fromlist=["DocumentVersion"]).DocumentVersion(**d),
             "chunk": lambda d: __import__("app.legal.evidence", fromlist=["EvidenceChunk"]).EvidenceChunk(**d),
-            "candidate_fact": lambda d: __import__("app.legal.evidence", fromlist=["CandidateDocumentFact"]).CandidateDocumentFact(**d),
+            "candidate_fact": lambda d: __import__("app.legal.evidence", fromlist=["CandidateFactualProposition"]).CandidateFactualProposition(**d),
             "fact_evidence_link": lambda d: __import__("app.legal.evidence", fromlist=["FactEvidenceLink"]).FactEvidenceLink(**d),
         }
         return model_map[kind](data)
@@ -214,10 +214,10 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
         for chunk in chunks:
             self._write("chunk", chunk, chunk.chunk_id)
 
-    def save_candidate_facts(self, facts: list[CandidateDocumentFact]) -> None:
+    def save_candidate_facts(self, facts: list[CandidateFactualProposition]) -> None:
         super().save_candidate_facts(facts)
         for fact in facts:
-            self._write("candidate_fact", fact, fact.fact_id)
+            self._write("candidate_fact", fact, fact.proposition_id)
 
     def save_fact_evidence_links(self, links: list[FactEvidenceLink]) -> None:
         super().save_fact_evidence_links(links)
@@ -233,8 +233,8 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
             return False
         version_ids = {key for key, value in self.versions.items() if value.case_id == case_id and value.document_id == document_id}
         chunk_ids = {key for key, value in self.chunks.items() if value.case_id == case_id and value.document_id == document_id}
-        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and value.document_id == document_id}
-        link_ids = {key for key, link in self.fact_evidence_links.items() if link.case_id == case_id and (link.fact_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_chunk_ids))}
+        fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and document_id in value.source_document_ids}
+        link_ids = {key for key, link in self.fact_evidence_links.items() if link.case_id == case_id and (link.evidence_derived_proposition_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_source_chunk_ids))}
         removed = super().delete_document(case_id, document_id)
         targets = [("document", document_id), *[("version", key) for key in version_ids], *[("chunk", key) for key in chunk_ids], *[("candidate_fact", key) for key in fact_ids], *[("fact_evidence_link", key) for key in link_ids]]
         self.connection.executemany("DELETE FROM evidence_records WHERE record_type = ? AND record_id = ?", [(kind, str(key)) for kind, key in targets])

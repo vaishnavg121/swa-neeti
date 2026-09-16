@@ -1,0 +1,54 @@
+{
+  "run_id": "run-1",
+  "benchmark_version": "v1",
+  "corpus_revision": "HEAD",
+  "embedding_profile": "bge-m3",
+  "timestamp": "2026-09-15T15:08:33.292896",
+  "total_queries": 9,
+  "total_statute_queries": 6,
+  "total_precedent_queries": 3,
+  "mrr": 0.6666666666666666,
+  "ndcg_5": 0.6666666666666666,
+  "recall_1": 0.75,
+  "recall_3": 0.8333333333333334,
+  "recall_5": 0.8333333333333334,
+  "precision_1": 0.6666666666666666,
+  "precision_3": 0.3055555555555555,
+  "precision_5": 0.3055555555555555,
+  "useful_authority_precision_5": 0.3055555555555555,
+  "distractor_rejection_rate": 1.0,
+  "duplicate_rate_before_dedup": 0.2,
+  "duplicate_rate_after_dedup": 0.0,
+  "corpus_gap_detection_accuracy": 0.5,
+  "adverse_authority_retention_rate": 1.0,
+  "fabricated_id_count": 0,
+  "fabricated_citation_count": 0,
+  "category_metrics": {
+    "exact": {
+      "count": 2,
+      "mrr": 1.0,
+      "recall_3": 1.0
+    },
+    "concept": {
+      "count": 1,
+      "mrr": 1.0,
+      "recall_3": 1.0
+    },
+    "fact_pattern": {
+      "count": 1,
+      "mrr": 1.0,
+      "recall_3": 1.0
+    },
+    "coverage_gap": {
+      "count": 1,
+      "mrr": 0.0,
+      "recall_3": 0.0
+    },
+    "distractor": {
+      "count": 1,
+      "mrr": 0.0,
+      "recall_3": 1.0
+    }
+  },
+  "failure_analysis": {}
+}

@@ -4,7 +4,7 @@ import hashlib
 from uuid import UUID, uuid4
 
 from app.domain.models import CaseState, FactStatus, IssueAnalysis, LegalIssue, MaterialFact, Materiality, MissingFact
-from app.legal.evidence import CandidateDocumentFact, CaseDocument, DocumentExtractionStatus, DocumentInspectionStatus, EvidenceChunk, EvidenceRelation, EvidenceType, FactEvidenceLink
+from app.legal.evidence import CandidateFactualProposition, CaseDocument, DocumentExtractionStatus, DocumentInspectionStatus, EvidenceChunk, EvidenceRelation, EvidenceType, FactEvidenceLink
 from app.legal.evidence_repositories import InMemoryEvidenceRepository
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler, ReconciliationStatus, SupportMatrixService
 
@@ -28,9 +28,9 @@ def _add_document(repository: InMemoryEvidenceRepository, state: CaseState, name
     chunk = EvidenceChunk(case_id=state.case_id, document_id=document.document_id, version_id=document.version_id, sequence=1, page_start=1, page_end=1, line_start=1, line_end=1, exact_text=text, normalized_text=normalized, content_hash=hashlib.sha256(normalized.encode()).hexdigest(), evidence_type=EvidenceType.MESSAGE if "message" in name else EvidenceType.BANK_RECORD if "bank" in name else EvidenceType.OTHER)
     repository.save_document(document); repository.save_chunks([chunk])
     if candidate:
-        repository.save_candidate_facts([CandidateDocumentFact(case_id=state.case_id, document_id=document.document_id, chunk_ids=[chunk.chunk_id], statement=text, fact_type="transaction")])
+        repository.save_candidate_facts([CandidateFactualProposition(case_id=state.case_id, source_document_ids=[document.document_id], source_chunk_ids=[chunk.chunk_id], normalized_proposition=text, semantic_key="transaction")])
     if relation:
-        repository.save_fact_evidence_links([FactEvidenceLink(case_id=state.case_id, fact_id=UUID(state.established_facts[0].id), evidence_chunk_ids=[chunk.chunk_id], relation=relation, confidence=0.9)])
+        repository.save_fact_evidence_links([FactEvidenceLink(case_id=state.case_id, target_proposition_id=UUID(state.established_facts[0].id), evidence_derived_proposition_id=UUID(state.established_facts[0].id), evidence_source_chunk_ids=[chunk.chunk_id], relation=relation, confidence=0.9)])
     return document, chunk
 
 
