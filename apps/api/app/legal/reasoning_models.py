@@ -74,6 +74,25 @@ class ConditionalReasoningBranch(BaseModel):
     assumed_value: str
     requirement_evaluations: List[RequirementEvaluation] = Field(default_factory=list)
 
+class ArgumentStatus(str, Enum):
+    SUPPORTED = "SUPPORTED"
+    PARTIALLY_SUPPORTED = "PARTIALLY_SUPPORTED"
+    CONDITIONAL = "CONDITIONAL"
+    UNDERMINED = "UNDERMINED"
+    UNCERTAIN = "UNCERTAIN"
+    INSUFFICIENT_RESEARCH = "INSUFFICIENT_RESEARCH"
+
+class AttackType(str, Enum):
+    FACT_PREMISE = "FACT_PREMISE"
+    LEGAL_PREMISE = "LEGAL_PREMISE"
+    AUTHORITY_APPLICABILITY = "AUTHORITY_APPLICABILITY"
+    REQUIREMENT_MAPPING = "REQUIREMENT_MAPPING"
+    MISSING_DEPENDENCY = "MISSING_DEPENDENCY"
+    FACTUAL_CONTRADICTION = "FACTUAL_CONTRADICTION"
+    AUTHORITY_CONFLICT = "AUTHORITY_CONFLICT"
+    DISTINGUISHABILITY = "DISTINGUISHABILITY"
+    RESEARCH_GAP = "RESEARCH_GAP"
+
 class ArgumentType(str, Enum):
     MAIN = "MAIN"
     COUNTERARGUMENT = "COUNTERARGUMENT"
@@ -84,6 +103,9 @@ class LegalArgument(BaseModel):
     argument_type: ArgumentType
     title: str
     rationale: str
+    status: ArgumentStatus = ArgumentStatus.UNCERTAIN
+    limitations: List[str] = Field(default_factory=list)
+    conclusion: str = ""
     
     supporting_requirement_evaluations: List[UUID] = Field(default_factory=list)
     supporting_authorities: List[UUID] = Field(default_factory=list)
@@ -92,6 +114,15 @@ class LegalArgument(BaseModel):
     
     rebuttals: List['LegalArgument'] = Field(default_factory=list)
     attacks_premise: Optional[str] = None
+
+class ArgumentAttack(BaseModel):
+    attack_id: UUID = Field(default_factory=uuid4)
+    source_argument_id: UUID
+    target_argument_id: UUID
+    target_type: AttackType
+    target_id: Optional[UUID] = None
+    basis_ids: List[UUID] = Field(default_factory=list)
+    rationale: str
 
 class LegalPosition(BaseModel):
     position_id: UUID = Field(default_factory=uuid4)
@@ -124,8 +155,19 @@ class IssueAnalysis(BaseModel):
 
 
 
+class ArgumentSet(BaseModel):
+    issue_id: UUID
+    primary_arguments: List[LegalArgument] = Field(default_factory=list)
+    counterarguments: List[LegalArgument] = Field(default_factory=list)
+    rebuttals: List[LegalArgument] = Field(default_factory=list)
+    attacks: List[ArgumentAttack] = Field(default_factory=list)
+    case_turns: List[CaseTurn] = Field(default_factory=list)
+    unresolved_gaps: List[str] = Field(default_factory=list)
+    validation_warnings: List[str] = Field(default_factory=list)
+
 class AnalysisRunResult(BaseModel):
     case_revision: int
     derived_factual_state: Optional[Dict] = None
     legal_requirements: List[LegalRequirement] = Field(default_factory=list)
     issue_analyses: List[IssueAnalysis] = Field(default_factory=list)
+    argument_set: Optional[ArgumentSet] = None
