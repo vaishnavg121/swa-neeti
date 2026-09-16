@@ -1,0 +1,99 @@
+from enum import Enum
+from typing import List, Optional, Dict
+from pydantic import BaseModel, Field
+from uuid import UUID, uuid4
+
+class RequirementType(str, Enum):
+    FACTUAL = "FACTUAL"
+    LEGAL = "LEGAL"
+    MIXED = "MIXED"
+    PROCEDURAL = "PROCEDURAL"
+    THRESHOLD = "THRESHOLD"
+
+class RequirementEvaluationStatus(str, Enum):
+    SATISFIED = "SATISFIED"
+    UNSATISFIED = "UNSATISFIED"
+    UNCERTAIN = "UNCERTAIN"
+    DISPUTED = "DISPUTED"
+    NOT_EVALUATED = "NOT_EVALUATED"
+    INSUFFICIENT_RESEARCH = "INSUFFICIENT_RESEARCH"
+
+class RequirementMateriality(str, Enum):
+    MATERIAL = "MATERIAL"
+    POTENTIALLY_MATERIAL = "POTENTIALLY_MATERIAL"
+    IMMATERIAL = "IMMATERIAL"
+    UNKNOWN = "UNKNOWN"
+
+class RequirementImportance(str, Enum):
+    REQUIRED = "REQUIRED"
+    SUPPORTING = "SUPPORTING"
+    CONTEXTUAL = "CONTEXTUAL"
+
+class IssueAnalysisStatus(str, Enum):
+    SUPPORTED = "SUPPORTED"
+    NOT_SUPPORTED = "NOT_SUPPORTED"
+    MIXED = "MIXED"
+    UNCERTAIN = "UNCERTAIN"
+    INSUFFICIENT_RESEARCH = "INSUFFICIENT_RESEARCH"
+    UNRESOLVED = "UNRESOLVED"
+
+class LegalRequirement(BaseModel):
+    requirement_id: UUID = Field(default_factory=uuid4)
+    issue_id: UUID
+    label: str
+    description: str
+    requirement_type: RequirementType = RequirementType.MIXED
+    importance: RequirementImportance = RequirementImportance.REQUIRED
+    
+    required_fact_keys: List[str] = Field(default_factory=list)
+    required_fact_proposition_ids: List[UUID] = Field(default_factory=list)
+    
+    required_legal_concepts: List[str] = Field(default_factory=list)
+    supporting_legal_proposition_ids: List[UUID] = Field(default_factory=list)
+    
+    provenance: str = "unvalidated_requirement"
+    status: RequirementEvaluationStatus = RequirementEvaluationStatus.NOT_EVALUATED
+
+class RequirementEvaluation(BaseModel):
+    evaluation_id: UUID = Field(default_factory=uuid4)
+    requirement_id: UUID
+    status: RequirementEvaluationStatus
+    
+    supporting_fact_ids: List[UUID] = Field(default_factory=list)
+    conflicting_fact_ids: List[UUID] = Field(default_factory=list)
+    supporting_legal_proposition_ids: List[UUID] = Field(default_factory=list)
+    adverse_legal_proposition_ids: List[UUID] = Field(default_factory=list)
+    unresolved_dependencies: List[str] = Field(default_factory=list)
+    
+    rationale: str
+    provenance: str = "system_derived"
+
+class ConditionalReasoningBranch(BaseModel):
+    branch_id: UUID = Field(default_factory=uuid4)
+    fact_proposition_id: UUID
+    assumed_value: str
+    requirement_evaluations: List[RequirementEvaluation] = Field(default_factory=list)
+
+class IssueAnalysis(BaseModel):
+    analysis_id: UUID = Field(default_factory=uuid4)
+    issue_id: UUID
+    status: IssueAnalysisStatus
+    
+    requirement_evaluations: List[RequirementEvaluation] = Field(default_factory=list)
+    conditional_branches: List[ConditionalReasoningBranch] = Field(default_factory=list)
+    
+    supporting_legal_propositions: List[UUID] = Field(default_factory=list)
+    adverse_legal_propositions: List[UUID] = Field(default_factory=list)
+    
+    unresolved_requirements: List[UUID] = Field(default_factory=list)
+    factual_conflicts: List[UUID] = Field(default_factory=list)
+    legal_conflicts: List[UUID] = Field(default_factory=list)
+    research_gaps: List[str] = Field(default_factory=list)
+
+
+
+class AnalysisRunResult(BaseModel):
+    case_revision: int
+    derived_factual_state: Optional[Dict] = None
+    legal_requirements: List[LegalRequirement] = Field(default_factory=list)
+    issue_analyses: List[IssueAnalysis] = Field(default_factory=list)
