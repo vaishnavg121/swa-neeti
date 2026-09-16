@@ -352,3 +352,84 @@ class DerivedReasoning(BaseModel):
 
 
 
+
+# ------------------------------------------------------------
+# 14. FOLLOW-UP INTENTS & CONVERSATIONAL EVOLUTION (H2)
+# ------------------------------------------------------------
+
+class FollowUpIntent(str, Enum):
+    FACT_ASSERTION = "FACT_ASSERTION"
+    FACT_CORRECTION = "FACT_CORRECTION"
+    FACT_WITHDRAWAL = "FACT_WITHDRAWAL"
+    HYPOTHETICAL = "HYPOTHETICAL"
+    SCENARIO_COMPARISON = "SCENARIO_COMPARISON"
+    EVIDENCE_SUBMISSION = "EVIDENCE_SUBMISSION"
+    EVIDENCE_QUESTION = "EVIDENCE_QUESTION"
+    LEGAL_EXPLANATION = "LEGAL_EXPLANATION"
+    AUTHORITY_EXPLANATION = "AUTHORITY_EXPLANATION"
+    RESEARCH_EXPANSION = "RESEARCH_EXPANSION"
+    CASE_STATUS_QUERY = "CASE_STATUS_QUERY"
+    MISSING_INFORMATION_QUERY = "MISSING_INFORMATION_QUERY"
+    CLARIFICATION_RESPONSE = "CLARIFICATION_RESPONSE"
+    GENERAL_CASE_QUESTION = "GENERAL_CASE_QUESTION"
+    AMBIGUOUS = "AMBIGUOUS"
+
+class IntentConfidence(str, Enum):
+    HIGH = "HIGH"
+    MEDIUM = "MEDIUM"
+    LOW = "LOW"
+
+class CorrectionTargetResult(str, Enum):
+    EXACT_TARGET = "EXACT_TARGET"
+    AMBIGUOUS_TARGET = "AMBIGUOUS_TARGET"
+    NO_TARGET = "NO_TARGET"
+
+class FollowUpImpact(str, Enum):
+    NO_REANALYSIS = "NO_REANALYSIS"
+    FACTUAL_RECONCILIATION_ONLY = "FACTUAL_RECONCILIATION_ONLY"
+    ISSUE_REEVALUATION = "ISSUE_REEVALUATION"
+    LEGAL_RESEARCH_REQUIRED = "LEGAL_RESEARCH_REQUIRED"
+    FULL_REANALYSIS = "FULL_REANALYSIS"
+
+class FollowUpIntentResult(BaseModel):
+    intent: FollowUpIntent
+    confidence_category: IntentConfidence = IntentConfidence.MEDIUM
+    referenced_fact_ids: List[UUID] = Field(default_factory=list)
+    referenced_question_ids: List[UUID] = Field(default_factory=list)
+    referenced_document_ids: List[UUID] = Field(default_factory=list)
+    referenced_authority_ids: List[UUID] = Field(default_factory=list)
+    correction_target_candidates: List[UUID] = Field(default_factory=list)
+    requires_canonical_mutation: bool = False
+    requires_reanalysis: bool = False
+    requires_research: bool = False
+    ambiguity_reason: Optional[str] = None
+
+class CaseAnalysisDelta(BaseModel):
+    new_facts: List[UUID] = Field(default_factory=list)
+    superseded_facts: List[UUID] = Field(default_factory=list)
+    newly_disputed_facts: List[UUID] = Field(default_factory=list)
+    resolved_gaps: List[UUID] = Field(default_factory=list)
+    new_issues: List[UUID] = Field(default_factory=list)
+    changed_requirements: List[UUID] = Field(default_factory=list)
+    new_authorities: List[UUID] = Field(default_factory=list)
+    changed_issue_statuses: List[UUID] = Field(default_factory=list)
+    changed_case_turns: List[UUID] = Field(default_factory=list)
+
+class FollowUpMessage(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    role: str
+    text: str
+    attachment_ids: List[UUID] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class FollowUpResult(BaseModel):
+    follow_up_id: UUID
+    intent: FollowUpIntent
+    mutation_result: bool = False
+    analysis_run_id: Optional[UUID] = None
+    scenario_id: Optional[UUID] = None
+    delta: Optional[CaseAnalysisDelta] = None
+    response: str
+    source_refs: List[UUID] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
