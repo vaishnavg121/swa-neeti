@@ -3,6 +3,7 @@ from typing import Dict, Any, Type, TypeVar, Tuple, Optional
 from pydantic import BaseModel, ValidationError
 from .models import ModelRole, ModelProfile, RoleModelPolicy, FailureType, ModelCallRecord, StructuredOutputRepairPolicy
 from .provider import ReasoningProvider, ProviderException
+from .circuit_breaker import CircuitBreaker, CircuitState
 import datetime
 
 T = TypeVar('T', bound=BaseModel)
@@ -13,6 +14,7 @@ class ModelRouter:
         self.profiles = profiles
         self.policies = policies
         self.call_records = []
+        self.breakers: Dict[str, CircuitBreaker] = {pid: CircuitBreaker() for pid in profiles.keys()}
 
     async def execute_structured(self, role: ModelRole, prompt: str, schema: Type[T]) -> Tuple[Optional[T], ModelCallRecord]:
         policy = self.policies.get(role)
@@ -25,10 +27,16 @@ class ModelRouter:
             role=role, provider="", model="", started_at=datetime.datetime.now().isoformat(), status="STARTED", validation_status="PENDING"
         )
         
-        for profile_id in profiles_to_try:
+        for idx, profile_id in enumerate(profiles_to_try):
             profile = self.profiles.get(profile_id)
             if not profile or not profile.enabled:
                 continue
+                
+            breaker = self.breakers[profile_id]
+            if not breaker.can_execute():
+                if idx == 0:
+                    record.fallback_used = True
+                continue 
                 
             provider = self.providers.get(profile.provider)
             if not provider:
@@ -51,14 +59,19 @@ class ModelRouter:
                         parsed = schema(**response.structured_data) if response.structured_data else schema.model_validate_json(response.raw_content)
                         record.status = "SUCCESS"
                         record.validation_status = "VALID"
+                        if idx > 0:
+                            record.fallback_used = True
                         self.call_records.append(record)
+                        breaker.record_success()
                         return parsed, record
                     except ValidationError as ve:
                         record.validation_status = "SCHEMA_FAILURE"
                         record.repair_policy = StructuredOutputRepairPolicy(repair_attempted=True, repair_succeeded=False)
+                        breaker.record_failure()
                         raise ProviderException(FailureType.SCHEMA_VALIDATION_FAILURE, str(ve))
                         
                 except ProviderException as pe:
+                    breaker.record_failure()
                     if pe.failure_type in [FailureType.AUTHENTICATION, FailureType.SCHEMA_VALIDATION_FAILURE]:
                         record.status = f"FAILED_{pe.failure_type.value}"
                         break 
