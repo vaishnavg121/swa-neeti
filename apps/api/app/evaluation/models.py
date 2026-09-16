@@ -14,6 +14,8 @@ class ReleaseStatus(str, Enum):
     PASS = "PASS"
     PASS_WITH_LIMITATIONS = "PASS_WITH_LIMITATIONS"
     BLOCKED = "BLOCKED"
+    NOT_EVALUATED_LIVE = "NOT_EVALUATED_LIVE"
+    PASS_STRUCTURAL_ONLY = "PASS_STRUCTURAL_ONLY"
 
 class EvaluationNetworkMode(str, Enum):
     OFFLINE = "OFFLINE"
@@ -65,7 +67,8 @@ class ProductTrustSummary(BaseModel):
     critical_failures: List[SafetyInvariant] = Field(default_factory=list)
     high_failures: List[SafetyInvariant] = Field(default_factory=list)
     
-    measured_metrics: Dict[str, float] = Field(default_factory=dict)
+    offline_structural_result: Dict[str, float] = Field(default_factory=dict)
+    live_behavioral_result: Dict[str, float] = Field(default_factory=dict)
     
     corpus_scope: Dict[str, Any] = Field(default_factory=dict)
     known_limitations: List[str] = Field(default_factory=list)

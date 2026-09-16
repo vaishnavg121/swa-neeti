@@ -28,7 +28,7 @@ def test_product_trust_summary_release_blocking():
     
     # 0 critical failures -> PASS
     summary1 = build_trust_summary(run, [])
-    assert summary1.release_status == ReleaseStatus.PASS
+    assert summary1.release_status == ReleaseStatus.PASS_STRUCTURAL_ONLY
     
     # 1 critical failure -> BLOCKED
     crit = SafetyInvariant(invariant_id="TEST", description="test", severity=SeverityLevel.CRITICAL, evaluator="deterministic")
@@ -76,3 +76,4 @@ def test_production_metric_audit_no_placeholders():
                             violations.append(f"{filepath} contains placeholder {banned}")
                             
     assert len(violations) == 0, "Found placeholder metrics in production code: " + str(violations)
+

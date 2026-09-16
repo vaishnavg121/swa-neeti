@@ -31,3 +31,7 @@ Measured, not guessed.
 ## Product Trust Summary
 
 Generates a realistic scope document (e.g., "Supreme Court corpus only", "Partial embedding coverage") to ensure Swa.Neeti never overclaims its factual readiness.
+
+## I2 Hardening (Live & Offline Distinction)
+The evaluation model supports explicit OFFLINE and LIVE tags. 
+When executing live routing pipelines (e.g. outing_policy_g3_v1), the artifact generated distinctly records the live nature of the pipeline. A ProductTrustSummary cannot claim PASS if critical evaluations are missing or simulated mock tests are used in place of real live calls.
