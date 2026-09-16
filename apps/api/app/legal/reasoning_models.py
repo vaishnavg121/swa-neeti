@@ -165,9 +165,68 @@ class ArgumentSet(BaseModel):
     unresolved_gaps: List[str] = Field(default_factory=list)
     validation_warnings: List[str] = Field(default_factory=list)
 
+
+class SourceRef(BaseModel):
+    source_ref_id: UUID = Field(default_factory=uuid4)
+    source_type: str # 'factual' or 'legal'
+    document_id: Optional[UUID] = None
+    evidence_chunk_id: Optional[UUID] = None
+    factual_proposition_id: Optional[UUID] = None
+    authority_id: Optional[UUID] = None
+    legal_proposition_id: Optional[UUID] = None
+    source_span: str = ""
+    display_label: str = ""
+
+class SynthesisClaim(BaseModel):
+    claim_id: UUID = Field(default_factory=uuid4)
+    section: str
+    text: str
+    fact_ids: List[UUID] = Field(default_factory=list)
+    requirement_ids: List[UUID] = Field(default_factory=list)
+    argument_ids: List[UUID] = Field(default_factory=list)
+    legal_proposition_ids: List[UUID] = Field(default_factory=list)
+    authority_ids: List[UUID] = Field(default_factory=list)
+    research_gap_ids: List[str] = Field(default_factory=list)
+    case_turn_ids: List[UUID] = Field(default_factory=list)
+    claim_state: str = "SUPPORTED" # Maps to RequirementEvaluationStatus or ArgumentStatus
+
+class IssueAssessmentSummary(BaseModel):
+    issue_id: UUID
+    label: str
+    status: IssueAnalysisStatus
+    supported_requirement_ids: List[UUID] = Field(default_factory=list)
+    disputed_requirement_ids: List[UUID] = Field(default_factory=list)
+    unresolved_requirement_ids: List[UUID] = Field(default_factory=list)
+    supporting_argument_ids: List[UUID] = Field(default_factory=list)
+    counterargument_ids: List[UUID] = Field(default_factory=list)
+    relevant_fact_ids: List[UUID] = Field(default_factory=list)
+    legal_proposition_ids: List[UUID] = Field(default_factory=list)
+    authority_ids: List[UUID] = Field(default_factory=list)
+    summary: str
+    uncertainty_summary: str
+
+class PreliminaryAssessment(BaseModel):
+    assessment_id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    input_case_revision: int
+    overview: str
+    issue_summaries: List[IssueAssessmentSummary] = Field(default_factory=list)
+    supporting_points: List[SynthesisClaim] = Field(default_factory=list)
+    weakening_points: List[SynthesisClaim] = Field(default_factory=list)
+    uncertainties: List[SynthesisClaim] = Field(default_factory=list)
+    missing_information: List[SynthesisClaim] = Field(default_factory=list)
+    relevant_law: List[SourceRef] = Field(default_factory=list)
+    relevant_precedent: List[SourceRef] = Field(default_factory=list)
+    case_turns: List[SynthesisClaim] = Field(default_factory=list)
+    research_status: str
+    warnings: List[str] = Field(default_factory=list)
+    source_refs: List[SourceRef] = Field(default_factory=list)
+    generated_at: str
+
 class AnalysisRunResult(BaseModel):
     case_revision: int
     derived_factual_state: Optional[Dict] = None
     legal_requirements: List[LegalRequirement] = Field(default_factory=list)
     issue_analyses: List[IssueAnalysis] = Field(default_factory=list)
     argument_set: Optional[ArgumentSet] = None
+    preliminary_assessment: Optional[PreliminaryAssessment] = None

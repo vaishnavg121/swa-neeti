@@ -67,3 +67,21 @@ equirement_grounding_rate, abricated_fact_id_count, etc., to continuously bench
 ### F3 Input Contract
 
 F3 will receive the full ArgumentSet (which is safely persisted in the AnalysisRunResult without mutating the canonical case). F3 will synthesize these grounded trees into cohesive document-level or case-level summaries, relying securely on the deterministic validity of the F2 graph.
+
+
+
+## F3: Grounded Preliminary Synthesis
+
+F3 converts the mathematically grounded logic of F1 and F2 into a user-readable PreliminaryAssessment. 
+
+**Critical Boundary**: F3 performs ZERO new reasoning. It is explicitly forbidden from discovering new law, inventing facts, resolving disputed dependencies, or producing final legal outcomes/predictions.
+
+- **SynthesisContextBuilder**: Packages derived IssueAnalysis and ArgumentSet states safely, avoiding flattening epistemic nuances (e.g. USER_ASSERTED vs SUPPORTED vs DISPUTED).
+- **SynthesisClaim and SourceRef**: The model outputs SynthesisClaim objects rather than giant markdown essays. Every claim must provide deterministic references (act_ids, uthority_ids). SourceRef safely abstracts factual/legal metadata without exposing raw instruction blocks to the LLM.
+- **SynthesisValidator**: 
+  - Validates all generated IDs against the allowed context array (fails closed on hallucination).
+  - Explicitly enforces **status boundary limitations**: if a claim relies on a DISPUTED fact or UNCERTAIN requirement, it cannot assert SUPPORTED status. 
+  - Prevents outcome prediction when CORPUS_COVERAGE_GAP is present.
+  - Generates validation warnings for dverse_authority_omission.
+- **Deterministic Fallback**: If the LLM call fails, hallucinated, or times out, a fallback renderer compiles the IssueAssessmentSummary structurally from F2 states (sacrificing prose fluidity to guarantee safety and uptime).
+- **Persistence**: PreliminaryAssessment is persisted atomically within AnalysisRunResult, subject to the same case_revision staleness logic as F1 and F2.
