@@ -1,0 +1,4668 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Swa Neeti API",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/cases": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List Cases",
+        "operationId": "list_cases_api_cases_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Cases Api Cases Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Create Case",
+        "operationId": "create_case_api_cases_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseCreatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Get Case",
+        "operationId": "get_case_api_cases__case_id__get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/documents": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Upload Document",
+        "operationId": "upload_document_api_cases__case_id__documents_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUploadPublicResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List Documents",
+        "operationId": "list_documents_api_cases__case_id__documents_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}/source": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Document Source",
+        "operationId": "document_source_api_cases__case_id__documents__document_id__source_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/documents/{document_id}": {
+      "delete": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Delete Document",
+        "operationId": "delete_document_api_cases__case_id__documents__document_id__delete",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/evidence": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Evidence Cards",
+        "operationId": "evidence_cards_api_cases__case_id__evidence_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceCardsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/reasoning-graph": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Reasoning Graph Summary",
+        "operationId": "reasoning_graph_summary_api_cases__case_id__reasoning_graph_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReasoningGraphSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/issues/{issue_id}/support": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Issue Support",
+        "operationId": "issue_support_api_cases__case_id__issues__issue_id__support_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Issue Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueSupportMatrix"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/provenance/{node_id}": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Provenance Trace",
+        "operationId": "provenance_trace_api_cases__case_id__provenance__node_id__get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "node_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenanceTrace"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/clarify": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Clarify Case",
+        "description": "Record a user-provided answer to a specific clarification question and mark the case stale.\n\nThe answer is bound to the question ID; it is never inferred from free text.",
+        "operationId": "clarify_case_api_cases__case_id__clarify_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClarifyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/followup": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Follow Up Case",
+        "description": "Answer a bounded follow-up question inside the case workspace.\n\nUses the same grounded primitives as the analysis pipeline: restricted legal\nretrieval, schema-typed synthesis, and authority-ID validation. This is not an\nunrestricted chat endpoint.",
+        "operationId": "follow_up_case_api_cases__case_id__followup_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FollowUpRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/analyze": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Analyze Case",
+        "operationId": "analyze_case_api_cases__case_id__analyze_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/analyze/stream": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Analyze Case Stream",
+        "operationId": "analyze_case_stream_api_cases__case_id__analyze_stream_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/documents": {
+      "get": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Documents",
+        "operationId": "documents_api_legal_documents_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Documents Api Legal Documents Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/documents/{document_id}": {
+      "get": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Document",
+        "operationId": "document_api_legal_documents__document_id__get",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Document Api Legal Documents  Document Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/chunks/{chunk_id}": {
+      "get": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Chunk",
+        "operationId": "chunk_api_legal_chunks__chunk_id__get",
+        "parameters": [
+          {
+            "name": "chunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chunk Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Chunk Api Legal Chunks  Chunk Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/search": {
+      "post": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Search",
+        "operationId": "search_api_legal_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LegalSearchQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LegalRetrievalPacket"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/judgments": {
+      "get": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Judgments",
+        "operationId": "judgments_api_legal_judgments_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response Judgments Api Legal Judgments Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/judgments/{judgment_id}": {
+      "get": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Judgment",
+        "operationId": "judgment_api_legal_judgments__judgment_id__get",
+        "parameters": [
+          {
+            "name": "judgment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Judgment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Judgment Api Legal Judgments  Judgment Id  Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/legal/case-law/search": {
+      "post": {
+        "tags": [
+          "legal-debug"
+        ],
+        "summary": "Search Case Law",
+        "operationId": "search_case_law_api_legal_case_law_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaseLawSearchQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseLawRetrievalPacket"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Argument": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "position": {
+            "type": "string",
+            "title": "Position"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "position",
+          "summary"
+        ],
+        "title": "Argument"
+      },
+      "ArgumentAssessment": {
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "strongest_supporting_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strongest Supporting Points"
+          },
+          "strongest_weakening_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strongest Weakening Points"
+          },
+          "unresolved_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "issue_id"
+        ],
+        "title": "ArgumentAssessment"
+      },
+      "ArgumentPair": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "primary_argument_id": {
+            "type": "string",
+            "title": "Primary Argument Id"
+          },
+          "opposing_argument_id": {
+            "type": "string",
+            "title": "Opposing Argument Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "issue_id",
+          "primary_argument_id",
+          "opposing_argument_id"
+        ],
+        "title": "ArgumentPair"
+      },
+      "ArgumentSide": {
+        "type": "string",
+        "enum": [
+          "primary",
+          "opposing",
+          "neutral"
+        ],
+        "title": "ArgumentSide"
+      },
+      "AuthorityClass": {
+        "type": "string",
+        "enum": [
+          "constitution",
+          "primary_legislation",
+          "delegated_legislation",
+          "supreme_court",
+          "high_court",
+          "official_guidance",
+          "secondary_commentary"
+        ],
+        "title": "AuthorityClass"
+      },
+      "AuthoritySupport": {
+        "properties": {
+          "proposition": {
+            "type": "string",
+            "title": "Proposition"
+          },
+          "chunk_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Chunk Ids"
+          },
+          "citation_labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Citation Labels"
+          },
+          "support_strength": {
+            "type": "string",
+            "title": "Support Strength"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proposition",
+          "chunk_ids",
+          "citation_labels",
+          "support_strength"
+        ],
+        "title": "AuthoritySupport"
+      },
+      "BalancedIssueAssessment": {
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "primary_theory": {
+            "type": "string",
+            "title": "Primary Theory"
+          },
+          "opposing_theory": {
+            "type": "string",
+            "title": "Opposing Theory"
+          },
+          "strongest_supporting_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strongest Supporting Points"
+          },
+          "strongest_weakening_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strongest Weakening Points"
+          },
+          "material_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Material Fact Ids"
+          },
+          "contradiction_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Contradiction Ids"
+          },
+          "scenario_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Scenario Ids"
+          },
+          "unresolved_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Questions"
+          },
+          "preliminary_assessment": {
+            "type": "string",
+            "title": "Preliminary Assessment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "issue_id",
+          "primary_theory",
+          "opposing_theory",
+          "preliminary_assessment"
+        ],
+        "title": "BalancedIssueAssessment"
+      },
+      "BindingStatus": {
+        "type": "string",
+        "enum": [
+          "binding",
+          "persuasive",
+          "not_applicable",
+          "unknown"
+        ],
+        "title": "BindingStatus"
+      },
+      "CandidateFactReconciliation": {
+        "properties": {
+          "candidate_proposition_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Candidate Proposition Id"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReconciliationStatus"
+          },
+          "related_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Fact Ids"
+          },
+          "evidence_chunk_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Evidence Chunk Ids"
+          },
+          "independent_document_count": {
+            "type": "integer",
+            "title": "Independent Document Count",
+            "default": 0
+          },
+          "normalized_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Normalized Dates"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "candidate_proposition_id",
+          "status",
+          "explanation"
+        ],
+        "title": "CandidateFactReconciliation"
+      },
+      "CaseCreatedResponse": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case_id",
+          "status"
+        ],
+        "title": "CaseCreatedResponse"
+      },
+      "CaseEvent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "date_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Text"
+          },
+          "source_text": {
+            "type": "string",
+            "title": "Source Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "source_text"
+        ],
+        "title": "CaseEvent"
+      },
+      "CaseLawRetrievalPacket": {
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/CaseLawSearchQuery"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/CaseLawRetrievalResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "candidates_considered": {
+            "type": "integer",
+            "title": "Candidates Considered"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "no_result_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoResultReason"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "results",
+          "candidates_considered"
+        ],
+        "title": "CaseLawRetrievalPacket"
+      },
+      "CaseLawRetrievalResult": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "judgment_id": {
+            "type": "string",
+            "title": "Judgment Id"
+          },
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Chunk Id"
+          },
+          "case_name": {
+            "type": "string",
+            "title": "Case Name"
+          },
+          "citation_label": {
+            "type": "string",
+            "title": "Citation Label"
+          },
+          "court": {
+            "$ref": "#/components/schemas/Court"
+          },
+          "decision_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Decision Date"
+          },
+          "bench_size": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bench Size"
+          },
+          "binding_status": {
+            "$ref": "#/components/schemas/BindingStatus"
+          },
+          "precedent_status": {
+            "$ref": "#/components/schemas/PrecedentStatus"
+          },
+          "paragraph_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Paragraph Ids"
+          },
+          "exact_text": {
+            "type": "string",
+            "title": "Exact Text"
+          },
+          "statute_references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Statute References"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "provenance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Provenance"
+          },
+          "relevance_signals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Relevance Signals"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "judgment_id",
+          "chunk_id",
+          "case_name",
+          "citation_label",
+          "court",
+          "decision_date",
+          "binding_status",
+          "precedent_status",
+          "paragraph_ids",
+          "exact_text",
+          "statute_references",
+          "source_url",
+          "provenance",
+          "relevance_signals"
+        ],
+        "title": "CaseLawRetrievalResult"
+      },
+      "CaseLawSearchQuery": {
+        "properties": {
+          "query_text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Query Text"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 25.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 5
+          },
+          "authority_types": {
+            "items": {
+              "$ref": "#/components/schemas/JudicialAuthorityClass"
+            },
+            "type": "array",
+            "title": "Authority Types"
+          },
+          "court_levels": {
+            "items": {
+              "$ref": "#/components/schemas/CourtLevel"
+            },
+            "type": "array",
+            "title": "Court Levels"
+          },
+          "court_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Court Ids"
+          },
+          "decision_date_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date From"
+          },
+          "decision_date_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date To"
+          },
+          "case_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Name"
+          },
+          "citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation"
+          },
+          "statute_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Statute Refs"
+          },
+          "precedent_status": {
+            "items": {
+              "$ref": "#/components/schemas/PrecedentStatus"
+            },
+            "type": "array",
+            "title": "Precedent Status"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jurisdiction"
+          },
+          "current_case_jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Case Jurisdiction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_text"
+        ],
+        "title": "CaseLawSearchQuery"
+      },
+      "CaseResponse": {
+        "properties": {
+          "case": {
+            "$ref": "#/components/schemas/CaseState"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case"
+        ],
+        "title": "CaseResponse"
+      },
+      "CaseState": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "case_revision": {
+            "type": "integer",
+            "title": "Case Revision",
+            "default": 1
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jurisdiction"
+          },
+          "case_summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Case Summary"
+          },
+          "raw_intake": {
+            "type": "string",
+            "title": "Raw Intake"
+          },
+          "parties": {
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            },
+            "type": "array",
+            "title": "Parties"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CaseEvent"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "claims": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Claims"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "type": "array",
+            "title": "Evidence"
+          },
+          "established_facts": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialFact"
+            },
+            "type": "array",
+            "title": "Established Facts"
+          },
+          "disputed_facts": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialFact"
+            },
+            "type": "array",
+            "title": "Disputed Facts"
+          },
+          "missing_facts": {
+            "items": {
+              "$ref": "#/components/schemas/MissingFact"
+            },
+            "type": "array",
+            "title": "Missing Facts"
+          },
+          "legal_issues": {
+            "items": {
+              "$ref": "#/components/schemas/LegalIssue"
+            },
+            "type": "array",
+            "title": "Legal Issues"
+          },
+          "research_questions": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchQuestion"
+            },
+            "type": "array",
+            "title": "Research Questions"
+          },
+          "retrieved_authorities": {
+            "items": {
+              "$ref": "#/components/schemas/LegalAuthority"
+            },
+            "type": "array",
+            "title": "Retrieved Authorities"
+          },
+          "arguments_for": {
+            "items": {
+              "$ref": "#/components/schemas/Argument"
+            },
+            "type": "array",
+            "title": "Arguments For"
+          },
+          "arguments_against": {
+            "items": {
+              "$ref": "#/components/schemas/Argument"
+            },
+            "type": "array",
+            "title": "Arguments Against"
+          },
+          "contradictions": {
+            "items": {
+              "$ref": "#/components/schemas/Contradiction"
+            },
+            "type": "array",
+            "title": "Contradictions"
+          },
+          "scenario_branches": {
+            "items": {
+              "$ref": "#/components/schemas/ScenarioBranch"
+            },
+            "type": "array",
+            "title": "Scenario Branches"
+          },
+          "legal_arguments": {
+            "items": {
+              "$ref": "#/components/schemas/LegalArgument"
+            },
+            "type": "array",
+            "title": "Legal Arguments"
+          },
+          "argument_pairs": {
+            "items": {
+              "$ref": "#/components/schemas/ArgumentPair"
+            },
+            "type": "array",
+            "title": "Argument Pairs"
+          },
+          "argument_assessments": {
+            "items": {
+              "$ref": "#/components/schemas/ArgumentAssessment"
+            },
+            "type": "array",
+            "title": "Argument Assessments"
+          },
+          "material_fact_analyses": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialFactAnalysis"
+            },
+            "type": "array",
+            "title": "Material Fact Analyses"
+          },
+          "case_turn_scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/CaseTurnScenario"
+            },
+            "type": "array",
+            "title": "Case Turn Scenarios"
+          },
+          "balanced_assessments": {
+            "items": {
+              "$ref": "#/components/schemas/BalancedIssueAssessment"
+            },
+            "type": "array",
+            "title": "Balanced Assessments"
+          },
+          "research_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "research_iterations": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchIteration"
+            },
+            "type": "array",
+            "title": "Research Iterations"
+          },
+          "issue_analyses": {
+            "items": {
+              "$ref": "#/components/schemas/IssueAnalysis"
+            },
+            "type": "array",
+            "title": "Issue Analyses"
+          },
+          "research_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchGap"
+            },
+            "type": "array",
+            "title": "Research Gaps"
+          },
+          "clarifications": {
+            "items": {
+              "$ref": "#/components/schemas/ClarificationRecord"
+            },
+            "type": "array",
+            "title": "Clarifications"
+          },
+          "fact_versions": {
+            "items": {
+              "$ref": "#/components/schemas/FactVersion"
+            },
+            "type": "array",
+            "title": "Fact Versions"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/Correction"
+            },
+            "type": "array",
+            "title": "Corrections"
+          },
+          "follow_ups": {
+            "items": {
+              "$ref": "#/components/schemas/FollowUpExchange"
+            },
+            "type": "array",
+            "title": "Follow Ups"
+          },
+          "research_warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Research Warnings"
+          },
+          "research_status": {
+            "$ref": "#/components/schemas/ResearchStatus",
+            "default": "not_started"
+          },
+          "reasoning_graph_summary": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Reasoning Graph Summary"
+          },
+          "support_matrices": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Support Matrices"
+          },
+          "analysis_stale": {
+            "type": "boolean",
+            "title": "Analysis Stale",
+            "default": false
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CaseStatus",
+            "default": "draft"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "raw_intake"
+        ],
+        "title": "CaseState"
+      },
+      "CaseStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "analyzing",
+          "needs_clarification",
+          "analyzed",
+          "failed"
+        ],
+        "title": "CaseStatus"
+      },
+      "CaseTurnScenario": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issue Ids"
+          },
+          "triggering_fact": {
+            "type": "string",
+            "title": "Triggering Fact"
+          },
+          "assumption": {
+            "type": "string",
+            "title": "Assumption"
+          },
+          "changed_fact_state": {
+            "type": "string",
+            "title": "Changed Fact State"
+          },
+          "affected_arguments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affected Arguments"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          },
+          "legal_impact": {
+            "type": "string",
+            "title": "Legal Impact"
+          },
+          "strengthens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Strengthens"
+          },
+          "weakens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Weakens"
+          },
+          "new_questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "New Questions"
+          },
+          "uncertainty": {
+            "type": "string",
+            "title": "Uncertainty",
+            "default": "Conditional scenario, not a prediction."
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "triggering_fact",
+          "assumption",
+          "changed_fact_state",
+          "legal_impact"
+        ],
+        "title": "CaseTurnScenario"
+      },
+      "ClarificationRecord": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "default": "user_clarification"
+          },
+          "answered_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answered At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question_id",
+          "question",
+          "answer"
+        ],
+        "title": "ClarificationRecord",
+        "description": "A user-provided answer to a specific clarification question.\n\nProvenance is explicit: the answer is tied to the question it resolves,\nnever inferred from free text by string matching."
+      },
+      "ClarifyRequest": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Question Id"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Answer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "answer"
+        ],
+        "title": "ClarifyRequest",
+        "description": "A typed clarification answer bound to the exact question it resolves."
+      },
+      "Contradiction": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "related_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Fact Ids"
+          },
+          "contradiction_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContradictionType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "left_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Left Ref"
+          },
+          "right_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Right Ref"
+          },
+          "materiality": {
+            "$ref": "#/components/schemas/Materiality",
+            "default": "medium"
+          },
+          "issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issue Ids"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ContradictionStatus",
+            "default": "potential"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description"
+        ],
+        "title": "Contradiction"
+      },
+      "ContradictionStatus": {
+        "type": "string",
+        "enum": [
+          "potential",
+          "confirmed",
+          "unresolved"
+        ],
+        "title": "ContradictionStatus"
+      },
+      "ContradictionType": {
+        "type": "string",
+        "enum": [
+          "fact_vs_fact",
+          "fact_vs_evidence",
+          "claim_vs_fact",
+          "claim_vs_evidence",
+          "claim_vs_authority"
+        ],
+        "title": "ContradictionType"
+      },
+      "Correction": {
+        "properties": {
+          "correction_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Correction Id"
+          },
+          "target_fact_id": {
+            "type": "string",
+            "title": "Target Fact Id"
+          },
+          "previous_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Previous Version Id"
+          },
+          "new_version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "New Version Id"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_fact_id",
+          "previous_version_id",
+          "new_version_id"
+        ],
+        "title": "Correction"
+      },
+      "Court": {
+        "properties": {
+          "court_id": {
+            "type": "string",
+            "title": "Court Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "court_level": {
+            "$ref": "#/components/schemas/CourtLevel"
+          },
+          "jurisdiction": {
+            "type": "string",
+            "title": "Jurisdiction"
+          },
+          "parent_jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Jurisdiction"
+          },
+          "authority_rank": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Authority Rank"
+          },
+          "is_constitutional_court": {
+            "type": "boolean",
+            "title": "Is Constitutional Court",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "court_id",
+          "name",
+          "short_name",
+          "court_level",
+          "jurisdiction",
+          "authority_rank"
+        ],
+        "title": "Court"
+      },
+      "CourtLevel": {
+        "type": "string",
+        "enum": [
+          "supreme_court",
+          "high_court",
+          "tribunal",
+          "district_court",
+          "other"
+        ],
+        "title": "CourtLevel"
+      },
+      "CreateCaseRequest": {
+        "properties": {
+          "intake": {
+            "type": "string",
+            "maxLength": 20000,
+            "minLength": 20,
+            "title": "Intake"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jurisdiction"
+          }
+        },
+        "type": "object",
+        "required": [
+          "intake"
+        ],
+        "title": "CreateCaseRequest"
+      },
+      "DocumentExtractionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "extracting",
+          "extracted",
+          "failed",
+          "ocr_required"
+        ],
+        "title": "DocumentExtractionStatus"
+      },
+      "DocumentInspectionStatus": {
+        "type": "string",
+        "enum": [
+          "reported",
+          "uploaded",
+          "extracted",
+          "inspected"
+        ],
+        "title": "DocumentInspectionStatus"
+      },
+      "DocumentListResponse": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/PublicCaseDocument"
+            },
+            "type": "array",
+            "title": "Documents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "documents"
+        ],
+        "title": "DocumentListResponse"
+      },
+      "DocumentSourceResponse": {
+        "properties": {
+          "document": {
+            "$ref": "#/components/schemas/PublicCaseDocument"
+          },
+          "source_sections": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSection"
+            },
+            "type": "array",
+            "title": "Source Sections"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "source_sections"
+        ],
+        "title": "DocumentSourceResponse"
+      },
+      "DocumentType": {
+        "type": "string",
+        "enum": [
+          "constitution",
+          "act",
+          "rule",
+          "regulation",
+          "amendment",
+          "notification",
+          "judgment",
+          "order",
+          "other"
+        ],
+        "title": "DocumentType"
+      },
+      "DocumentUploadPublicResponse": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "extraction_status": {
+            "$ref": "#/components/schemas/DocumentExtractionStatus"
+          },
+          "inspection_status": {
+            "$ref": "#/components/schemas/DocumentInspectionStatus"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "document": {
+            "$ref": "#/components/schemas/PublicCaseDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "version_id",
+          "extraction_status",
+          "inspection_status",
+          "document"
+        ],
+        "title": "DocumentUploadPublicResponse"
+      },
+      "EvidenceCard": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Chunk Id"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "document_name": {
+            "type": "string",
+            "title": "Document Name"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "line_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Start"
+          },
+          "line_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line End"
+          },
+          "exact_text": {
+            "type": "string",
+            "title": "Exact Text"
+          },
+          "evidence_type": {
+            "$ref": "#/components/schemas/EvidenceType"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRelation"
+            },
+            "type": "array",
+            "title": "Relations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "document_id",
+          "document_name",
+          "page_start",
+          "page_end",
+          "line_start",
+          "line_end",
+          "exact_text",
+          "evidence_type",
+          "relations"
+        ],
+        "title": "EvidenceCard"
+      },
+      "EvidenceCardsResponse": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCard"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence"
+        ],
+        "title": "EvidenceCardsResponse"
+      },
+      "EvidenceItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source_text": {
+            "type": "string",
+            "title": "Source Text"
+          },
+          "availability": {
+            "type": "string",
+            "title": "Availability",
+            "default": "mentioned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "source_text"
+        ],
+        "title": "EvidenceItem"
+      },
+      "EvidenceRelation": {
+        "type": "string",
+        "enum": [
+          "supports",
+          "contradicts",
+          "mentions",
+          "unclear"
+        ],
+        "title": "EvidenceRelation"
+      },
+      "EvidenceSufficiency": {
+        "type": "string",
+        "enum": [
+          "sufficient_for_preliminary_analysis",
+          "partial",
+          "conflicting",
+          "insufficient"
+        ],
+        "title": "EvidenceSufficiency"
+      },
+      "EvidenceType": {
+        "type": "string",
+        "enum": [
+          "agreement",
+          "message",
+          "email",
+          "bank_record",
+          "invoice",
+          "notice",
+          "court_document",
+          "identity_document",
+          "receipt",
+          "other",
+          "unknown"
+        ],
+        "title": "EvidenceType"
+      },
+      "FactStatus": {
+        "type": "string",
+        "enum": [
+          "established",
+          "disputed",
+          "missing"
+        ],
+        "title": "FactStatus"
+      },
+      "FactVersion": {
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "fact_id": {
+            "type": "string",
+            "title": "Fact Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "semantic_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Key"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "default": "user_assertion"
+          },
+          "supersedes_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Version Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "fact_id",
+          "statement"
+        ],
+        "title": "FactVersion"
+      },
+      "FollowUpExchange": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "answer"
+        ],
+        "title": "FollowUpExchange",
+        "description": "A grounded follow-up question asked inside an existing case workspace."
+      },
+      "FollowUpRequest": {
+        "properties": {
+          "intent": {
+            "$ref": "#/components/schemas/UserIntent",
+            "default": "case_assessment"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 4,
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "FollowUpRequest",
+        "description": "A bounded follow-up question or instruction inside an existing case workspace."
+      },
+      "GraphConfidence": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "supported",
+          "tentative",
+          "ambiguous",
+          "unresolved"
+        ],
+        "title": "GraphConfidence"
+      },
+      "GraphPerformance": {
+        "properties": {
+          "build_ms": {
+            "type": "number",
+            "title": "Build Ms"
+          },
+          "validation_ms": {
+            "type": "number",
+            "title": "Validation Ms"
+          },
+          "support_matrix_ms": {
+            "type": "number",
+            "title": "Support Matrix Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "build_ms",
+          "validation_ms",
+          "support_matrix_ms"
+        ],
+        "title": "GraphPerformance"
+      },
+      "GraphProvenance": {
+        "properties": {
+          "source_component": {
+            "type": "string",
+            "title": "Source Component"
+          },
+          "source_object_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Source Object Ids"
+          },
+          "evidence_chunk_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Chunk Ids"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          },
+          "rule_id": {
+            "type": "string",
+            "title": "Rule Id"
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/GraphConfidence"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "validation_status": {
+            "$ref": "#/components/schemas/GraphValidationStatus",
+            "default": "validated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_component",
+          "source_object_ids",
+          "rule_id",
+          "confidence"
+        ],
+        "title": "GraphProvenance"
+      },
+      "GraphValidationIssue": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "object_id": {
+            "type": "string",
+            "title": "Object Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "object_id"
+        ],
+        "title": "GraphValidationIssue"
+      },
+      "GraphValidationResult": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/GraphValidationIssue"
+            },
+            "type": "array",
+            "title": "Issues"
+          },
+          "invalid_edges": {
+            "type": "integer",
+            "title": "Invalid Edges",
+            "default": 0
+          },
+          "orphan_references": {
+            "type": "integer",
+            "title": "Orphan References",
+            "default": 0
+          },
+          "fabricated_graph_nodes": {
+            "type": "integer",
+            "title": "Fabricated Graph Nodes",
+            "default": 0
+          },
+          "fabricated_graph_edges": {
+            "type": "integer",
+            "title": "Fabricated Graph Edges",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "valid"
+        ],
+        "title": "GraphValidationResult"
+      },
+      "GraphValidationStatus": {
+        "type": "string",
+        "enum": [
+          "validated",
+          "rejected"
+        ],
+        "title": "GraphValidationStatus"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "InterpretedQuery": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/QueryCategory"
+          },
+          "exact_references": {
+            "items": {
+              "$ref": "#/components/schemas/SectionReference"
+            },
+            "type": "array",
+            "title": "Exact References"
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Terms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category"
+        ],
+        "title": "InterpretedQuery"
+      },
+      "IssueAnalysis": {
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue"
+          },
+          "applicable_principles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Applicable Principles"
+          },
+          "supporting_facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supporting Facts"
+          },
+          "adverse_facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adverse Facts"
+          },
+          "unresolved_facts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Facts"
+          },
+          "authority_support": {
+            "items": {
+              "$ref": "#/components/schemas/AuthoritySupport"
+            },
+            "type": "array",
+            "title": "Authority Support"
+          },
+          "preliminary_assessment": {
+            "type": "string",
+            "title": "Preliminary Assessment"
+          },
+          "uncertainty": {
+            "type": "string",
+            "title": "Uncertainty"
+          },
+          "research_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Research Gaps"
+          }
+        },
+        "type": "object",
+        "required": [
+          "issue_id",
+          "issue",
+          "preliminary_assessment",
+          "uncertainty"
+        ],
+        "title": "IssueAnalysis"
+      },
+      "IssueSupportMatrix": {
+        "properties": {
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "issue": {
+            "type": "string",
+            "title": "Issue"
+          },
+          "established_facts": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Established Facts"
+          },
+          "candidate_facts": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Candidate Facts"
+          },
+          "supporting_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Supporting Evidence"
+          },
+          "contradicting_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Contradicting Evidence"
+          },
+          "missing_facts": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Missing Facts"
+          },
+          "statutes": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Statutes"
+          },
+          "supporting_precedent": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Supporting Precedent"
+          },
+          "adverse_precedent": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Adverse Precedent"
+          },
+          "research_gaps": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Research Gaps"
+          },
+          "evidence_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Gaps"
+          },
+          "arguments": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Arguments"
+          },
+          "case_turns": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Case Turns"
+          },
+          "evidence_sufficiency": {
+            "$ref": "#/components/schemas/EvidenceSufficiency",
+            "default": "insufficient"
+          },
+          "generated_ms": {
+            "type": "number",
+            "title": "Generated Ms",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "required": [
+          "issue_id",
+          "issue"
+        ],
+        "title": "IssueSupportMatrix"
+      },
+      "JudicialAuthorityClass": {
+        "type": "string",
+        "enum": [
+          "supreme_court",
+          "high_court",
+          "tribunal",
+          "lower_court"
+        ],
+        "title": "JudicialAuthorityClass"
+      },
+      "LegalArgument": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "issue_id": {
+            "type": "string",
+            "title": "Issue Id"
+          },
+          "side": {
+            "$ref": "#/components/schemas/ArgumentSide"
+          },
+          "claim": {
+            "type": "string",
+            "title": "Claim"
+          },
+          "supporting_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Supporting Fact Ids"
+          },
+          "adverse_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Adverse Fact Ids"
+          },
+          "authority_support": {
+            "items": {
+              "$ref": "#/components/schemas/AuthoritySupport"
+            },
+            "type": "array",
+            "title": "Authority Support"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions"
+          },
+          "unresolved_dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Dependencies"
+          },
+          "strength": {
+            "type": "string",
+            "title": "Strength",
+            "default": "conditional"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "issue_id",
+          "side",
+          "claim"
+        ],
+        "title": "LegalArgument"
+      },
+      "LegalAuthority": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "provenance": {
+            "type": "string",
+            "title": "Provenance"
+          },
+          "citation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Citation"
+          },
+          "source_type": {
+            "type": "string",
+            "title": "Source Type",
+            "default": "statute"
+          },
+          "judgment_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judgment Id"
+          },
+          "paragraph_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paragraph Ids"
+          },
+          "court": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Court"
+          },
+          "decision_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Date"
+          },
+          "binding_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Binding Status"
+          },
+          "exact_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exact Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "provenance"
+        ],
+        "title": "LegalAuthority"
+      },
+      "LegalIssue": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "explanation": {
+            "type": "string",
+            "title": "Explanation"
+          },
+          "confidence": {
+            "type": "string",
+            "title": "Confidence"
+          },
+          "preliminary": {
+            "type": "boolean",
+            "title": "Preliminary",
+            "default": true
+          },
+          "requires_authoritative_research": {
+            "type": "boolean",
+            "title": "Requires Authoritative Research",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "category",
+          "explanation",
+          "confidence"
+        ],
+        "title": "LegalIssue"
+      },
+      "LegalRetrievalPacket": {
+        "properties": {
+          "query": {
+            "$ref": "#/components/schemas/LegalSearchQuery"
+          },
+          "interpreted_query": {
+            "$ref": "#/components/schemas/InterpretedQuery"
+          },
+          "filters_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filters Applied"
+          },
+          "candidates_considered": {
+            "type": "integer",
+            "title": "Candidates Considered"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/LegalRetrievalResult"
+            },
+            "type": "array",
+            "title": "Results"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "diagnostics": {
+            "$ref": "#/components/schemas/RetrievalDiagnostics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "interpreted_query",
+          "filters_applied",
+          "candidates_considered",
+          "results",
+          "diagnostics"
+        ],
+        "title": "LegalRetrievalPacket"
+      },
+      "LegalRetrievalResult": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "citation_label": {
+            "type": "string",
+            "title": "Citation Label"
+          },
+          "document_id": {
+            "type": "string",
+            "title": "Document Id"
+          },
+          "legal_path": {
+            "type": "string",
+            "title": "Legal Path"
+          },
+          "exact_text": {
+            "type": "string",
+            "title": "Exact Text"
+          },
+          "context_text": {
+            "type": "string",
+            "title": "Context Text"
+          },
+          "authority_class": {
+            "$ref": "#/components/schemas/AuthorityClass"
+          },
+          "authority_rank": {
+            "type": "integer",
+            "title": "Authority Rank"
+          },
+          "temporal_status": {
+            "$ref": "#/components/schemas/TemporalStatus"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "provenance": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Provenance"
+          },
+          "relevance_features": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Relevance Features"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "citation_label",
+          "document_id",
+          "legal_path",
+          "exact_text",
+          "context_text",
+          "authority_class",
+          "authority_rank",
+          "temporal_status",
+          "source_url",
+          "provenance",
+          "relevance_features"
+        ],
+        "title": "LegalRetrievalResult"
+      },
+      "LegalSearchQuery": {
+        "properties": {
+          "query_text": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Query Text"
+          },
+          "jurisdiction": {
+            "type": "string",
+            "title": "Jurisdiction",
+            "default": "IN-CENTRAL"
+          },
+          "relevant_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevant Date"
+          },
+          "document_types": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentType"
+            },
+            "type": "array",
+            "title": "Document Types"
+          },
+          "document_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Document Ids"
+          },
+          "acts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Acts"
+          },
+          "section_refs": {
+            "items": {
+              "$ref": "#/components/schemas/SectionReference"
+            },
+            "type": "array",
+            "title": "Section Refs"
+          },
+          "legal_concepts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Legal Concepts"
+          },
+          "include_historical": {
+            "type": "boolean",
+            "title": "Include Historical",
+            "default": false
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 5
+          },
+          "authority_classes": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorityClass"
+            },
+            "type": "array",
+            "title": "Authority Classes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query_text"
+        ],
+        "title": "LegalSearchQuery"
+      },
+      "MaterialFact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FactStatus",
+            "default": "established"
+          },
+          "source_text": {
+            "type": "string",
+            "title": "Source Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "statement",
+          "source_text"
+        ],
+        "title": "MaterialFact"
+      },
+      "MaterialFactAnalysis": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "fact_ref": {
+            "type": "string",
+            "title": "Fact Ref"
+          },
+          "issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Issue Ids"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "current_status": {
+            "$ref": "#/components/schemas/FactStatus",
+            "default": "missing"
+          },
+          "materiality": {
+            "$ref": "#/components/schemas/Materiality",
+            "default": "medium"
+          },
+          "why_material": {
+            "type": "string",
+            "title": "Why Material"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          },
+          "affects_arguments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affects Arguments"
+          },
+          "potential_effect": {
+            "type": "string",
+            "title": "Potential Effect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "fact_ref",
+          "description",
+          "why_material",
+          "potential_effect"
+        ],
+        "title": "MaterialFactAnalysis"
+      },
+      "Materiality": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "Materiality"
+      },
+      "MissingFact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "materiality": {
+            "$ref": "#/components/schemas/Materiality"
+          },
+          "related_issue_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Issue Ids"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FactStatus",
+            "default": "missing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "reason",
+          "materiality"
+        ],
+        "title": "MissingFact"
+      },
+      "NoResultReason": {
+        "type": "string",
+        "enum": [
+          "no_relevant_precedent",
+          "corpus_coverage_gap",
+          "retrieval_gap"
+        ],
+        "title": "NoResultReason",
+        "description": "Reason for no results in case-law retrieval."
+      },
+      "Party": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "name_or_description": {
+            "type": "string",
+            "title": "Name Or Description"
+          },
+          "source_text": {
+            "type": "string",
+            "title": "Source Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "role",
+          "name_or_description",
+          "source_text"
+        ],
+        "title": "Party"
+      },
+      "PrecedentStatus": {
+        "type": "string",
+        "enum": [
+          "good_law",
+          "overruled",
+          "partially_overruled",
+          "distinguished",
+          "doubted",
+          "followed",
+          "referred",
+          "unknown"
+        ],
+        "title": "PrecedentStatus"
+      },
+      "ProvenanceTrace": {
+        "properties": {
+          "origin_node_id": {
+            "type": "string",
+            "title": "Origin Node Id"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningEdge"
+            },
+            "type": "array",
+            "title": "Edges"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "origin_node_id",
+          "nodes",
+          "edges",
+          "truncated"
+        ],
+        "title": "ProvenanceTrace"
+      },
+      "PublicCaseDocument": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "original_filename": {
+            "type": "string",
+            "title": "Original Filename"
+          },
+          "media_type": {
+            "type": "string",
+            "title": "Media Type"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "uploaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Uploaded At"
+          },
+          "extraction_status": {
+            "$ref": "#/components/schemas/DocumentExtractionStatus"
+          },
+          "inspection_status": {
+            "$ref": "#/components/schemas/DocumentInspectionStatus"
+          },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "version_id",
+          "case_id",
+          "display_name",
+          "original_filename",
+          "media_type",
+          "size_bytes",
+          "uploaded_at",
+          "extraction_status",
+          "inspection_status"
+        ],
+        "title": "PublicCaseDocument"
+      },
+      "QueryCategory": {
+        "type": "string",
+        "enum": [
+          "exact_reference",
+          "section_lookup",
+          "concept_search",
+          "fact_pattern",
+          "mixed"
+        ],
+        "title": "QueryCategory"
+      },
+      "ReasoningEdge": {
+        "properties": {
+          "edge_id": {
+            "type": "string",
+            "title": "Edge Id"
+          },
+          "source_node_id": {
+            "type": "string",
+            "title": "Source Node Id"
+          },
+          "target_node_id": {
+            "type": "string",
+            "title": "Target Node Id"
+          },
+          "edge_type": {
+            "$ref": "#/components/schemas/ReasoningEdgeType"
+          },
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/GraphProvenance"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "edge_id",
+          "source_node_id",
+          "target_node_id",
+          "edge_type",
+          "case_id",
+          "provenance"
+        ],
+        "title": "ReasoningEdge"
+      },
+      "ReasoningEdgeType": {
+        "type": "string",
+        "enum": [
+          "contains",
+          "supported_by",
+          "contradicted_by",
+          "mentioned_by",
+          "derived_from",
+          "raises_issue",
+          "relevant_to",
+          "governed_by",
+          "supported_by_statute",
+          "supported_by_precedent",
+          "opposed_by_precedent",
+          "cites",
+          "argues_for",
+          "argues_against",
+          "depends_on",
+          "blocked_by",
+          "material_to",
+          "changes_if",
+          "leaves_unresolved"
+        ],
+        "title": "ReasoningEdgeType"
+      },
+      "ReasoningGraphSummaryResponse": {
+        "properties": {
+          "graph_version": {
+            "type": "string",
+            "title": "Graph Version"
+          },
+          "source_revision": {
+            "type": "string",
+            "title": "Source Revision"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          },
+          "node_count": {
+            "type": "integer",
+            "title": "Node Count"
+          },
+          "edge_count": {
+            "type": "integer",
+            "title": "Edge Count"
+          },
+          "node_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Node Counts"
+          },
+          "edge_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Edge Counts"
+          },
+          "source_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Source Counts"
+          },
+          "validation": {
+            "$ref": "#/components/schemas/GraphValidationResult"
+          },
+          "reconciliations": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateFactReconciliation"
+            },
+            "type": "array",
+            "title": "Reconciliations"
+          },
+          "support_matrices": {
+            "items": {
+              "$ref": "#/components/schemas/IssueSupportMatrix"
+            },
+            "type": "array",
+            "title": "Support Matrices"
+          },
+          "performance": {
+            "$ref": "#/components/schemas/GraphPerformance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "graph_version",
+          "source_revision",
+          "stale",
+          "node_count",
+          "edge_count",
+          "node_counts",
+          "edge_counts",
+          "source_counts",
+          "validation",
+          "reconciliations",
+          "support_matrices",
+          "performance"
+        ],
+        "title": "ReasoningGraphSummaryResponse"
+      },
+      "ReasoningNode": {
+        "properties": {
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "canonical_id": {
+            "type": "string",
+            "title": "Canonical Id"
+          },
+          "node_type": {
+            "$ref": "#/components/schemas/ReasoningNodeType"
+          },
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "source_category": {
+            "$ref": "#/components/schemas/SourceCategory"
+          },
+          "hypothetical": {
+            "type": "boolean",
+            "title": "Hypothetical",
+            "default": false
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "node_id",
+          "canonical_id",
+          "node_type",
+          "case_id",
+          "label",
+          "source_category"
+        ],
+        "title": "ReasoningNode"
+      },
+      "ReasoningNodeType": {
+        "type": "string",
+        "enum": [
+          "case_fact",
+          "missing_fact",
+          "candidate_document_fact",
+          "evidence_chunk",
+          "document",
+          "issue",
+          "research_question",
+          "statute_provision",
+          "judgment",
+          "judgment_paragraph",
+          "legal_proposition",
+          "argument",
+          "contradiction",
+          "research_gap",
+          "material_fact",
+          "case_turn_scenario"
+        ],
+        "title": "ReasoningNodeType"
+      },
+      "ReconciliationStatus": {
+        "type": "string",
+        "enum": [
+          "corroborates_existing_fact",
+          "contradicts_existing_fact",
+          "potentially_resolves_missing_fact",
+          "new_unverified_fact",
+          "duplicate",
+          "ambiguous"
+        ],
+        "title": "ReconciliationStatus"
+      },
+      "ResearchAuthorityNeed": {
+        "type": "string",
+        "enum": [
+          "statute",
+          "case_law",
+          "constitution",
+          "procedure"
+        ],
+        "title": "ResearchAuthorityNeed"
+      },
+      "ResearchGap": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Id"
+          },
+          "research_question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Research Question Id"
+          },
+          "gap_type": {
+            "$ref": "#/components/schemas/ResearchGapType",
+            "default": "retrieval_gap"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable",
+            "default": true
+          },
+          "blocking": {
+            "type": "boolean",
+            "title": "Blocking",
+            "default": false
+          },
+          "required_document_or_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Document Or Domain"
+          },
+          "suggested_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Query"
+          },
+          "next_queries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Next Queries"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "open"
+          },
+          "first_detected_iteration": {
+            "type": "integer",
+            "title": "First Detected Iteration",
+            "default": 1
+          },
+          "last_detected_iteration": {
+            "type": "integer",
+            "title": "Last Detected Iteration",
+            "default": 1
+          },
+          "occurrence_count": {
+            "type": "integer",
+            "title": "Occurrence Count",
+            "default": 1
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "description",
+          "reason"
+        ],
+        "title": "ResearchGap"
+      },
+      "ResearchGapType": {
+        "type": "string",
+        "enum": [
+          "retrieval_gap",
+          "support_gap",
+          "fact_gap",
+          "corpus_coverage_gap"
+        ],
+        "title": "ResearchGapType"
+      },
+      "ResearchIteration": {
+        "properties": {
+          "iteration": {
+            "type": "integer",
+            "title": "Iteration"
+          },
+          "question_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Question Ids"
+          },
+          "searches": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Searches"
+          },
+          "retained_authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Retained Authority Ids"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "sufficiency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResearchSufficiency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "iteration"
+        ],
+        "title": "ResearchIteration"
+      },
+      "ResearchPlan": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary"
+        ],
+        "title": "ResearchPlan"
+      },
+      "ResearchPriority": {
+        "type": "string",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ],
+        "title": "ResearchPriority"
+      },
+      "ResearchQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "purpose": {
+            "type": "string",
+            "title": "Purpose"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/ResearchPriority",
+            "default": "medium"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ResearchQuestionStatus",
+            "default": "pending"
+          },
+          "search_queries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Search Queries"
+          },
+          "authority_needs": {
+            "items": {
+              "$ref": "#/components/schemas/ResearchAuthorityNeed"
+            },
+            "type": "array",
+            "title": "Authority Needs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "purpose"
+        ],
+        "title": "ResearchQuestion"
+      },
+      "ResearchQuestionStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "in_progress",
+          "sufficient",
+          "partial",
+          "blocked_by_fact",
+          "blocked_by_corpus",
+          "exhausted"
+        ],
+        "title": "ResearchQuestionStatus"
+      },
+      "ResearchStatus": {
+        "type": "string",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "complete",
+          "incomplete",
+          "blocked"
+        ],
+        "title": "ResearchStatus"
+      },
+      "ResearchSufficiency": {
+        "properties": {
+          "level": {
+            "$ref": "#/components/schemas/SufficiencyLevel"
+          },
+          "gaps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Gaps"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "next_queries": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Next Queries"
+          }
+        },
+        "type": "object",
+        "required": [
+          "level"
+        ],
+        "title": "ResearchSufficiency"
+      },
+      "RetrievalDiagnostics": {
+        "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/QueryCategory"
+          },
+          "exact_references": {
+            "items": {
+              "$ref": "#/components/schemas/SectionReference"
+            },
+            "type": "array",
+            "title": "Exact References"
+          },
+          "filters_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filters Applied"
+          },
+          "lexical_candidate_count": {
+            "type": "integer",
+            "title": "Lexical Candidate Count"
+          },
+          "dense_candidate_count": {
+            "type": "integer",
+            "title": "Dense Candidate Count"
+          },
+          "fusion_candidate_count": {
+            "type": "integer",
+            "title": "Fusion Candidate Count"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "classification",
+          "exact_references",
+          "filters_applied",
+          "lexical_candidate_count",
+          "dense_candidate_count",
+          "fusion_candidate_count",
+          "latency_ms"
+        ],
+        "title": "RetrievalDiagnostics"
+      },
+      "ScenarioBranch": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "condition": {
+            "type": "string",
+            "title": "Condition"
+          },
+          "possible_effect": {
+            "type": "string",
+            "title": "Possible Effect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "condition",
+          "possible_effect"
+        ],
+        "title": "ScenarioBranch"
+      },
+      "SectionReference": {
+        "properties": {
+          "document_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Hint"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "article": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article"
+          },
+          "subsection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subsection"
+          }
+        },
+        "type": "object",
+        "title": "SectionReference"
+      },
+      "SourceCategory": {
+        "type": "string",
+        "enum": [
+          "case",
+          "evidence",
+          "statute",
+          "case_law",
+          "system"
+        ],
+        "title": "SourceCategory"
+      },
+      "SourceSection": {
+        "properties": {
+          "chunk_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Chunk Id"
+          },
+          "sequence": {
+            "type": "integer",
+            "title": "Sequence"
+          },
+          "page_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Start"
+          },
+          "page_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page End"
+          },
+          "line_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Start"
+          },
+          "line_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line End"
+          },
+          "exact_text": {
+            "type": "string",
+            "title": "Exact Text"
+          },
+          "evidence_type": {
+            "$ref": "#/components/schemas/EvidenceType"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_id",
+          "sequence",
+          "page_start",
+          "page_end",
+          "line_start",
+          "line_end",
+          "exact_text",
+          "evidence_type"
+        ],
+        "title": "SourceSection"
+      },
+      "SufficiencyLevel": {
+        "type": "string",
+        "enum": [
+          "sufficient",
+          "partial",
+          "insufficient"
+        ],
+        "title": "SufficiencyLevel"
+      },
+      "TemporalStatus": {
+        "type": "string",
+        "enum": [
+          "applicable",
+          "possibly_applicable",
+          "unknown_version_coverage",
+          "not_applicable"
+        ],
+        "title": "TemporalStatus"
+      },
+      "UserIntent": {
+        "type": "string",
+        "enum": [
+          "clarification_answer",
+          "add_fact",
+          "correct_fact",
+          "evidence_question",
+          "statute_question",
+          "precedent_question",
+          "case_assessment",
+          "missing_information",
+          "hypothetical"
+        ],
+        "title": "UserIntent"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

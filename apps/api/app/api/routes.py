@@ -14,7 +14,6 @@ from app.legal.repositories import InMemoryLegalCorpusRepository, SqliteLegalCor
 from app.legal.retrieval import LegalRetrievalService
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.agent.adversarial import AdversarialReasoningService
-from app.repositories.cases import InMemoryCaseRepository
 from app.schemas.cases import CaseCreatedResponse, CaseResponse, ClarifyRequest, CreateCaseRequest, FollowUpRequest
 from app.schemas.evidence import DocumentListResponse, DocumentSourceResponse, DocumentUploadPublicResponse, EvidenceCardsResponse, ReasoningGraphSummaryResponse
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, CaseService, ClarificationQuestionNotFoundError
@@ -26,10 +25,9 @@ from app.legal.evidence_services import DocumentIngestionService
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, CaseGraphQueryService, DocumentFactReconciler, IssueSupportMatrix, ProvenanceTrace, ReasoningEdgeType, ReasoningNodeType, SourceCategory, SupportMatrixService
 from urllib.parse import unquote
 from uuid import uuid4
-from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle
+from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle, ProvenanceRef
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
-repository = InMemoryCaseRepository()
 from app.legal.corpus import LegalCorpusLocation
 _database_path = LegalCorpusLocation.get_absolute_path()
 evidence_repository = SqliteEvidenceRepository(_database_path) if _database_path.exists() else InMemoryEvidenceRepository()
@@ -114,7 +112,23 @@ async def upload_document(case_id: UUID, request: Request, service: CaseApplicat
             await ingestion.extract_candidate_facts(case_id, response.document_id)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    state = await _case_or_404(case_id, service); state.analysis_stale = True; await repository.save(state)
+
+    canonical_case = service.repository.get_case(case_id)
+    if not canonical_case:
+        raise HTTPException(status_code=404, detail="Case not found.")
+    
+    service.repository.append_assertion(
+        case_id,
+        Assertion(
+            id=uuid4(),
+            case_id=case_id,
+            source=AssertionSource.EVIDENCE_DERIVED,
+            lifecycle=AssertionLifecycle.ACTIVE,
+            provenance=[ProvenanceRef(source_id=str(response.document_id), source_type="evidence")]
+        ),
+        canonical_case.revision
+    )
+
     document = evidence_repository.get_document(response.document_id)
     if document and embedding_provider is None and document.extraction_status.value == "extracted":
         document.warnings.append("Local BGE-M3 indexing is unavailable in this runtime; lexical evidence retrieval remains active.")
@@ -140,9 +154,13 @@ async def document_source(case_id: UUID, document_id: UUID, service: CaseApplica
 
 @router.delete("/{case_id}/documents/{document_id}", status_code=204)
 async def delete_document(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service)):
-    state = await _case_or_404(case_id, service)
-    if not evidence_repository.delete_document(case_id, document_id): raise HTTPException(status_code=404, detail="Document not found.")
     canonical_case = service.repository.get_case(case_id)
+    if not canonical_case:
+        raise HTTPException(status_code=404, detail="Case not found.")
+        
+    if not evidence_repository.delete_document(case_id, document_id): 
+        raise HTTPException(status_code=404, detail="Document not found.")
+        
     service.repository.append_assertion(
         case_id,
         Assertion(id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.WITHDRAWN),
