@@ -75,10 +75,26 @@ def _build_validated_graph(state):
     return graph, validation, reconciliations
 
 
+import hashlib
+IDEMPOTENCY_STORE = {}
+
 @router.post("", response_model=CaseCreatedResponse, status_code=201)
-async def create_case(payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseCreatedResponse:
+async def create_case(request: Request, payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseCreatedResponse:
+    key = request.headers.get("Idempotency-Key")
+    payload_hash = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
+    
+    if key:
+        if key in IDEMPOTENCY_STORE:
+            stored_hash, stored_resp = IDEMPOTENCY_STORE[key]
+            if stored_hash != payload_hash:
+                raise HTTPException(status_code=409, detail="Idempotency key collision with different payload")
+            return stored_resp
+            
     case = await service.create(payload.intake, payload.jurisdiction)
-    return CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
+    resp = CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
+    if key:
+        IDEMPOTENCY_STORE[key] = (payload_hash, resp)
+    return resp
 
 
 @router.get("/{case_id}", response_model=CaseResponse)

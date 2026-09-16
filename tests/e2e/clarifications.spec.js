@@ -29,7 +29,7 @@ test.describe('Clarifications & Documents', () => {
     await page.goto('/cases/' + caseId);
     const testFilePath = 'test_evidence.txt';
     fs.writeFileSync(testFilePath, 'This is a test evidence document.');
-    const fileInput = page.locator('input[type="file"]');
+    const fileInput = page.locator('input[type="file"]').first();
     if (await fileInput.count() > 0) {
       await fileInput.setInputFiles(testFilePath);
       await expect(page.locator('text=test_evidence.txt')).toBeVisible({ timeout: 10000 });

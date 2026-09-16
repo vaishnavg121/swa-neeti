@@ -62,7 +62,7 @@ export async function listCaseDocuments(caseId: string) {
 
 export async function getDocumentSource(caseId: string, documentId: string) {
   const { data, error, response } = await client.GET("/api/cases/{case_id}/documents/{document_id}/source", {
-    params: { path: { case_id: caseId, document_id: documentId } }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    params: { path: { case_id: caseId, document_id: documentId } },
     headers: { "cache-control": "no-store" } as Record<string, string>,
   });
   if (error || !data) throw parseApiError(error, (response as Response).status);

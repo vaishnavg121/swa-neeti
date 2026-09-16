@@ -132,6 +132,12 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
             {caseState.status === 'needs_clarification' ? 'Needs Information' : 'Analysis Ready'}
           </span>
         </div>
+        
+        {caseState.raw_intake && (
+          <div className="mt-4 text-sm text-text-secondary">
+            <strong>Intake:</strong> {caseState.raw_intake}
+          </div>
+        )}
         <div className="flex items-center gap-3">
           <span className="text-xs text-text-muted hidden md:inline-block">Last updated: {new Date().toLocaleTimeString()}</span>
           <button 
