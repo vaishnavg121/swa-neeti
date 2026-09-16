@@ -190,7 +190,7 @@ function DocumentRow({ document, onOpen, onDelete }: { document: CaseDocument; o
           {statusConfig.label}
         </span>
       </div>
-      {document.warnings.map((warning) => (
+      {(document.warnings ?? []).map((warning) => (
         <p key={warning} className="mt-2 text-xs text-semantic-warning">{warning}</p>
       ))}
       <div className="mt-3 flex gap-3">
@@ -282,7 +282,7 @@ function ReasoningMap({ graph, stale }: { graph: ReasoningGraphSummary | null; s
       {graph ? (
         <div className="space-y-4">
           <p className="text-xs text-text-muted">{graph.node_count} nodes · {graph.edge_count} relationships · validation {graph.validation.valid ? "passed" : "failed"}</p>
-          {graph.support_matrices.map((matrix) => <Matrix key={matrix.issue_id} matrix={matrix} />)}
+          {graph.support_matrices.map((matrix) => <Matrix key={String(matrix.issue_id)} matrix={matrix as unknown as SupportMatrix} />)}
         </div>
       ) : (
         <p className="text-sm text-text-muted">The reasoning map becomes available when validated case analysis or document evidence exists.</p>
@@ -293,29 +293,29 @@ function ReasoningMap({ graph, stale }: { graph: ReasoningGraphSummary | null; s
 
 function Matrix({ matrix }: { matrix: SupportMatrix }) {
   const groups = [
-    ["Established facts", matrix.established_facts],
-    ["Candidate facts", matrix.candidate_facts],
-    ["Evidence", [...matrix.supporting_evidence, ...matrix.contradicting_evidence]],
-    ["Statutes", matrix.statutes],
-    ["Case law", matrix.supporting_precedent],
-    ["Adverse case law", matrix.adverse_precedent],
-    ["Arguments", matrix.arguments],
-    ["Uncertainties", [...matrix.missing_facts, ...matrix.research_gaps]],
-    ["Case turns", matrix.case_turns],
+    ["Established facts", (matrix.established_facts ?? [])],
+    ["Candidate facts", (matrix.candidate_facts ?? [])],
+    ["Evidence", [...(matrix.supporting_evidence ?? []), ...(matrix.contradicting_evidence ?? [])]],
+    ["Statutes", (matrix.statutes ?? [])],
+    ["Case law", (matrix.supporting_precedent ?? [])],
+    ["Adverse case law", (matrix.adverse_precedent ?? [])],
+    ["Arguments", (matrix.arguments ?? [])],
+    ["Uncertainties", [...(matrix.missing_facts ?? []), ...(matrix.research_gaps ?? [])]],
+    ["Case turns", (matrix.case_turns ?? [])],
   ] as const;
 
   return (
     <details className="rounded-lg border border-border-subtle bg-surface-raised/50 p-4" open>
       <summary className="cursor-pointer text-sm font-semibold text-text-primary">{matrix.issue}</summary>
       <p className="mt-2 text-xs text-text-muted">Evidence sufficiency: {matrix.evidence_sufficiency.replaceAll("_", " ")}</p>
-      {matrix.evidence_gaps.map((gap) => (
+      {(matrix.evidence_gaps ?? []).map((gap) => (
         <p key={gap} className="mt-1 text-xs text-semantic-warning">Evidence gap: {gap}</p>
       ))}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {groups.map(([label, nodes]) => (
           <div key={label} className="rounded border border-border-subtle bg-surface-base p-3">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-text-muted">{label}</p>
-            {nodes.length ? nodes.slice(0, 4).map((node) => (
+            {(nodes?.length ?? 0) ? nodes.slice(0, 4).map((node) => (
               <p key={node.node_id} className="mt-2 text-xs leading-5 text-text-secondary">{node.text ?? node.label}{node.hypothetical ? " (hypothetical)" : ""}</p>
             )) : (
               <p className="mt-2 text-xs text-text-muted">None linked</p>

@@ -42,9 +42,9 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
   }, [caseId]);
 
   function checkForClarification(state: CaseState) {
-    const isNeedsClarification = state.status === "needs_clarification" || state.research_status === "needs_clarification";
-    if (isNeedsClarification && state.missing_facts.length > 0) {
-      setActiveQuestions(state.missing_facts.map(fact => ({
+    const isNeedsClarification = state.status === "needs_clarification" || state.research_status === "incomplete";
+    if (isNeedsClarification && (state.missing_facts?.length ?? 0) > 0) {
+      setActiveQuestions((state.missing_facts ?? []).map(fact => ({
         ...fact,
         quickReplies: getQuickRepliesForFact(fact)
       })));

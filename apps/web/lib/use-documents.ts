@@ -77,9 +77,9 @@ export function useCaseDocuments(caseId: string | null, caseState: CaseState | n
           const result = await uploadCaseDocument(id, file);
           // Extraction runs as part of ingestion; the returned document carries
           // the real backend status (extracted / extracting / ocr_required / failed).
-          if (result.document.extraction_status === "ocr_required") {
+          if (result.extraction_status === "ocr_required") {
             setUploadState(entryId, { state: "failed", error: "OCR required — this PDF has no extractable text yet." });
-          } else if (result.document.extraction_status === "failed") {
+          } else if (result.extraction_status === "failed") {
             setUploadState(entryId, { state: "failed", error: "Extraction failed for this document." });
           } else {
             setUploads((current) => current.filter((item) => item.id !== entryId));

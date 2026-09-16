@@ -66,9 +66,9 @@ export function AnalysisWorkspace({ caseState }: AnalysisWorkspaceProps) {
 function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Overview") {
     // Generate derived summaries for the overview
-    const supports = caseState.legal_arguments.filter(a => a.side === "primary");
-    const weakens = caseState.legal_arguments.filter(a => a.side === "opposing");
-    const laws = caseState.retrieved_authorities.slice(0, 3);
+    const supports = (caseState.legal_arguments ?? []).filter(a => a.side === "primary");
+    const weakens = (caseState.legal_arguments ?? []).filter(a => a.side === "opposing");
+    const laws = (caseState.retrieved_authorities ?? []).slice(0, 3);
     
     return (
       <div className="space-y-10">
@@ -101,7 +101,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
               )) : (
                 <li className="text-sm text-text-muted">No opposing arguments established yet.</li>
               )}
-              {caseState.material_fact_analyses.map(m => (
+              {(caseState.material_fact_analyses ?? []).map(m => (
                 <li key={m.id} className="text-sm text-text-secondary leading-relaxed border-l-2 border-semantic-missing/30 pl-3">{m.description}</li>
               ))}
             </ul>
@@ -145,7 +145,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Facts") {
     return (
       <div className="space-y-3">
-        {caseState.established_facts.map((fact, index) => (
+        {(caseState.established_facts ?? []).map((fact, index) => (
           <article key={fact.id} className="border-l-2 border-border-default pl-4 py-3 bg-surface-raised/50">
             <div className="flex items-start gap-3">
               <span className="flex-shrink-0 text-xs font-semibold text-text-muted w-8 text-right">{String(index + 1).padStart(2, "0")}</span>
@@ -156,10 +156,10 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
             </div>
           </article>
         ))}
-        {caseState.disputed_facts.length > 0 && (
+        {(caseState.disputed_facts ?? []).length > 0 && (
           <p className="text-sm text-text-muted">Disputed facts are shown separately when identified.</p>
         )}
-        {caseState.established_facts.length === 0 && (
+        {(caseState.established_facts ?? []).length === 0 && (
           <Empty text="No facts have been extracted yet." />
         )}
       </div>
@@ -169,8 +169,8 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Issues") {
     return (
       <div className="space-y-3">
-        {caseState.legal_issues.length ? (
-          caseState.legal_issues.map((issue) => {
+        {(caseState.legal_issues ?? []).length ? (
+          (caseState.legal_issues ?? []).map((issue) => {
             const analysis = caseState.issue_analyses?.find((item) => item.issue_id === issue.id);
             return (
               <article key={issue.id} className="border-l-2 border-semantic-info/30 pl-4 py-3 bg-semantic-info/5">
@@ -190,8 +190,8 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Arguments") {
     return (
       <div className="space-y-4">
-        {caseState.legal_issues.map((issue) => {
-          const argumentsForIssue = caseState.legal_arguments?.filter((item) => item.issue_id === issue.id) ?? [];
+        {(caseState.legal_issues ?? []).map((issue) => {
+          const argumentsForIssue = (caseState.legal_arguments ?? [])?.filter((item) => item.issue_id === issue.id) ?? [];
           return (
             <article key={issue.id} className="border border-border-subtle bg-surface-raised/50 rounded-xl p-4">
               <p className="text-sm font-semibold text-text-primary">{issue.category}</p>
@@ -201,18 +201,18 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
                     {item.side === "primary" ? "Primary interpretation" : "Opposing interpretation"}
                   </p>
                   <p className="mt-1 text-sm leading-6 text-text-secondary">{item.claim}</p>
-                  {item.unresolved_dependencies.length > 0 && (
-                    <p className="mt-2 text-xs text-semantic-missing">Fact that could change the assessment: {item.unresolved_dependencies.join(" · ")}</p>
+                  {((item.unresolved_dependencies ?? [])?.length ?? 0) > 0 && (
+                    <p className="mt-2 text-xs text-semantic-missing">Fact that could change the assessment: {(item.unresolved_dependencies ?? []).join(" · ")}</p>
                   )}
                 </div>
               ))}
             </article>
           );
         })}
-        {(caseState.material_fact_analyses?.length ?? 0) > 0 && (
+        {((caseState.material_fact_analyses ?? [])?.length ?? 0) > 0 && (
           <article className="border border-semantic-missing/30 bg-semantic-missing/5 rounded-xl p-4">
             <p className="text-sm font-semibold text-semantic-missing">Key uncertainties</p>
-            {caseState.material_fact_analyses.map((item) => (
+            {(caseState.material_fact_analyses ?? []).map((item) => (
               <p key={item.id} className="mt-2 text-sm text-text-secondary">
                 {item.description} <span className="text-xs text-semantic-missing">· {item.materiality}</span>
               </p>
@@ -248,9 +248,9 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">What would establish this</p>
-                  <p className="mt-0.5 text-text-secondary">{item.new_questions.join(" ")}</p>
+                  <p className="mt-0.5 text-text-secondary">{(item.new_questions ?? []).join(" ")}</p>
                 </div>
-                <p className="text-xs text-semantic-info">Authority: {item.authority_ids.join(", ")}</p>
+                <p className="text-xs text-semantic-info">Authority: {(item.authority_ids ?? []).join(", ")}</p>
               </div>
             </article>
           ))
@@ -264,8 +264,8 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Evidence") {
     return (
       <div className="space-y-3">
-        {caseState.evidence.length ? (
-          caseState.evidence.map((item) => (
+        {(caseState.evidence ?? []).length ? (
+          (caseState.evidence ?? []).map((item) => (
             <article key={item.id} className="border-l-2 border-accent-brass/30 pl-4 py-3 bg-accent-brass/5">
               <p className="text-sm font-medium text-text-primary">{item.description}</p>
               <p className="mt-2 text-sm leading-6 text-text-secondary">Mentioned: &ldquo;{item.source_text}&rdquo;</p>
@@ -279,7 +279,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   }
 
   if (tab === "Sources") {
-    if (!caseState.retrieved_authorities?.length) {
+    if (!(caseState.retrieved_authorities ?? [])?.length) {
       return (
         <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-8">
           <Scales className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
@@ -291,7 +291,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   
     return (
       <div className="space-y-3">
-        {caseState.retrieved_authorities.map((source) => (
+        {(caseState.retrieved_authorities ?? []).map((source) => (
           <article key={source.id} className="border-l-2 border-semantic-statute/30 pl-4 py-3 bg-surface-raised/50" style={{ borderLeftColor: source.source_type === "case_law" ? "var(--color-semantic-info)" : "var(--color-semantic-success)" }}>
             <p className="text-sm font-medium text-text-primary">{source.citation ?? source.title}</p>
             <p className="mt-2 text-xs text-text-muted">Authoritative source · {source.provenance}</p>
