@@ -90,7 +90,7 @@ class ResearchContextBuilder:
         
         derived = []
         sufficiency = None
-        if support_matrix:
+        if support_matrix or derived_state:
             analysis = EvidenceContextBuilder.for_analysis(state, support_matrix, derived_state)
             derived = analysis["facts"]
             sufficiency = analysis["evidence_sufficiency"]
@@ -116,7 +116,7 @@ class ResearchContextBuilder:
             
         derived = []
         sufficiency = None
-        if support_matrix:
+        if support_matrix or derived_state:
             analysis = EvidenceContextBuilder.for_analysis(state, support_matrix, derived_state)
             derived = analysis["facts"]
             sufficiency = analysis["evidence_sufficiency"]

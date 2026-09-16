@@ -150,7 +150,7 @@ def test_manual_integration_workflow():
     from app.agent.context_builder import EvidenceContextBuilder, ResearchContextBuilder
     from app.legal.corpus import CorpusCapabilities
     
-    context = ResearchContextBuilder.for_case(state, CorpusCapabilities(), None, derived_state)
+    context = ResearchContextBuilder.for_case(state, CorpusCapabilities(corpus_revision='1', statutes=True, precedent=True, embedding_profiles=[], source_domains=[]), None, derived_state)
     assert any("CONTRADICTED" in f["status"] for f in context.derived_factual_state)
     assert not any("SUPPORTED" in f["status"] for f in context.derived_factual_state)
     
