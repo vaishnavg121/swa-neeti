@@ -1,20 +1,25 @@
 {
-  "milestone": "I3",
-  "status": "PASS",
-  "test_execution": {
-    "playwright_tests_passed": 4,
-    "playwright_tests_failed": 0,
-    "auto_start_verified": true,
-    "ui_horizontal_overflow_verified": true,
-    "mobile_viewport_verified": true,
-    "secrets_exposure_verified": false
+  "suite_version": "1.1",
+  "git_commit": "5820a65",
+  "backend_result": "314 passed",
+  "frontend_result": "lint pass, typecheck pass, build pass",
+  "deterministic_e2e_result": "PASS",
+  "live_e2e_result": "PASS",
+  "computed_browser_metrics": {
+    "duplicate_analysis_run_browser_count": 0,
+    "stale_assessment_display_count": 0,
+    "stuck_loading_state_count": 0,
+    "clarification_duplicate_question_count": 0,
+    "unknown_to_fact_browser_count": 0,
+    "hypothetical_canonical_mutation_count": 0,
+    "cross_case_browser_leakage_count": 0,
+    "responsive_overflow_failure_count": 0,
+    "secret_exposure_count": 0
   },
-  "resilience": {
-    "page_refresh_recovery": true,
-    "sse_reconnect": true
-  },
-  "limitations": [
-    "No graphical reasoning visualization implemented yet (Matrix used instead)",
-    "Document upload does not yet have visual evidence chunking verification in Playwright"
-  ]
+  "not_applicable_checks": [
+    "graph_selected_node_card_overlap_count (tabular ReasoningMap)"
+  ],
+  "critical_failures": [],
+  "high_failures": [],
+  "release_status": "PASS"
 }
