@@ -52,6 +52,15 @@ class ClarificationQuestionStatus(str, Enum):
     UNKNOWN = "UNKNOWN"
     CONTRADICTED = "CONTRADICTED"
     OBSOLETE = "OBSOLETE"
+    DECLINED = "DECLINED"
+
+class ClarificationBatchStatus(str, Enum):
+    OPEN = "OPEN"
+    SUBMITTED = "SUBMITTED"
+    PROCESSING = "PROCESSING"
+    APPLIED = "APPLIED"
+    FAILED = "FAILED"
+    STALE = "STALE"
 
 class ClarificationAnswerDisposition(str, Enum):
     ASSERTED = "ASSERTED"
@@ -215,6 +224,15 @@ class ClarificationAnswer(BaseModel):
     text: str
     disposition: ClarificationAnswerDisposition
 
+class ClarificationBatch(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    input_case_revision: int
+    question_ids: List[UUID] = Field(default_factory=list)
+    status: ClarificationBatchStatus = ClarificationBatchStatus.OPEN
+    created_at: str = ""
+    submitted_at: Optional[str] = None
+
 # ------------------------------------------------------------
 # 8. EVIDENCE
 # ------------------------------------------------------------
@@ -331,3 +349,6 @@ class DerivedReasoning(BaseModel):
     arguments: List[Argument] = Field(default_factory=list)
     assessments: List[Assessment] = Field(default_factory=list)
     scenarios: List[ScenarioOverlay] = Field(default_factory=list)
+
+
+
