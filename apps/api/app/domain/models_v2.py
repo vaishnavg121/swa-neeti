@@ -433,3 +433,99 @@ class FollowUpResult(BaseModel):
     response: str
     source_refs: List[UUID] = Field(default_factory=list)
     warnings: List[str] = Field(default_factory=list)
+
+# ------------------------------------------------------------
+# 15. ORCHESTRATION & STATE MACHINE (H3)
+# ------------------------------------------------------------
+
+class CaseLifecycleState(str, Enum):
+    DRAFT = "DRAFT"
+    READY_FOR_ANALYSIS = "READY_FOR_ANALYSIS"
+    ANALYZING = "ANALYZING"
+    AWAITING_CLARIFICATION = "AWAITING_CLARIFICATION"
+    CLARIFICATION_SUBMITTED = "CLARIFICATION_SUBMITTED"
+    PROCESSING_EVIDENCE = "PROCESSING_EVIDENCE"
+    REANALYZING = "REANALYZING"
+    READY = "READY"
+    PARTIAL = "PARTIAL"
+    DEGRADED = "DEGRADED"
+    FAILED = "FAILED"
+    SCENARIO_ANALYZING = "SCENARIO_ANALYZING"
+    RESEARCH_EXPANDING = "RESEARCH_EXPANDING"
+
+class AnalysisKind(str, Enum):
+    INITIAL = "INITIAL"
+    REANALYSIS = "REANALYSIS"
+    SCENARIO = "SCENARIO"
+    RESEARCH_EXPANSION = "RESEARCH_EXPANSION"
+    EVIDENCE_DELTA = "EVIDENCE_DELTA"
+
+class AnalysisRunStatus(str, Enum):
+    PLANNED = "PLANNED"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    PARTIAL = "PARTIAL"
+    DEGRADED = "DEGRADED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
+    SUPERSEDED = "SUPERSEDED"
+    INTERRUPTED = "INTERRUPTED"
+    RESUMABLE = "RESUMABLE"
+
+class DocumentProcessingState(str, Enum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    READY = "READY"
+    OCR_REQUIRED = "OCR_REQUIRED"
+    FAILED = "FAILED"
+
+class DocumentProcessingSummary(BaseModel):
+    pending: int = 0
+    processing: int = 0
+    ready: int = 0
+    ocr_required: int = 0
+    failed: int = 0
+    failed_document_ids: List[UUID] = Field(default_factory=list)
+    ocr_required_document_ids: List[UUID] = Field(default_factory=list)
+
+class AnalysisPlan(BaseModel):
+    case_id: UUID
+    input_case_revision: int
+    analysis_kind: AnalysisKind
+    run_factual_reconciliation: bool = True
+    run_issue_planning: bool = True
+    run_statute_research: bool = True
+    run_precedent_research: bool = True
+    run_requirement_evaluation: bool = True
+    run_argumentation: bool = True
+    run_synthesis: bool = True
+    affected_issue_ids: List[UUID] = Field(default_factory=list)
+    research_scope: Optional[str] = None
+    scenario_id: Optional[UUID] = None
+    reason: str
+
+class CaseSessionState(BaseModel):
+    case_id: UUID
+    case_revision: int
+    lifecycle_state: CaseLifecycleState = CaseLifecycleState.DRAFT
+    active_analysis_run_id: Optional[UUID] = None
+    latest_completed_analysis_run_id: Optional[UUID] = None
+    active_clarification_batch_id: Optional[UUID] = None
+    active_scenario_id: Optional[UUID] = None
+    document_processing_summary: DocumentProcessingSummary = Field(default_factory=DocumentProcessingSummary)
+    pending_action: Optional[str] = None
+    warnings: List[str] = Field(default_factory=list)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AnalysisRunSummary(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
+    case_id: UUID
+    input_case_revision: int
+    analysis_kind: AnalysisKind
+    status: AnalysisRunStatus = AnalysisRunStatus.PLANNED
+    plan: AnalysisPlan
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    completed_at: Optional[datetime] = None
+
+class OrchestrationException(Exception):
+    pass
