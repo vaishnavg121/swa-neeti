@@ -74,6 +74,36 @@ class ConditionalReasoningBranch(BaseModel):
     assumed_value: str
     requirement_evaluations: List[RequirementEvaluation] = Field(default_factory=list)
 
+class ArgumentType(str, Enum):
+    MAIN = "MAIN"
+    COUNTERARGUMENT = "COUNTERARGUMENT"
+    REBUTTAL = "REBUTTAL"
+
+class LegalArgument(BaseModel):
+    argument_id: UUID = Field(default_factory=uuid4)
+    argument_type: ArgumentType
+    title: str
+    rationale: str
+    
+    supporting_requirement_evaluations: List[UUID] = Field(default_factory=list)
+    supporting_authorities: List[UUID] = Field(default_factory=list)
+    conditional_branch_id: Optional[UUID] = None
+    evidence_references: List[UUID] = Field(default_factory=list)
+    
+    rebuttals: List['LegalArgument'] = Field(default_factory=list)
+    attacks_premise: Optional[str] = None
+
+class LegalPosition(BaseModel):
+    position_id: UUID = Field(default_factory=uuid4)
+    stance: str
+    arguments: List[LegalArgument] = Field(default_factory=list)
+
+class CaseTurn(BaseModel):
+    turn_id: UUID = Field(default_factory=uuid4)
+    description: str
+    pivotal_fact_ids: List[UUID] = Field(default_factory=list)
+    pivotal_legal_proposition_ids: List[UUID] = Field(default_factory=list)
+
 class IssueAnalysis(BaseModel):
     analysis_id: UUID = Field(default_factory=uuid4)
     issue_id: UUID
@@ -89,6 +119,8 @@ class IssueAnalysis(BaseModel):
     factual_conflicts: List[UUID] = Field(default_factory=list)
     legal_conflicts: List[UUID] = Field(default_factory=list)
     research_gaps: List[str] = Field(default_factory=list)
+    positions: List[LegalPosition] = Field(default_factory=list)
+    case_turns: List[CaseTurn] = Field(default_factory=list)
 
 
 
