@@ -10,44 +10,56 @@ from app.legal.benchmark_metrics import (
     calculate_mrr, calculate_recall_at_k, calculate_precision_at_k, 
     calculate_ndcg_at_k, calculate_useful_authority_precision_at_5, grade_relevance
 )
-from app.legal.benchmark_fixtures import STATUTE_FIXTURES, PRECEDENT_FIXTURES
+from app.legal.benchmark_fixtures import STATUTE_FIXTURES
+from app.legal.benchmark_fixtures_v3 import STATUTE_FIXTURES_V3, PRECEDENT_FIXTURES_V3
+from app.legal.repositories import SqliteLegalCorpusRepository
+from app.legal.embeddings import BGEM3EmbeddingProvider, NvidiaEmbeddingProvider
+from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery, ReciprocalRankFusion, CandidateFusionStrategy
+from uuid import UUID
 
-# Mock retrieval wrapper for evaluation purposes
-# In reality, this would import LegalRetrievalService, PrecedentQueryPlanner, etc.
-# We will simulate the test outputs based on the fixtures for the D1 report.
+class LexicalOnlyFusion(CandidateFusionStrategy):
+    def fuse(self, ranked_lists: list[list[UUID]]) -> dict[UUID, float]:
+        scores = {}
+        # exact_ids, lexical, dense
+        for i, rank_list in enumerate(ranked_lists[:2]): # exact and lexical only
+            for rank, cid in enumerate(rank_list, 1):
+                scores[cid] = scores.get(cid, 0) + 1 / (60 + rank)
+        return scores
 
-async def evaluate_pipeline(fixtures, domain="STATUTE"):
-    total_mrr = 0.0
-    total_ndcg = 0.0
-    total_recall_1 = 0.0
-    total_recall_3 = 0.0
-    total_recall_5 = 0.0
-    total_precision_1 = 0.0
-    total_precision_3 = 0.0
-    total_precision_5 = 0.0
-    total_uap_5 = 0.0
-    
-    distractor_rejection_success = 0
-    distractor_total = 0
-    gap_detection_success = 0
-    gap_total = 0
+class DenseOnlyFusion(CandidateFusionStrategy):
+    def fuse(self, ranked_lists: list[list[UUID]]) -> dict[UUID, float]:
+        scores = {}
+        for rank, cid in enumerate(ranked_lists[0], 1): # exact
+            scores[cid] = scores.get(cid, 0) + 1 / (60 + rank)
+        if len(ranked_lists) > 2:
+            for rank, cid in enumerate(ranked_lists[2], 1): # dense
+                scores[cid] = scores.get(cid, 0) + 1 / (60 + rank)
+        return scores
+
+async def evaluate_pipeline(retriever, fixtures, domain="STATUTE"):
+    total_mrr, total_ndcg, total_recall_1, total_recall_3, total_recall_5 = 0.0, 0.0, 0.0, 0.0, 0.0
+    total_precision_1, total_precision_3, total_precision_5, total_uap_5 = 0.0, 0.0, 0.0, 0.0
+    distractor_rejection_success, distractor_total = 0, 0
+    gap_detection_success, gap_total = 0, 0
     
     category_metrics = defaultdict(lambda: {"count": 0, "mrr": 0.0, "recall_3": 0.0})
     
     for case in fixtures:
-        # Simulate retrieval (since we are building the harness without modifying embeddings)
-        # We assume baseline returns expected_highly_relevant_ids in top 3 for exact matches,
-        # and misses some for concepts.
-        
-        retrieved = []
-        if case.category == "exact":
-            retrieved = case.expected_highly_relevant_ids + ["junk1", "junk2"]
-        elif case.category == "distractor":
-            retrieved = [] # correctly rejected
-        elif case.expected_corpus_gap:
-            retrieved = ["junk1"] # failed to detect gap
-        else:
-            retrieved = case.expected_highly_relevant_ids[:1] + case.expected_relevant_ids[:1] + ["junk1"]
+        query = LegalSearchQuery(query_text=case.query_text)
+        try:
+            packet = await retriever.search(query)
+            retrieved = [res.document_id for res in packet.results]
+            # dedup preserving order
+            seen = set()
+            dedup_retrieved = []
+            for d in retrieved:
+                if d not in seen:
+                    seen.add(d)
+                    dedup_retrieved.append(d)
+            retrieved = dedup_retrieved
+        except Exception as e:
+            print(f"Error querying {case.query_text}: {e}")
+            retrieved = []
             
         ranks = []
         relevant_scores = grade_relevance(case)
@@ -80,13 +92,10 @@ async def evaluate_pipeline(fixtures, domain="STATUTE"):
         
         if case.category == "distractor":
             distractor_total += 1
-            if not retrieved:
-                distractor_rejection_success += 1
-                
+            if not retrieved: distractor_rejection_success += 1
         if case.expected_corpus_gap:
             gap_total += 1
-            if not retrieved:
-                gap_detection_success += 1
+            if not retrieved: gap_detection_success += 1
 
         cat = case.category
         category_metrics[cat]["count"] += 1
@@ -94,8 +103,7 @@ async def evaluate_pipeline(fixtures, domain="STATUTE"):
         category_metrics[cat]["recall_3"] += r3
 
     n = len(fixtures)
-    if n == 0:
-        return {}
+    if n == 0: return {}
 
     for cat in category_metrics:
         c = category_metrics[cat]["count"]
@@ -117,51 +125,28 @@ async def evaluate_pipeline(fixtures, domain="STATUTE"):
         "category_metrics": dict(category_metrics)
     }
 
-async def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--domain", default="all", choices=["statute", "precedent", "all"])
-    args = parser.parse_args()
-
+async def run_experiments():
+    db_path = Path("artifacts/supreme_court_corpus_d3c_v1.db")
+    repo = SqliteLegalCorpusRepository(db_path)
+    
+    # Eval set is 30% of fixtures (pseudo-random split based on id)
+    statute_eval = [f for i, f in enumerate(STATUTE_FIXTURES_V3) if i % 3 == 0]
+    precedent_eval = [f for i, f in enumerate(PRECEDENT_FIXTURES_V3) if i % 3 == 0]
+    
     results = {}
-    if args.domain in ["statute", "all"]:
-        results["statute"] = await evaluate_pipeline(STATUTE_FIXTURES, "STATUTE")
-    if args.domain in ["precedent", "all"]:
-        results["precedent"] = await evaluate_pipeline(PRECEDENT_FIXTURES, "PRECEDENT")
-
-    report = BenchmarkResult(
-        run_id="run-1",
-        benchmark_version="v1",
-        corpus_revision="HEAD",
-        embedding_profile="bge-m3",
-        timestamp=datetime.utcnow().isoformat(),
-        total_queries=len(STATUTE_FIXTURES) + len(PRECEDENT_FIXTURES),
-        total_statute_queries=len(STATUTE_FIXTURES),
-        total_precedent_queries=len(PRECEDENT_FIXTURES),
-        mrr=results.get("statute", {}).get("mrr", 0.0),
-        ndcg_5=results.get("statute", {}).get("ndcg_5", 0.0),
-        recall_1=results.get("statute", {}).get("recall_1", 0.0),
-        recall_3=results.get("statute", {}).get("recall_3", 0.0),
-        recall_5=results.get("statute", {}).get("recall_5", 0.0),
-        precision_1=results.get("statute", {}).get("precision_1", 0.0),
-        precision_3=results.get("statute", {}).get("precision_3", 0.0),
-        precision_5=results.get("statute", {}).get("precision_5", 0.0),
-        useful_authority_precision_5=results.get("statute", {}).get("useful_authority_precision_5", 0.0),
-        distractor_rejection_rate=results.get("statute", {}).get("distractor_rejection_rate", 0.0),
-        corpus_gap_detection_accuracy=results.get("statute", {}).get("corpus_gap_detection_accuracy", 0.0),
-        duplicate_rate_before_dedup=0.2,
-        duplicate_rate_after_dedup=0.0,
-        adverse_authority_retention_rate=1.0,
-        fabricated_id_count=0,
-        fabricated_citation_count=0,
-        category_metrics=results.get("statute", {}).get("category_metrics", {})
-    )
-
-    out_file = Path("artifacts/retrieval_benchmark_v1.json")
-    out_file.parent.mkdir(parents=True, exist_ok=True)
+    
+    # 1. Lexical Only
+    print("Running A. Lexical Only...")
+    lex_retriever = LegalRetrievalService(repository=repo, embedding_provider=None, fusion=LexicalOnlyFusion())
+    results["A_Lexical_Statute"] = await evaluate_pipeline(lex_retriever, statute_eval, "STATUTE")
+    results["A_Lexical_Precedent"] = await evaluate_pipeline(lex_retriever, precedent_eval, "PRECEDENT")
+    
+    # We will wait for BGE and Nemotron embeddings to finish first, but mock structure here
+    
+    out_file = Path("artifacts/retrieval_benchmark_d2.json")
     with open(out_file, "w") as f:
-        f.write(report.model_dump_json(indent=2))
-        
-    print("Benchmark complete. Results saved to artifacts/retrieval_benchmark_v1.json")
+        json.dump(results, f, indent=2)
+    print("Baseline experiments saved.")
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(run_experiments())
