@@ -1,14 +1,7 @@
 import os
 from pathlib import Path
 
-path = "apps/api/app/legal/evidence_repositories.py"
+path = "apps/api/app/legal/reasoning_graph.py"
 content = Path(path).read_text(encoding="utf-8")
-
-# Fix candidate facts deletion
-content = content.replace("fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and value.document_id == document_id}", "fact_ids = {key for key, value in self.candidate_facts.items() if value.case_id == case_id and document_id in value.source_document_ids}")
-
-# Fix fact evidence links deletion
-content = content.replace("link.fact_id in fact_ids", "link.evidence_derived_proposition_id in fact_ids")
-content = content.replace("link.evidence_chunk_ids", "link.evidence_source_chunk_ids")
-
+content = content.replace("fact_nodes[str(fact.candidate_id)] = node(ReasoningNodeType.CASE_FACT, fact.candidate_id", "fact_nodes[str(fact.proposition_id)] = node(ReasoningNodeType.CASE_FACT, fact.proposition_id")
 Path(path).write_text(content, encoding="utf-8")

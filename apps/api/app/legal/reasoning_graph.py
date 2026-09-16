@@ -11,6 +11,7 @@ from uuid import UUID, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.legal.factual_models import DerivedFactualState
 from app.domain.models import CaseState
 from app.legal.evidence import CandidateFactualProposition, EvidenceRelation
 

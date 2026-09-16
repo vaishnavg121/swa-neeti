@@ -345,8 +345,26 @@ class FollowUpExchange(BaseModel):
     asked_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+
+class FactVersion(BaseModel):
+    version_id: UUID = Field(default_factory=uuid4)
+    fact_id: str
+    statement: str
+    semantic_key: str | None = None
+    source_type: str = "user_assertion"
+    supersedes_version_id: UUID | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Correction(BaseModel):
+    correction_id: UUID = Field(default_factory=uuid4)
+    target_fact_id: str
+    previous_version_id: UUID
+    new_version_id: UUID
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
 class CaseState(BaseModel):
     case_id: UUID = Field(default_factory=uuid4)
+    case_revision: int = 1
     jurisdiction: str | None = None
     case_summary: str | None = None
     raw_intake: str
@@ -375,6 +393,8 @@ class CaseState(BaseModel):
     issue_analyses: list[IssueAnalysis] = Field(default_factory=list)
     research_gaps: list[ResearchGap] = Field(default_factory=list)
     clarifications: list[ClarificationRecord] = Field(default_factory=list)
+    fact_versions: list[FactVersion] = Field(default_factory=list)
+    corrections: list[Correction] = Field(default_factory=list)
     follow_ups: list[FollowUpExchange] = Field(default_factory=list)
     research_warnings: list[str] = Field(default_factory=list)
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
