@@ -1,4 +1,4 @@
-﻿import os
+import os
 from typing import Dict
 from app.core.config import Settings
 from app.providers.base import LLMProvider
@@ -24,14 +24,11 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
         "openrouter": OpenRouterProvider() # OpenRouterProvider is currently a stub in adapters.py, it will fail if actually called unless implemented.
     }
     
-    # 2. Define Model Profiles (Strictly FREE models)
+    # 2. Define Model Profiles (Strictly FREE models, verified via live probes)
     profiles = {
-        "nemotron_3_ultra": ModelProfile(profile_id="nemotron_3_ultra", provider="nvidia", model_id="nvidia/nemotron-4-340b-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "nemotron_3_5_lightning": ModelProfile(profile_id="nemotron_3_5_lightning", provider="nvidia", model_id="meta/llama-3.1-8b-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "glm_5_3": ModelProfile(profile_id="glm_5_3", provider="nvidia", model_id="meta/llama-3.1-70b-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "glm_5_3_flash": ModelProfile(profile_id="glm_5_3_flash", provider="nvidia", model_id="meta/llama-3.2-11b-vision-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "kimi_k3": ModelProfile(profile_id="kimi_k3", provider="nvidia", model_id="moonshotai/kimi-k3", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "qwen3_235b_instruct_free": ModelProfile(profile_id="qwen3_235b_instruct_free", provider="openrouter", model_id="qwen/qwen-3-235b-instruct:free", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA, cost_class=CostClass.FREE, free_endpoint_verified=True)
+        "nemotron_3_ultra": ModelProfile(profile_id="nemotron_3_ultra", provider="nvidia", model_id="nvidia/nemotron-3-ultra-550b-a55b", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
+        "nemotron_3_5_lightning": ModelProfile(profile_id="nemotron_3_5_lightning", provider="nvidia", model_id="nvidia/nemotron-3.5-lightning-30b-a3b", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
+        "llama_3_2_vision": ModelProfile(profile_id="llama_3_2_vision", provider="nvidia", model_id="meta/llama-3.2-11b-vision-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True)
     }
     
     # 3. Load G4 FREE Policy

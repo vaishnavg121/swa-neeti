@@ -1,74 +1,74 @@
 {
   "ISSUE_SPOTTING": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "REQUIREMENT_EXTRACTION": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "STATUTE_RELEVANCE": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "PRECEDENT_RELEVANCE": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "EVIDENCE_PROPOSITION_EXTRACTION": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "EVIDENCE_RELATION_CLASSIFICATION": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "qwen3_235b_instruct_free",
+    "profile_id": "llama_3_2_vision",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+    "reason": "Llama 3.2 Vision handles extraction reliably via NVIDIA."
   },
   "LEGAL_PROPOSITION_EXTRACTION": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "glm_5_3",
-    "fallback_profile_id": "nemotron_3_ultra",
-    "reason": "GLM 5.3 extracted safely without fabrication. Ultra as fallback."
+    "profile_id": "llama_3_2_vision",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Llama 3.2 Vision replaces Qwen as safe extractor."
   },
   "FACTUAL_RECONCILIATION": {
     "status": "SELECTED_CANDIDATE",
     "profile_id": "nemotron_3_ultra",
-    "fallback_profile_id": "kimi_k3",
-    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities."
   },
   "PRIMARY_ARGUMENT_GENERATION": {
     "status": "SELECTED_CANDIDATE",
     "profile_id": "nemotron_3_ultra",
-    "fallback_profile_id": "kimi_k3",
-    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities."
   },
   "COUNTERARGUMENT_GENERATION": {
     "status": "SELECTED_CANDIDATE",
     "profile_id": "nemotron_3_ultra",
-    "fallback_profile_id": "kimi_k3",
-    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities."
   },
   "REBUTTAL_GENERATION": {
     "status": "SELECTED_CANDIDATE",
     "profile_id": "nemotron_3_ultra",
-    "fallback_profile_id": "kimi_k3",
-    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities."
   },
   "PRELIMINARY_SYNTHESIS": {
     "status": "SELECTED_CANDIDATE",
-    "profile_id": "kimi_k3",
-    "fallback_profile_id": "glm_5_3",
-    "reason": "Kimi K3 succeeded without status overstatement. GLM 5.3 fallback."
+    "profile_id": "llama_3_2_vision",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Ultra is vetoed. Llama 3.2 Vision handles synthesis."
   }
 }

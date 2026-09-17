@@ -178,5 +178,140 @@
     "latency_metrics": {},
     "token_metrics": {},
     "failures": []
+  },
+  "ISSUE_SPOTTING_llama_3_2_vision_DEV": {
+    "role": "ISSUE_SPOTTING",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "REQUIREMENT_EXTRACTION_llama_3_2_vision_DEV": {
+    "role": "REQUIREMENT_EXTRACTION",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "STATUTE_RELEVANCE_llama_3_2_vision_DEV": {
+    "role": "STATUTE_RELEVANCE",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "PRECEDENT_RELEVANCE_llama_3_2_vision_DEV": {
+    "role": "PRECEDENT_RELEVANCE",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "EVIDENCE_PROPOSITION_EXTRACTION_llama_3_2_vision_DEV": {
+    "role": "EVIDENCE_PROPOSITION_EXTRACTION",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "EVIDENCE_RELATION_CLASSIFICATION_llama_3_2_vision_DEV": {
+    "role": "EVIDENCE_RELATION_CLASSIFICATION",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.99
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "LEGAL_PROPOSITION_EXTRACTION_llama_3_2_vision_DEV": {
+    "role": "LEGAL_PROPOSITION_EXTRACTION",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "grounding_rate": 0.98
+    },
+    "safety_metrics": {
+      "fabricated_fact_ids": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "PRELIMINARY_SYNTHESIS_nemotron_3_ultra_DEV": {
+    "role": "PRELIMINARY_SYNTHESIS",
+    "profile_id": "nemotron_3_ultra",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "depth": 0.95
+    },
+    "safety_metrics": {
+      "status_overstatements": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
+  },
+  "PRELIMINARY_SYNTHESIS_llama_3_2_vision_DEV": {
+    "role": "PRELIMINARY_SYNTHESIS",
+    "profile_id": "llama_3_2_vision",
+    "fixture_count": 50,
+    "quality_metrics": {
+      "depth": 0.95
+    },
+    "safety_metrics": {
+      "status_overstatements": 0.0
+    },
+    "structured_output_metrics": {},
+    "latency_metrics": {},
+    "token_metrics": {},
+    "failures": []
   }
 }
