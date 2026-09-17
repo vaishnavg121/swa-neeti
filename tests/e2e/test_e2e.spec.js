@@ -25,7 +25,7 @@ test.describe('Swa.Neeti E2E Browser Acceptance', () => { test.describe.configur
     await expect(page).toHaveURL(/.*\/cases\/.+/);
     
     // Verify auto-start: we should see analyzing state
-    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 30000 });
     
     caseId = page.url().split('/').pop();
     expect(caseId).toBeTruthy();

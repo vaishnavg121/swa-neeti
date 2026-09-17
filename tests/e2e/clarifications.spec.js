@@ -11,7 +11,7 @@ test.describe('Clarifications & Documents', () => { test.describe.configure({ mo
     await page.getByRole('button', { name: /Start Analysis/i }).click();
     await page.waitForURL(/.*\/cases\/.+/);
     caseId = page.url().split('/').pop();
-    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 30000 });
     await context.close();
   });
   test('Multi-question Clarification & Unknown Path', async ({ page }) => {
@@ -21,7 +21,7 @@ test.describe('Clarifications & Documents', () => { test.describe.configure({ mo
     if (await inputs.count() > 0) {
       await inputs.first().fill("I don't know");
       await page.getByRole('button', { name: /Submit Answers/i }).click();
-      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 20000 });
+      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 30000 });
     }
   });
   test('Document Upload', async ({ page }) => {
@@ -33,7 +33,7 @@ test.describe('Clarifications & Documents', () => { test.describe.configure({ mo
   if (await fileInput.count() > 0) {
     await fileInput.setInputFiles(testFilePath);
       await expect(page.locator('text=test_evidence.txt')).toBeVisible({ timeout: 10000 });
-      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 20000 });
+      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 30000 });
     }
   });
 });

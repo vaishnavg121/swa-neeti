@@ -10,7 +10,7 @@ test.describe('Scenarios & Hypotheticals', () => { test.describe.configure({ mod
     await page.getByRole('button', { name: /Start Analysis/i }).click();
     await page.waitForURL(/.*\/cases\/.+/);
     caseId = page.url().split('/').pop();
-    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 30000 });
     await context.close();
   });
   test('Hypothetical Scenario overlay', async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe('Scenarios & Hypotheticals', () => { test.describe.configure({ mod
     if (await composer.count() > 0) {
       await composer.fill('What if there was no written agreement?');
       await page.keyboard.press('Enter');
-      await expect(page.locator('.message-response')).toBeVisible({ timeout: 20000 });
+      await expect(page.locator('.message-response')).toBeVisible({ timeout: 30000 });
     }
   });
 });

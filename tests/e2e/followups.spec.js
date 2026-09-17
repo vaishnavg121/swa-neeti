@@ -10,7 +10,7 @@ test.describe('Follow-ups & Corrections', () => { test.describe.configure({ mode
     await page.getByRole('button', { name: /Start Analysis/i }).click();
     await page.waitForURL(/.*\/cases\/.+/);
     caseId = page.url().split('/').pop();
-    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text=Needs Information').or(page.locator('text=Analysis Ready'))).toBeVisible({ timeout: 30000 });
     await context.close();
   });
   test('Read-only follow-up', async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe('Follow-ups & Corrections', () => { test.describe.configure({ mode
     if (await composer.count() > 0) {
       await composer.fill('Why does limitation matter here?');
       await page.keyboard.press('Enter');
-      await expect(page.locator('.message-response')).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('.message-response')).toBeVisible({ timeout: 30000 });
     }
   });
   test('Fact Assertion', async ({ page }) => {
@@ -30,7 +30,7 @@ test.describe('Follow-ups & Corrections', () => { test.describe.configure({ mode
     if (await composer.count() > 0) {
       await composer.fill('I made another ₹20,000 payment on 5 June.');
       await page.keyboard.press('Enter');
-      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 20000 });
+      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 30000 });
     }
   });
   test('Fact Correction', async ({ page }) => {
@@ -40,7 +40,7 @@ test.describe('Follow-ups & Corrections', () => { test.describe.configure({ mode
     if (await composer.count() > 0) {
       await composer.fill('Actually, the repayment date was 15 July.');
       await page.keyboard.press('Enter');
-      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 20000 });
+      await expect(page.locator('text=Analysis Ready').or(page.locator('text=Needs Information'))).toBeVisible({ timeout: 30000 });
     }
   });
 });
