@@ -22,12 +22,21 @@ class StructuredOutputMode(str, Enum):
     JSON_OBJECT = "JSON_OBJECT"
     TEXT_PARSING = "TEXT_PARSING"
 
+class CostClass(str, Enum):
+    FREE = "FREE"
+    PAID = "PAID"
+    UNKNOWN = "UNKNOWN"
+    LOCAL = "LOCAL"
+
 class ModelProfile(BaseModel):
     profile_id: str
     provider: str
     model_id: str
     supported_roles: List[ModelRole] = Field(default_factory=list)
     structured_output_mode: StructuredOutputMode
+    cost_class: CostClass = CostClass.UNKNOWN
+    free_endpoint_verified: bool = False
+    free_endpoint_verified_at: Optional[str] = None
     timeout_seconds: int = 60
     max_attempts: int = 3
     temperature: float = 0.0

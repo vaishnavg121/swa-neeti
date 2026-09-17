@@ -2,7 +2,7 @@ import pytest
 import asyncio
 from typing import Optional
 from pydantic import BaseModel
-from app.agent.routing.models import ModelRole, ModelProfile, RoleModelPolicy, StructuredOutputMode, FailureType
+from app.agent.routing.models import ModelRole, ModelProfile, CostClass, RoleModelPolicy, StructuredOutputMode, FailureType
 from app.agent.routing.provider import ProviderException
 from app.agent.routing.adapters import MockProvider
 from app.agent.routing.router import ModelRouter
@@ -16,8 +16,8 @@ class DummySchema(BaseModel):
 async def test_circuit_breaker_opens():
     provider = MockProvider(mock_responses={"DummySchema": {"extracted_value": "success"}}) 
     profiles = {
-        "mock_primary": ModelProfile(profile_id="mock_primary", provider="mock", model_id="m1", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA, max_attempts=1),
-        "mock_fallback": ModelProfile(profile_id="mock_fallback", provider="mock", model_id="m2", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA, max_attempts=1)
+        "mock_primary": ModelProfile(cost_class=CostClass.FREE, free_endpoint_verified=True, profile_id="mock_primary", provider="mock", model_id="m1", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA, max_attempts=1),
+        "mock_fallback": ModelProfile(cost_class=CostClass.FREE, free_endpoint_verified=True, profile_id="mock_fallback", provider="mock", model_id="m2", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA, max_attempts=1)
     }
     policies = {
         ModelRole.ISSUE_SPOTTING: RoleModelPolicy(role=ModelRole.ISSUE_SPOTTING, primary_profile_id="mock_primary", fallback_profile_ids=["mock_fallback"])
@@ -37,8 +37,8 @@ async def test_circuit_breaker_opens():
 
 def test_policy_validator_rejects_vetoed_profile():
     profiles = {
-        "qwen": ModelProfile(profile_id="qwen", provider="openrouter", model_id="qwen", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA),
-        "gemini": ModelProfile(profile_id="gemini", provider="google", model_id="gemini", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA)
+        "qwen": ModelProfile(cost_class=CostClass.FREE, free_endpoint_verified=True, profile_id="qwen", provider="openrouter", model_id="qwen", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA),
+        "gemini": ModelProfile(cost_class=CostClass.FREE, free_endpoint_verified=True, profile_id="gemini", provider="google", model_id="gemini", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA)
     }
     
     vetoes = [
@@ -63,7 +63,7 @@ def test_policy_validator_rejects_vetoed_profile():
 
 def test_policy_validator_rejects_random_free_router():
     profiles = {
-        "bad_profile": ModelProfile(profile_id="bad_profile", provider="openrouter/free", model_id="openrouter/free", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA)
+        "bad_profile": ModelProfile(cost_class=CostClass.FREE, free_endpoint_verified=True, profile_id="bad_profile", provider="openrouter/free", model_id="openrouter/free", structured_output_mode=StructuredOutputMode.STRICT_SCHEMA)
     }
     policies = {
         ModelRole.ISSUE_SPOTTING: RoleModelPolicy(role=ModelRole.ISSUE_SPOTTING, primary_profile_id="bad_profile")

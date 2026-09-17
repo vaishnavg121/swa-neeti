@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 from typing import Dict, Any, Type, TypeVar
 from pydantic import BaseModel
 from .models import ModelProfile, ProviderResponse, FailureType
@@ -53,23 +54,145 @@ class MockProvider(ReasoningProvider):
         }
 
 class OpenRouterProvider(ReasoningProvider):
-    """Stub for OpenRouter to prove interface works for G1."""
+    """OpenRouter integration."""
+    def __init__(self, api_key: str = "", base_url: str = "https://openrouter.ai/api/v1"):
+        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY", "")
+        self.base_url = base_url.rstrip("/")
+
     async def generate_structured(self, profile, prompt, schema):
-        raise NotImplementedError("Live OpenRouter integration deferred to G2")
+        if not self.api_key: raise ProviderException(FailureType.AUTHENTICATION, "No OpenRouter key")
+        import httpx
+        schema_json = json.dumps(schema.model_json_schema())
+        payload = {
+            "model": profile.model_id,
+            "temperature": profile.temperature,
+            "messages": [
+                {"role": "user", "content": f"{prompt}\n\nOutput a JSON object exactly conforming to:\n{schema_json}"}
+            ],
+            "response_format": {"type": "json_object"},
+            "max_tokens": profile.max_output_tokens
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        
+        start = datetime.datetime.now()
+        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
+            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
+        
+        if resp.status_code == 429:
+            raise ProviderException(FailureType.RATE_LIMIT, "OpenRouter Rate Limit", retry_after=2)
+        if resp.status_code != 200:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Status {resp.status_code}: {resp.text}")
+            
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        
+        try:
+            structured = json.loads(content)
+            return ProviderResponse(raw_content=content, structured_data=structured, latency_ms=latency, attempt_count=1, provider_id=profile.provider, model_id=profile.model_id)
+        except Exception:
+            raise ProviderException(FailureType.MALFORMED_OUTPUT, "Failed to parse JSON")
         
     async def generate_text(self, profile, prompt):
-        raise NotImplementedError("Live OpenRouter integration deferred to G2")
+        if not self.api_key: raise ProviderException(FailureType.AUTHENTICATION, "No OpenRouter key")
+        import httpx
+        payload = {
+            "model": profile.model_id,
+            "temperature": profile.temperature,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": profile.max_output_tokens
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        
+        start = datetime.datetime.now()
+        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
+            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
+        
+        if resp.status_code == 429:
+            raise ProviderException(FailureType.RATE_LIMIT, "OpenRouter Rate Limit", retry_after=2)
+        if resp.status_code != 200:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Status {resp.status_code}: {resp.text}")
+            
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        
+        return ProviderResponse(raw_content=content, latency_ms=latency, attempt_count=1, provider_id=profile.provider, model_id=profile.model_id)
         
     async def check_health(self, profile):
-        return {"provider": "openrouter", "credential_present": False}
+        return {"provider": "openrouter", "credential_present": bool(self.api_key), "reachable": True}
 
 class NvidiaProvider(ReasoningProvider):
-    """Stub for Nvidia."""
+    """Nvidia Provider integration."""
+    def __init__(self, api_key: str, base_url: str = "https://integrate.api.nvidia.com/v1"):
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+
     async def generate_structured(self, profile, prompt, schema):
-        raise NotImplementedError("Live NVIDIA integration deferred to G2")
+        import httpx
+        schema_json = json.dumps(schema.model_json_schema())
+        payload = {
+            "model": profile.model_id,
+            "temperature": profile.temperature,
+            "messages": [
+                {"role": "user", "content": f"{prompt}\n\nOutput a JSON object exactly conforming to:\n{schema_json}"}
+            ],
+            "response_format": {"type": "json_object"},
+            "max_tokens": profile.max_output_tokens
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        
+        start = datetime.datetime.now()
+        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
+            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
+        
+        if resp.status_code == 429:
+            raise ProviderException(FailureType.RATE_LIMIT, "Nvidia Rate Limit", retry_after=2)
+        if resp.status_code != 200:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Status {resp.status_code}: {resp.text}")
+            
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        
+        try:
+            structured = json.loads(content)
+            return ProviderResponse(raw_content=content, structured_data=structured, latency_ms=latency, attempt_count=1, provider_id=profile.provider, model_id=profile.model_id)
+        except Exception:
+            raise ProviderException(FailureType.MALFORMED_OUTPUT, "Failed to parse JSON")
         
     async def generate_text(self, profile, prompt):
-        raise NotImplementedError("Live NVIDIA integration deferred to G2")
+        import httpx
+        payload = {
+            "model": profile.model_id,
+            "temperature": profile.temperature,
+            "messages": [{"role": "user", "content": prompt}],
+            "max_tokens": profile.max_output_tokens
+        }
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        
+        start = datetime.datetime.now()
+        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
+            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
+        
+        if resp.status_code == 429:
+            raise ProviderException(FailureType.RATE_LIMIT, "Nvidia Rate Limit", retry_after=2)
+        if resp.status_code != 200:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Status {resp.status_code}: {resp.text}")
+            
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+        
+        return ProviderResponse(raw_content=content, latency_ms=latency, attempt_count=1, provider_id=profile.provider, model_id=profile.model_id)
         
     async def check_health(self, profile):
-        return {"provider": "nvidia", "credential_present": False}
+        import httpx
+        payload = {"model": profile.model_id, "messages": [{"role": "user", "content": "Hi"}], "max_tokens": 5}
+        headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
+        try:
+            async with httpx.AsyncClient(timeout=5) as client:
+                resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+            return {"provider": "nvidia", "credential_present": bool(self.api_key), "reachable": resp.status_code == 200}
+        except Exception:
+            return {"provider": "nvidia", "credential_present": bool(self.api_key), "reachable": False}

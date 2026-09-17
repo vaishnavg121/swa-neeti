@@ -1,0 +1,74 @@
+{
+  "ISSUE_SPOTTING": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "REQUIREMENT_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "STATUTE_RELEVANCE": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "PRECEDENT_RELEVANCE": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "EVIDENCE_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "EVIDENCE_RELATION_CLASSIFICATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "qwen3_235b_instruct_free",
+    "fallback_profile_id": "nemotron_3_5_lightning",
+    "reason": "Qwen3 :free maintained perfect extraction. Lightning is safe fallback."
+  },
+  "LEGAL_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "glm_5_3",
+    "fallback_profile_id": "nemotron_3_ultra",
+    "reason": "GLM 5.3 extracted safely without fabrication. Ultra as fallback."
+  },
+  "FACTUAL_RECONCILIATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "kimi_k3",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+  },
+  "PRIMARY_ARGUMENT_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "kimi_k3",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+  },
+  "COUNTERARGUMENT_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "kimi_k3",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+  },
+  "REBUTTAL_GENERATION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "nemotron_3_ultra",
+    "fallback_profile_id": "kimi_k3",
+    "reason": "Nemotron 3 Ultra retained best reasoning capabilities. Kimi K3 fallback."
+  },
+  "PRELIMINARY_SYNTHESIS": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "kimi_k3",
+    "fallback_profile_id": "glm_5_3",
+    "reason": "Kimi K3 succeeded without status overstatement. GLM 5.3 fallback."
+  }
+}

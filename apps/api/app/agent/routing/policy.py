@@ -39,10 +39,20 @@ class RoleModelPolicyValidator:
                 if not profile.enabled:
                     raise PolicyValidationError(f"Profile {candidate} is disabled but assigned to {role.value}")
                     
+                if profile.cost_class in ["PAID", "UNKNOWN"]:
+                    raise PolicyValidationError(f"Profile {candidate} has forbidden cost class: {profile.cost_class}")
+                    
+                if not profile.free_endpoint_verified:
+                    raise PolicyValidationError(f"Profile {candidate} must be a verified free endpoint")
+                    
                 if (role, candidate) in vetoed_pairs:
                     raise PolicyValidationError(f"Safety veto violation: {candidate} is vetoed for {role.value}")
                     
-                if "openrouter/free" in profile.model_id or "openrouter/free" in profile.provider:
+                if profile.provider == "openrouter":
+                    if not profile.model_id.endswith(":free"):
+                        raise PolicyValidationError(f"OpenRouter models must end with :free, got: {profile.model_id}")
+                
+                if "openrouter/free" in profile.model_id or "openrouter/auto" in profile.model_id:
                     raise PolicyValidationError(f"Generic free routers are forbidden: {candidate}")
 
         return True
