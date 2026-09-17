@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const uuid = require('crypto').randomUUID;
 const fs = require('fs');
 
-test.describe('Swa.Neeti E2E Browser Acceptance', () => {
+test.describe('Swa.Neeti E2E Browser Acceptance', () => { test.describe.configure({ mode: 'serial' });
   let caseId;
 
   test('1. Landing page is functional', async ({ page }) => {
@@ -31,8 +31,8 @@ test.describe('Swa.Neeti E2E Browser Acceptance', () => {
     expect(caseId).toBeTruthy();
   });
 
-  test('3. Document upload', async ({ page }) => {
-    test.skip(!caseId, 'Need caseId');
+  test('3. Document upload renamed', async ({ page }) => {
+    // test.skip(!caseId, 'Need caseId');
     await page.goto('http://127.0.0.1:3001/cases/' + caseId);
 
     const testFilePath = 'test_evidence.txt';
@@ -46,7 +46,7 @@ test.describe('Swa.Neeti E2E Browser Acceptance', () => {
   });
 
   test('4. Chat / Clarification flow', async ({ page }) => {
-    test.skip(!caseId, 'Need caseId');
+    // test.skip(!caseId, 'Need caseId');
     await page.goto('http://127.0.0.1:3001/cases/' + caseId);
     
     const composer = page.locator('textarea[placeholder*="follow-up"]');

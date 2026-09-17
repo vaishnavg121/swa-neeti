@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-test.describe('Scenarios & Hypotheticals', () => {
+test.describe('Scenarios & Hypotheticals', () => { test.describe.configure({ mode: 'serial' });
   let caseId;
   test.beforeAll(async ({ browser }) => {
     const context = await browser.newContext();

@@ -1,4 +1,16 @@
+param (
+    [switch]$Live
+)
+
 $ErrorActionPreference = "Stop"
+Set-Location "$PSScriptRoot"
+
+if ($Live) {
+    Write-Host "Running in LIVE NVIDIA SMOKE mode..."
+} else {
+    Write-Host "Running in DETERMINISTIC ACCEPTANCE mode..."
+    $env:SWANEETI_E2E_MODE = "deterministic"
+}
 
 Write-Host "Starting Backend..."
 $env:SWANEETI_DATA_DIR = "C:\Users\gvnag\Documents\ChatGPT\Swa.Neeti\e2e_data"

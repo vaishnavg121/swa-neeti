@@ -11,6 +11,8 @@ from app.providers.routed import RoleRoutedProvider
 from app.agent.routing.policy import RoleModelPolicyValidator
 
 def create_provider(settings: Settings) -> LLMProvider:
+    if os.getenv('SWANEETI_E2E_MODE') == 'deterministic':
+        return DeterministicProvider()
     """Select routing when configured; deterministic mode supports local M0 demos/tests."""
     mode = settings.legal_agent_provider.lower()
     if mode == "nvidia" or (mode == "auto" and settings.nvidia_api_key):

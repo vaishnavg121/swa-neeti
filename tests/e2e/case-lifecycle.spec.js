@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-test.describe('Case Lifecycle & Persistence', () => {
+test.describe('Case Lifecycle & Persistence', () => { test.describe.configure({ mode: 'serial' });
   let caseId;
   test('Case Creation and Exact-Once Initial Analysis', async ({ page }) => {
     await page.goto('/cases/new');
