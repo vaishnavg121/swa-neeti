@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Lightbulb } from "@phosphor-icons/react";
@@ -16,6 +16,7 @@ export default function NewCase() {
   const [intake, setIntake] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
 
   async function handleStart() {
     if (intake.trim().length < 20) {
@@ -26,7 +27,10 @@ export default function NewCase() {
     setLoading(true);
     setError(null);
     try {
-      const created = await createCase(intake);
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
+      const created = await createCase(intake, undefined, idempotencyKeyRef.current);
       router.push(`/cases/${created.case_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create case");
@@ -49,6 +53,7 @@ export default function NewCase() {
             value={intake}
             onChange={(e) => {
               setIntake(e.target.value);
+              idempotencyKeyRef.current = null;
               if (error) setError(null);
             }}
             placeholder="Describe your situation here..."

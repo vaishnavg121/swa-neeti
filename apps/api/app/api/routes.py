@@ -38,6 +38,12 @@ from app.services.cases_v2 import CaseApplicationService
 from app.domain.db_v2 import get_v2_connection, apply_migrations
 from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
 
+from app.domain.repositories_v2 import IdempotencyRepository
+def get_idempotency_repository() -> IdempotencyRepository:
+    conn = get_v2_connection()
+    apply_migrations(conn)
+    return IdempotencyRepository(conn)
+
 def get_v2_repository() -> SqliteCanonicalCaseRepository:
     conn = get_v2_connection()
     apply_migrations(conn)
@@ -76,24 +82,27 @@ def _build_validated_graph(state):
 
 
 import hashlib
-IDEMPOTENCY_STORE = {}
-
 @router.post("", response_model=CaseCreatedResponse, status_code=201)
-async def create_case(request: Request, payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseCreatedResponse:
+async def create_case(request: Request, payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service), idem_repo: IdempotencyRepository = Depends(get_idempotency_repository)) -> CaseCreatedResponse:
     key = request.headers.get("Idempotency-Key")
     payload_hash = hashlib.sha256(payload.model_dump_json().encode()).hexdigest()
     
     if key:
-        if key in IDEMPOTENCY_STORE:
-            stored_hash, stored_resp = IDEMPOTENCY_STORE[key]
-            if stored_hash != payload_hash:
-                raise HTTPException(status_code=409, detail="Idempotency key collision with different payload")
-            return stored_resp
+        record = idem_repo.get_record(key)
+        if record:
+            if record["request_fingerprint"] != payload_hash:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Idempotency key collision with different payload"})
+            if record["response_payload"]:
+                return CaseCreatedResponse.model_validate_json(record["response_payload"])
+            else:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
+        if not idem_repo.acquire_lock(key, "create_case", payload_hash):
+            raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
             
     case = await service.create(payload.intake, payload.jurisdiction)
     resp = CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
     if key:
-        IDEMPOTENCY_STORE[key] = (payload_hash, resp)
+        idem_repo.complete_record(key, 201, resp.model_dump_json())
     return resp
 
 
@@ -226,13 +235,28 @@ async def provenance_trace(case_id: UUID, node_id: str, service: CaseApplication
 
 
 @router.post("/{case_id}/clarify", response_model=CaseResponse)
-async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
-    """Record a user-provided answer to a specific clarification question and mark the case stale.
+async def clarify_case(case_id: UUID, request: Request, payload: ClarifyRequest, service: CaseApplicationService = Depends(get_case_service), idem_repo: IdempotencyRepository = Depends(get_idempotency_repository)) -> CaseResponse:
+    """Record a user-provided answer to a specific clarification question and mark the case stale."""
+    key = request.headers.get("Idempotency-Key")
+    payload_hash = hashlib.sha256(f"{case_id}:{payload.model_dump_json()}".encode()).hexdigest()
+    
+    if key:
+        record = idem_repo.get_record(key)
+        if record:
+            if record["request_fingerprint"] != payload_hash:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Idempotency key collision with different payload"})
+            if record["response_payload"]:
+                return CaseResponse.model_validate_json(record["response_payload"])
+            else:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
+        if not idem_repo.acquire_lock(key, "clarify_case", payload_hash):
+            raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
 
-    The answer is bound to the question ID; it is never inferred from free text.
-    """
     try:
-        return CaseResponse(case=await service.answer_clarification(case_id, payload.question_id, payload.answer))
+        resp = CaseResponse(case=await service.answer_clarification(case_id, payload.question_id, payload.answer))
+        if key:
+            idem_repo.complete_record(key, 200, resp.model_dump_json())
+        return resp
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     except ClarificationQuestionNotFoundError as exc:
@@ -242,15 +266,28 @@ async def clarify_case(case_id: UUID, payload: ClarifyRequest, service: CaseAppl
 
 
 @router.post("/{case_id}/followup", response_model=CaseResponse)
-async def follow_up_case(case_id: UUID, payload: FollowUpRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
-    """Answer a bounded follow-up question inside the case workspace.
+async def follow_up_case(case_id: UUID, request: Request, payload: FollowUpRequest, service: CaseApplicationService = Depends(get_case_service), idem_repo: IdempotencyRepository = Depends(get_idempotency_repository)) -> CaseResponse:
+    """Answer a bounded follow-up question inside the case workspace."""
+    key = request.headers.get("Idempotency-Key")
+    payload_hash = hashlib.sha256(f"{case_id}:{payload.model_dump_json()}".encode()).hexdigest()
+    
+    if key:
+        record = idem_repo.get_record(key)
+        if record:
+            if record["request_fingerprint"] != payload_hash:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Idempotency key collision with different payload"})
+            if record["response_payload"]:
+                return CaseResponse.model_validate_json(record["response_payload"])
+            else:
+                raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
+        if not idem_repo.acquire_lock(key, "follow_up_case", payload_hash):
+            raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
 
-    Uses the same grounded primitives as the analysis pipeline: restricted legal
-    retrieval, schema-typed synthesis, and authority-ID validation. This is not an
-    unrestricted chat endpoint.
-    """
     try:
-        return CaseResponse(case=await service.answer_followup(case_id, payload.text, payload.intent))
+        resp = CaseResponse(case=await service.answer_followup(case_id, payload.text, payload.intent))
+        if key:
+            idem_repo.complete_record(key, 200, resp.model_dump_json())
+        return resp
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     except CaseNotReadyError as exc:

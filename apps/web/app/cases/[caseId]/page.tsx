@@ -53,7 +53,7 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
     }
   }
 
-  async function handleBatchClarification(answers: { questionId: string; answer: string }[]) {
+  async function handleBatchClarification(answers: { questionId: string; answer: string, idempotencyKey: string }[]) {
     setAnalyzing(true);
     setError(null);
     setEvents([]);
@@ -61,7 +61,7 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
       // Submit all answers
       for (const ans of answers) {
         if (ans.answer.trim()) {
-          await submitClarification(caseId, ans.questionId, ans.answer);
+          await submitClarification(caseId, ans.questionId, ans.answer, ans.idempotencyKey);
         }
       }
       // Trigger a single re-analysis stream
@@ -77,12 +77,12 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
     }
   }
 
-  async function handleFollowUp(text: string, intent?: string) {
+  async function handleFollowUp(text: string, intent?: string, idempotencyKey?: string) {
     setAnalyzing(true);
     setError(null);
     setEvents([]);
     try {
-      await submitFollowUp(caseId, text, intent);
+      await submitFollowUp(caseId, text, intent, idempotencyKey);
       await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
       const updated = await getCase(caseId);
       setCaseState(updated);
@@ -94,8 +94,8 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
     }
   }
 
-  function handleComposerSubmit(text: string, questionId?: string, intent?: string) {
-    handleFollowUp(text, intent);
+  function handleComposerSubmit(text: string, questionId?: string, intent?: string, files?: File[], idempotencyKey?: string) {
+    handleFollowUp(text, intent, idempotencyKey);
   }
 
   if (loading) {

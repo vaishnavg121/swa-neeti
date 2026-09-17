@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { ArrowRight, CheckCircle, Question } from "@phosphor-icons/react";
 import type { MissingFact } from "@/lib/types";
 
@@ -8,29 +8,40 @@ interface ActiveQuestion extends MissingFact {
 
 interface ClarificationBatchProps {
   questions: ActiveQuestion[];
-  onSubmitBatch: (answers: { questionId: string; answer: string }[]) => void;
+  onSubmitBatch: (answers: { questionId: string; answer: string; idempotencyKey: string }[]) => void;
   loading: boolean;
 }
 
 export function ClarificationBatch({ questions, onSubmitBatch, loading }: ClarificationBatchProps) {
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const idempotencyKeysRef = useRef<Record<string, string>>({});
   
   if (questions.length === 0) return null;
 
   const answeredCount = Object.keys(answers).length;
   const totalCount = questions.length;
+  const progress = Math.round((answeredCount / totalCount) * 100);
 
   function handleAnswer(questionId: string, answer: string) {
     setAnswers((prev) => ({ ...prev, [questionId]: answer }));
+    delete idempotencyKeysRef.current[questionId];
   }
 
-  function handleSubmit() {
-    const formattedAnswers = Object.entries(answers).map(([questionId, answer]) => ({
-      questionId,
-      answer,
-    }));
-    onSubmitBatch(formattedAnswers);
-  }
+  const handleSubmit = () => {
+    const payload = Object.entries(answers).map(([questionId, answer]) => {
+      if (!idempotencyKeysRef.current[questionId]) {
+        idempotencyKeysRef.current[questionId] = crypto.randomUUID();
+      }
+      return {
+        questionId,
+        answer,
+        idempotencyKey: idempotencyKeysRef.current[questionId]
+      };
+    });
+    if (payload.length > 0) {
+      onSubmitBatch(payload);
+    }
+  };
 
   return (
     <div className="bg-surface-raised border border-semantic-missing/30 rounded-base overflow-hidden mb-8">

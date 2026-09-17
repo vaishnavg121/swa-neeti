@@ -11,9 +11,10 @@ export type ReasoningGraphSummary = components["schemas"]["ReasoningGraphSummary
 export type StreamEvent = { type: string; stage: string; title: string; summary: string; timestamp: string; metadata: Record<string, unknown> & { _dedupedCount?: number } };
 export type CaseSummary = { case_id: string; revision: number; status: string; intake_snippet: string; };
 
-export async function createCase(intake: string, jurisdiction?: string) {
+export async function createCase(intake: string, jurisdiction?: string, idempotencyKey?: string) {
+  const key = idempotencyKey || crypto.randomUUID();
   const { data, error, response } = await client.POST("/api/cases", {
-    body: { intake, jurisdiction: jurisdiction || null }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: { intake, jurisdiction: jurisdiction || null }, headers: { "Idempotency-Key": key },
   });
   if (error || !data) throw parseApiError(error, (response as Response).status);
   return data;
@@ -94,19 +95,21 @@ export async function getReasoningGraph(caseId: string) {
   return data;
 }
 
-export async function submitClarification(caseId: string, questionId: string, answer: string) {
+export async function submitClarification(caseId: string, questionId: string, answer: string, idempotencyKey?: string) {
+  const key = idempotencyKey || crypto.randomUUID();
   const { data, error, response } = await client.POST("/api/cases/{case_id}/clarify", {
     params: { path: { case_id: caseId } },
-    body: { question_id: questionId, answer }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: { question_id: questionId, answer }, headers: { "Idempotency-Key": key },
   });
   if (error || !data) throw parseApiError(error, (response as Response).status);
   return data;
 }
 
-export async function submitFollowUp(caseId: string, text: string, intent: string = "case_assessment") {
+export async function submitFollowUp(caseId: string, text: string, intent: string = "case_assessment", idempotencyKey?: string) {
+  const key = idempotencyKey || crypto.randomUUID();
   const { data, error, response } = await client.POST("/api/cases/{case_id}/followup", {
     params: { path: { case_id: caseId } },
-    body: { intent: intent as components["schemas"]["FollowUpRequest"]["intent"], text }, headers: { "Idempotency-Key": crypto.randomUUID() },
+    body: { intent: intent as components["schemas"]["FollowUpRequest"]["intent"], text }, headers: { "Idempotency-Key": key },
   });
   if (error || !data) throw parseApiError(error, (response as Response).status);
   return data;

@@ -234,3 +234,29 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             result_snapshot=row[9]
         )
 
+
+class IdempotencyRepository:
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def get_record(self, key: str) -> dict | None:
+        cursor = self.conn.execute("SELECT * FROM idempotency_records WHERE key = ?", (key,))
+        row = cursor.fetchone()
+        if not row: return None
+        return dict(zip([column[0] for column in cursor.description], row))
+        
+    def acquire_lock(self, key: str, operation: str, fingerprint: str) -> bool:
+        try:
+            self.conn.execute(
+                "INSERT INTO idempotency_records (key, operation, request_fingerprint) VALUES (?, ?, ?)",
+                (key, operation, fingerprint)
+            )
+            return True
+        except sqlite3.IntegrityError:
+            return False
+            
+    def complete_record(self, key: str, status: int, payload: str) -> None:
+        self.conn.execute(
+            "UPDATE idempotency_records SET response_status = ?, response_payload = ?, completed_at = CURRENT_TIMESTAMP WHERE key = ?",
+            (status, payload, key)
+        )

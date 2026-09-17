@@ -32,7 +32,7 @@ type Props = {
   caseId: string | null;
   loading: boolean;
   activeQuestion: ActiveQuestion | null;
-  onSubmit: (text: string, questionId?: string, intent?: string, files?: File[]) => void;
+  onSubmit: (text: string, questionId?: string, intent?: string, files?: File[], idempotencyKey?: string) => void;
   onClearActiveQuestion: () => void;
   placeholder?: string;
 };
@@ -45,8 +45,10 @@ export function CaseComposer({
   onClearActiveQuestion,
   placeholder,
 }: Props) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const idempotencyKeyRef = useRef<string | null>(null);
+
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -58,11 +60,16 @@ export function CaseComposer({
       const trimmed = text.trim();
       if (!trimmed && files.length === 0) return;
       
+      if (!idempotencyKeyRef.current) {
+        idempotencyKeyRef.current = crypto.randomUUID();
+      }
+
       const filesToSubmit = files.length > 0 ? files : undefined;
-      onSubmit(trimmed, activeQuestion?.id, activeQuestion ? undefined : intent, filesToSubmit);
+      onSubmit(trimmed, activeQuestion?.id, activeQuestion ? undefined : intent, filesToSubmit, idempotencyKeyRef.current);
       
       setText("");
       setFiles([]);
+      idempotencyKeyRef.current = null;
       if (activeQuestion) onClearActiveQuestion();
     },
     [text, files, activeQuestion, onSubmit, onClearActiveQuestion, intent]
@@ -276,10 +283,13 @@ export function CaseComposer({
         )}
         
         <div className="relative">
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                idempotencyKeyRef.current = null;
+              }}
             aria-label={selectedIntentObj?.placeholder || placeholder}
             className="h-28 w-full resize-y rounded-lg border border-border-default bg-surface-raised p-4 text-sm leading-6 text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent-brass focus:ring-2 focus:ring-accent-brass/20 disabled:opacity-50"
             placeholder={selectedIntentObj?.placeholder || placeholder}
@@ -307,6 +317,7 @@ export function CaseComposer({
             <span>Attach</span>
           </button>
           <input
+            data-testid="composer-file-input"
             ref={fileInputRef}
             type="file"
             multiple
