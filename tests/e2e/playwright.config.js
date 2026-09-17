@@ -31,7 +31,7 @@ module.exports = defineConfig({
       env: { SWANEETI_DATA_DIR: 'C:/Users/gvnag/Documents/ChatGPT/Swa.Neeti/e2e_data' }
     },
     {
-      command: 'pnpm start',
+      command: 'pnpm start --port 3001',
       cwd: '../../apps/web',
       url: 'http://127.0.0.1:3001/',
       reuseExistingServer: !process.env.CI,
