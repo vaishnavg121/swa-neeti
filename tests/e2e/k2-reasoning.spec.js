@@ -70,9 +70,4 @@ test.describe('K2 Reasoning & Provenance', () => {
       await expect(page.locator('text=Applied Precedents').first()).toBeVisible();
     }
   });
-  
-  test('Mobile Source Inspector Drawer', async ({ page, isMobile }) => {
-    test.skip(!isMobile, 'Desktop only');
-    // Mobile tested above conditionally
-  });
 });
