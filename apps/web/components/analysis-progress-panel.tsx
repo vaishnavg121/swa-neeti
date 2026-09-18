@@ -41,7 +41,7 @@ function deduplicateEvents(events: StreamEvent[]): StreamEvent[] {
   return deduped.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 }
 
-export function ThinkingPanel({ events, active, error }: Props) {
+export function AnalysisProgressPanel({ events, active, error }: Props) {
   const historyRef = useRef<HTMLDivElement>(null);
   const [autoFollow, setAutoFollow] = useState(true);
   const [showNewEventsToast, setShowNewEventsToast] = useState(false);
@@ -76,7 +76,7 @@ export function ThinkingPanel({ events, active, error }: Props) {
       <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-300">
-            {terminal ? "Analysis summary" : "Thinking"}
+            {terminal ? "Analysis summary" : "Analysis Progress"}
           </p>
           <h2 className="mt-1 text-lg font-semibold text-white">
             {active ? "Working through the case" : terminal ? "Initial review finished" : "Ready for a case"}
@@ -120,7 +120,7 @@ export function ThinkingPanel({ events, active, error }: Props) {
         className="overflow-y-auto scrollbar-thin flex-1 min-h-0"
         role="log"
         aria-live="polite"
-        aria-label="Thinking activity history"
+        aria-label="Analysis Progress activity history"
       >
         <div className="space-y-4 border-l border-slate-800 pl-4">
           {dedupedEvents.length === 0 && (
