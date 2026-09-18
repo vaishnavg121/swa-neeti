@@ -26,3 +26,7 @@ apps/api/requirements.txt
 e2e_data/
 *.sqlite3-wal
 *.sqlite3-shm
+
+playwright-report/
+test-results/
+*.log
