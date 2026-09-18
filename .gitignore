@@ -22,3 +22,7 @@ apps/api/requirements.txt
 # AI instruction trees (not needed for runtime/build)
 .agents/
 .codex/
+
+e2e_data/
+*.sqlite3-wal
+*.sqlite3-shm
