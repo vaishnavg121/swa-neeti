@@ -75,7 +75,9 @@ def test_policy_validator_rejects_random_free_router():
         validator.validate()
 
 def test_g3_manifest_conversion():
-    config = load_g3_policy("role_model_selection_g2.json")
+    import os
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "role_model_selection_g2.json")
+    config = load_g3_policy(manifest_path)
     assert config.version == "routing_policy_g3_v1"
     assert config.policies[ModelRole.ISSUE_SPOTTING].primary_profile_id == "qwen3_235b_instruct"
     assert config.policies[ModelRole.PRIMARY_ARGUMENT_GENERATION].primary_profile_id == "nemotron_3_ultra"
@@ -86,6 +88,8 @@ def test_g3_manifest_conversion():
     assert any(v.profile_id == "nemotron_3_ultra" and v.role == ModelRole.PRELIMINARY_SYNTHESIS for v in vetoes)
 
 def test_role_coverage_audit():
-    config = load_g3_policy("role_model_selection_g2.json")
+    import os
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "role_model_selection_g2.json")
+    config = load_g3_policy(manifest_path)
     for role in ModelRole:
         assert role in config.policies

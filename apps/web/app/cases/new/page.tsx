@@ -45,8 +45,17 @@ export default function NewCase() {
           <ArrowLeft /> Back to Cases
         </Link>
         
-        <h1 className="font-display text-4xl tracking-tight mb-2">Tell Swa.Neeti what happened</h1>
-        <p className="text-text-secondary mb-10">Provide the facts as you know them. You can attach documents in the next step.</p>
+        <h1 className="font-display text-4xl tracking-tight mb-2">Describe the matter</h1>
+        <p className="text-text-secondary mb-6 leading-relaxed">
+          Describe what happened, who was involved, important dates, payments, agreements, notices, and what is currently disputed.
+        </p>
+
+        <div className="mb-10 rounded-base bg-surface-raised border border-border-subtle p-4 flex items-start gap-3">
+          <div className="w-1.5 h-1.5 rounded-full bg-accent-brass mt-2 shrink-0"></div>
+          <p className="text-sm font-medium text-text-primary">
+            Swa.Neeti separates what you state, what documents show, and what legal authorities establish.
+          </p>
+        </div>
 
         <div className="bg-surface-raised border border-border-subtle rounded-xl p-2 relative focus-within:border-accent-brass/50 transition-colors">
           <textarea
@@ -56,7 +65,7 @@ export default function NewCase() {
               idempotencyKeyRef.current = null;
               if (error) setError(null);
             }}
-            placeholder="Describe your situation here..."
+            placeholder="Describe what happened..."
             className="w-full h-64 bg-transparent resize-none p-4 text-lg outline-none placeholder:text-text-muted"
             disabled={loading}
           />
@@ -65,7 +74,7 @@ export default function NewCase() {
             <button
               onClick={handleStart}
               disabled={loading || intake.trim().length === 0}
-              className="flex items-center gap-2 rounded-full bg-accent-brass px-6 py-3 text-sm font-semibold text-shell-bg hover:bg-accent-brass-light disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 rounded-full bg-text-primary px-6 py-3 text-sm font-semibold text-shell-bg hover:bg-surface-document disabled:opacity-50 transition-colors"
             >
               {loading ? "Starting..." : "Start Analysis"}
               {!loading && <ArrowRight />}

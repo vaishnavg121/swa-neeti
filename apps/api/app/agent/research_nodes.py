@@ -515,7 +515,7 @@ async def run_research_loop(
         iteration_gaps: list[ResearchGap] = []
 
         for question in active_questions:
-            question.status = "researching"
+            question.status = "in_progress"
             question_states[question.id] = ResearchQuestionStatus.IN_PROGRESS
             if not question.search_queries:
                 question.search_queries = await generate_search_queries(provider, question, max_queries_per_question)
@@ -599,7 +599,7 @@ async def run_research_loop(
                     "status": "blocked_by_fact",
                 })
             elif question_retrieved_any and not any(g.gap_type in {ResearchGapType.SUPPORT_GAP, ResearchGapType.RETRIEVAL_GAP} for g in question_gap_list):
-                question.status = "complete"
+                question.status = "sufficient"
                 question_states[question.id] = ResearchQuestionStatus.SUFFICIENT
                 yield ResearchActivity("question", "Research question complete", f"Question {question.id} has sufficient authority.", {
                     "question_id": question.id,
@@ -609,7 +609,7 @@ async def run_research_loop(
                 question.status = "partial"
                 question_states[question.id] = ResearchQuestionStatus.PARTIAL
             else:
-                question.status = "complete"
+                question.status = "exhausted"
                 question_states[question.id] = ResearchQuestionStatus.EXHAUSTED
 
         case_law_authorities = [item for item in state.retrieved_authorities if item.source_type == "case_law"]

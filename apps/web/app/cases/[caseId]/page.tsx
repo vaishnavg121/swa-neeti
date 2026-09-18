@@ -1,102 +1,68 @@
 "use client";
 
-import { useEffect, useState, use } from "react";
+import { use, useEffect, useState } from "react";
+import { 
+  FileText, ListChecks, Scales, BookOpen, 
+  Files, ShieldCheck, ArrowLeft,
+  Info, TreeStructure
+} from "@phosphor-icons/react";
 import Link from "next/link";
-import { ArrowLeft, SidebarSimple } from "@phosphor-icons/react";
-import { AnalysisWorkspace } from "@/components/analysis-workspace";
-import { CaseComposer } from "@/components/case-composer";
-import { InlineResearchPanel } from "@/components/inline-research-panel";
-import { DocumentWorkspace } from "@/components/document-workspace";
-import { ClarificationBatch } from "@/components/clarification-batch";
-import { getCase, streamAnalysis, submitClarification, submitFollowUp } from "@/lib/api";
-import type { CaseState, StreamEvent, MissingFact } from "@/lib/types";
+import { CaseHeader } from "@/components/workspace/CaseHeader";
+import { Overview } from "@/components/workspace/Overview";
+import { Facts } from "@/components/workspace/Facts";
+import { Issues } from "@/components/workspace/Issues";
+import { Arguments } from "@/components/workspace/Arguments";
+import { Evidence } from "@/components/workspace/Evidence";
+import { Sources } from "@/components/workspace/Sources";
+import { Reasoning } from "@/components/workspace/Reasoning";
+import { SourceInspector, SourceInspectorProvider } from "@/components/workspace/SourceInspector";
+import { getCase, streamAnalysis } from "@/lib/api";
+import type { CaseState, StreamEvent } from "@/lib/api";
 
-interface ActiveQuestion extends MissingFact {
-  quickReplies?: { label: string; value: string; icon?: React.ReactNode }[];
-}
+type Tab = "overview" | "facts" | "issues" | "arguments" | "evidence" | "sources" | "reasoning";
 
-export default function CaseWorkspace({ params }: { params: Promise<{ caseId: string }> }) {
+export default function CaseWorkspacePage({ params }: { params: Promise<{ caseId: string }> }) {
   const { caseId } = use(params);
+  const [activeTab, setActiveTab] = useState<Tab>("overview");
   
-  const [events, setEvents] = useState<StreamEvent[]>([]);
   const [caseState, setCaseState] = useState<CaseState | null>(null);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState(false);
+  const [events, setEvents] = useState<StreamEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [activeQuestions, setActiveQuestions] = useState<ActiveQuestion[]>([]);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   useEffect(() => {
-    async function loadCase() {
+    async function init() {
       try {
         const data = await getCase(caseId);
         setCaseState(data);
-        checkForClarification(data);
-      } catch {
+        setLoading(false);
+        
+        // Auto-start analysis if draft
+        if (data.status === "draft") {
+          setAnalyzing(true);
+          try {
+            await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
+            const updated = await getCase(caseId);
+            setCaseState(updated);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Analysis failed");
+          } finally {
+            setAnalyzing(false);
+          }
+        }
+      } catch (err) {
         setError("Case could not be loaded.");
-      } finally {
         setLoading(false);
       }
     }
-    loadCase();
+    init();
   }, [caseId]);
 
-  function checkForClarification(state: CaseState) {
-    const isNeedsClarification = state.status === "needs_clarification" || state.research_status === "incomplete";
-    if (isNeedsClarification && (state.missing_facts?.length ?? 0) > 0) {
-      setActiveQuestions((state.missing_facts ?? []).map(fact => ({
-        ...fact,
-        quickReplies: getQuickRepliesForFact(fact)
-      })));
-    } else {
-      setActiveQuestions([]);
-    }
-  }
-
-  async function handleBatchClarification(answers: { questionId: string; answer: string, idempotencyKey: string }[]) {
-    setAnalyzing(true);
-    setError(null);
-    setEvents([]);
-    try {
-      // Submit all answers
-      for (const ans of answers) {
-        if (ans.answer.trim()) {
-          await submitClarification(caseId, ans.questionId, ans.answer, ans.idempotencyKey);
-        }
-      }
-      // Trigger a single re-analysis stream
-      await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
-      
-      const updated = await getCase(caseId);
-      setCaseState(updated);
-      checkForClarification(updated);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not submit clarification.");
-    } finally {
-      setAnalyzing(false);
-    }
-  }
-
-  async function handleFollowUp(text: string, intent?: string, idempotencyKey?: string) {
-    setAnalyzing(true);
-    setError(null);
-    setEvents([]);
-    try {
-      await submitFollowUp(caseId, text, intent, idempotencyKey);
-      await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
-      const updated = await getCase(caseId);
-      setCaseState(updated);
-      checkForClarification(updated);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not submit follow-up.");
-    } finally {
-      setAnalyzing(false);
-    }
-  }
-
-  function handleComposerSubmit(text: string, questionId?: string, intent?: string, files?: File[], idempotencyKey?: string) {
-    handleFollowUp(text, intent, idempotencyKey);
-  }
+  const handleReload = async () => {
+    const updated = await getCase(caseId);
+    setCaseState(updated);
+  };
 
   if (loading) {
     return (
@@ -116,103 +82,75 @@ export default function CaseWorkspace({ params }: { params: Promise<{ caseId: st
   }
 
   return (
-    <main className="mx-auto min-h-screen max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 flex flex-col">
-      <header className="mb-6 flex items-center justify-between border-b border-border-subtle pb-6">
-        <div className="flex items-center gap-6">
-          <Link href="/cases" className="flex items-center gap-2 text-sm font-medium text-text-secondary hover:text-text-primary transition-colors">
-            <ArrowLeft /> Back to Cases
-          </Link>
-          <div className="h-6 w-px bg-border-subtle" />
-          <h1 className="text-xl font-display font-semibold tracking-tight text-text-primary truncate max-w-xl">
-            {caseState.case_summary || "New Case Analysis"}
-          </h1>
-          <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-            caseState.status === 'needs_clarification' ? 'bg-semantic-missing/10 text-semantic-missing' : 'bg-semantic-success/10 text-semantic-success'
-          }`}>
-            {caseState.status === 'needs_clarification' ? 'Needs Information' : 'Analysis Ready'}
-          </span>
-        </div>
+    <SourceInspectorProvider>
+      <div className="flex h-screen overflow-hidden bg-shell-base font-sans">
         
-        {caseState.raw_intake && (
-          <div className="mt-4 text-sm text-text-secondary">
-            <strong>Intake:</strong> {caseState.raw_intake}
+        {/* Left Navigation */}
+        <nav className="w-64 border-r border-border-subtle bg-surface-base flex flex-col shrink-0">
+          <div className="p-4 border-b border-border-subtle">
+            <Link href="/cases" className="text-text-muted hover:text-text-primary flex items-center gap-2 text-sm font-medium">
+              <ArrowLeft size={16} /> Back to Cases
+            </Link>
           </div>
-        )}
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-text-muted hidden md:inline-block">Last updated: {new Date().toLocaleTimeString()}</span>
-          <button 
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className={`p-2 rounded-lg border transition-colors ${isSidebarOpen ? 'bg-surface-raised border-border-subtle text-text-primary' : 'bg-surface-base border-border-subtle text-text-muted hover:text-text-primary'}`}
-            title="Toggle Sidebar"
-          >
-            <SidebarSimple className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
-      <div className={`flex-1 grid gap-6 ${isSidebarOpen ? 'lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_400px]' : 'grid-cols-1'}`}>
-        <div className="flex flex-col gap-6 relative">
           
-          {activeQuestions.length > 0 && (
-            <ClarificationBatch
-              questions={activeQuestions}
-              onSubmitBatch={handleBatchClarification}
-              loading={analyzing}
-            />
+          <div className="p-4 flex flex-col gap-1 flex-1 overflow-y-auto">
+            <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest mb-2 mt-2">Workspace</h3>
+            <NavItem active={activeTab === "overview"} onClick={() => setActiveTab("overview")} icon={<Info />} label="Overview" />
+            <NavItem active={activeTab === "facts"} onClick={() => setActiveTab("facts")} icon={<ListChecks />} label="Facts" count={caseState.established_facts?.length} />
+            <NavItem active={activeTab === "issues"} onClick={() => setActiveTab("issues")} icon={<ShieldCheck />} label="Issues" count={caseState.legal_issues?.length} />
+            <NavItem active={activeTab === "arguments"} onClick={() => setActiveTab("arguments")} icon={<Scales />} label="Arguments" />
+            <NavItem active={activeTab === "evidence"} onClick={() => setActiveTab("evidence")} icon={<Files />} label="Evidence" count={caseState.evidence?.length} />
+            <NavItem active={activeTab === "sources"} onClick={() => setActiveTab("sources")} icon={<BookOpen />} label="Sources" />
+            <NavItem active={activeTab === "reasoning"} onClick={() => setActiveTab("reasoning")} icon={<TreeStructure />} label="Reasoning Map" />
+          </div>
+        </nav>
+
+        {/* Main Content Area */}
+        <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-shell-bg">
+          <CaseHeader caseState={caseState} analyzing={analyzing} />
+          
+          {error && (
+            <div className="m-6 p-4 bg-semantic-error/10 border border-semantic-error/20 text-semantic-error rounded-base text-sm">
+              {error}
+            </div>
           )}
-
-          <AnalysisWorkspace
-            caseState={caseState}
-            activeQuestion={null} // Handled by Batch now
-            onAnswerQuestion={() => {}} 
-            onDismissQuestion={() => {}}
-            onSetActiveQuestion={() => {}}
-          />
-
-          <div className="sticky bottom-0 left-0 right-0 z-10 pt-4 pb-4 bg-shell-bg/90 backdrop-blur-md">
-            <CaseComposer
-              caseId={caseId}
-              loading={analyzing}
-              activeQuestion={null}
-              onSubmit={handleComposerSubmit}
-              onClearActiveQuestion={() => {}}
-              placeholder="Ask a follow-up, add a fact, or explore a hypothetical scenario..."
-            />
+          
+          <div className="flex-1">
+            {activeTab === "overview" && <Overview caseId={caseId} caseState={caseState} analyzing={analyzing} events={events} onReload={handleReload} />}
+            {activeTab === "facts" && <Facts caseState={caseState} />}
+            {activeTab === "issues" && <Issues caseState={caseState} />}
+            {activeTab === "arguments" && <Arguments caseState={caseState} />}
+            {activeTab === "evidence" && <Evidence caseId={caseId} />}
+            {activeTab === "sources" && <Sources caseState={caseState} />}
+            {activeTab === "reasoning" && <Reasoning caseState={caseState} />}
           </div>
-        </div>
+        </main>
 
-        {isSidebarOpen && (
-          <div className="flex flex-col gap-6 h-[calc(100vh-140px)] sticky top-24">
-            <InlineResearchPanel events={events} active={analyzing} error={error} />
-            <DocumentWorkspace caseId={caseId} caseState={caseState} />
-          </div>
-        )}
+        <SourceInspector />
       </div>
-    </main>
+    </SourceInspectorProvider>
   );
 }
 
-function getQuickRepliesForFact(fact: MissingFact): { label: string; value: string; icon?: React.ReactNode }[] {
-  const q = fact.question.toLowerCase();
-  if (q.includes("yes") || q.includes("no") || q.includes("agreed") || q.includes("confirmed")) {
-    return [
-      { label: "Yes", value: "Yes" },
-      { label: "No", value: "No" }
-    ];
-  }
-  if (q.includes("date") || q.includes("when")) {
-    return [
-      { label: "Specific date", value: "A specific date was agreed" },
-      { label: "Approximate", value: "Approximate timeframe only" },
-      { label: "Never discussed", value: "No specific date was discussed" },
-    ];
-  }
-  if (q.includes("amount") || q.includes("how much") || q.includes("₹") || q.includes("money")) {
-    return [
-      { label: "Exact amount", value: "Exact amount was specified" },
-      { label: "Approximate", value: "Approximate amount discussed" },
-      { label: "Not specified", value: "No specific amount was discussed" },
-    ];
-  }
-  return [];
+function NavItem({ active, onClick, icon, label, count }: { active: boolean, onClick: () => void, icon: React.ReactNode, label: string, count?: number }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+        active 
+          ? "bg-surface-raised text-accent-brass border border-accent-brass/20 shadow-sm" 
+          : "text-text-secondary hover:bg-shell-secondary hover:text-text-primary border border-transparent"
+      }`}
+    >
+      <div className="flex items-center gap-3">
+        <span className={active ? "text-accent-brass" : "text-text-muted"}>{icon}</span>
+        {label}
+      </div>
+      {count !== undefined && count > 0 && (
+        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${active ? "bg-accent-brass/10 text-accent-brass" : "bg-shell-secondary text-text-muted"}`}>
+          {count}
+        </span>
+      )}
+    </button>
+  );
 }

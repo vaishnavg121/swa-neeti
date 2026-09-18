@@ -34,7 +34,7 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
     }
     
     # 3. Load G4 FREE Policy
-    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "routing_policy_g4_free_v1.json")
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "routing_policy_g4_free_v1.json")
     if not os.path.exists(manifest_path):
         manifest_path = "routing_policy_g4_free_v1.json"
         

@@ -138,7 +138,7 @@ class CaseApplicationService:
             snapshot = legacy_state.model_dump_json(exclude={"case_id", "raw_intake"})
             self.repository.complete_analysis_run(run_id, "COMPLETED", snapshot)
             
-            yield event(StreamEventType.COMPLETED, "Analysis", "Analysis completed", "The analysis has finished successfully.", state=await self.get(case_id))
+            yield event(StreamEventType.ANALYSIS_COMPLETED, "Analysis", "Analysis completed", "The analysis has finished successfully.", state=await self.get(case_id))
         except Exception as e:
             self.repository.complete_analysis_run(run_id, "FAILED")
             yield event(StreamEventType.ERROR, "Analysis", "Analysis failed", str(e))
