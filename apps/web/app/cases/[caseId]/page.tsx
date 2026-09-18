@@ -64,6 +64,21 @@ export default function CaseWorkspacePage({ params }: { params: Promise<{ caseId
     setCaseState(updated);
   };
 
+  const handleRetry = async () => {
+    setAnalyzing(true);
+    setEvents([]);
+    setError(null);
+    try {
+      await streamAnalysis(caseId, (event) => setEvents((old) => [...old, event]));
+      const updated = await getCase(caseId);
+      setCaseState(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Analysis failed");
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-shell-bg">
@@ -116,7 +131,7 @@ export default function CaseWorkspacePage({ params }: { params: Promise<{ caseId
           )}
           
           <div className="flex-1">
-            {activeTab === "overview" && <Overview caseId={caseId} caseState={caseState} analyzing={analyzing} events={events} onReload={handleReload} />}
+            {activeTab === "overview" && <Overview caseId={caseId} caseState={caseState} analyzing={analyzing} events={events} onReload={handleReload} onRetry={handleRetry} />}
             {activeTab === "facts" && <Facts caseState={caseState} />}
             {activeTab === "issues" && <Issues caseState={caseState} />}
             {activeTab === "arguments" && <Arguments caseState={caseState} />}

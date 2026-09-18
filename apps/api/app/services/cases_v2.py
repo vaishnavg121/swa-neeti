@@ -57,8 +57,14 @@ def _adapt_to_legacy_state(canonical_case: CanonicalCase, latest_run: Optional[A
             state.status = CaseStatus.FAILED
         elif latest_run.status == "COMPLETED":
             state.status = CaseStatus.ANALYZED
-        elif latest_run.status in ("RUNNING", "PENDING"):
+        elif latest_run.status in ("RUNNING", "PENDING", "PLANNED"):
             state.status = CaseStatus.ANALYZING
+        elif latest_run.status == "INTERRUPTED":
+            state.status = CaseStatus.INTERRUPTED
+        elif latest_run.status in ("DEGRADED", "PARTIAL"):
+            state.status = CaseStatus.PARTIAL
+        elif latest_run.status == "AWAITING_CLARIFICATION":
+            state.status = CaseStatus.NEEDS_CLARIFICATION
     else:
         state.status = CaseStatus.DRAFT
 
@@ -141,7 +147,24 @@ class CaseApplicationService:
             yield event(StreamEventType.ANALYSIS_COMPLETED, "Analysis", "Analysis completed", "The analysis has finished successfully.", state=await self.get(case_id))
         except Exception as e:
             self.repository.complete_analysis_run(run_id, "FAILED")
-            yield event(StreamEventType.ERROR, "Analysis", "Analysis failed", str(e))
+            
+            with open("C:\\Users\\gvnag\\Documents\\ChatGPT\\Swa.Neeti\\error.txt", "w") as f: f.write(repr(e)); error_type = type(e).__name__
+            safe_message = "An unexpected error occurred during analysis."
+            
+            # Since ProviderException might not be easily importable here without circular deps,
+            # we check the class name or specific properties if it's a provider exception.
+            if error_type == "ProviderException":
+                failure_type = getattr(e, "failure_type", "UNKNOWN")
+                if "TIMEOUT" in str(failure_type):
+                    safe_message = "Research timed out while waiting for the inference provider."
+                elif "RATE_LIMIT" in str(failure_type):
+                    safe_message = "The research provider is currently rate limited."
+                else:
+                    safe_message = "The research provider is temporarily unavailable."
+            elif error_type == "ReadError" or error_type == "ReadTimeout":
+                 safe_message = "Research timed out while waiting for the inference provider."
+                 
+            yield event(StreamEventType.ERROR, "Analysis", "Research could not be completed", safe_message, state=await self.get(case_id))
 
     async def answer_clarification(self, case_id: UUID, question_id: str, answer: str) -> CaseState:
         canonical_case = self.repository.get_case(case_id)
@@ -272,4 +295,6 @@ class CaseApplicationService:
         self.repository.complete_analysis_run(latest_run.analysis_run_id, "COMPLETED", snapshot)
 
         return await self.get(case_id)
+
+
 

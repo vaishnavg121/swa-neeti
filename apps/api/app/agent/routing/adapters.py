@@ -75,8 +75,20 @@ class OpenRouterProvider(ReasoningProvider):
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         
         start = datetime.datetime.now()
-        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
-            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        timeout = httpx.Timeout(connect=profile.timeout_connect, read=profile.timeout_read, write=profile.timeout_write, pool=profile.timeout_pool)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        except httpx.ReadTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Read timeout from provider")
+        except httpx.ConnectTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Connect timeout from provider")
+        except httpx.ConnectError:
+            raise ProviderException(FailureType.UNAVAILABLE, "Connection error to provider")
+        except httpx.TimeoutException:
+            raise ProviderException(FailureType.TIMEOUT, "Timeout from provider")
+        except httpx.RequestError as e:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Request error: {str(e)}")
         latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
         
         if resp.status_code == 429:
@@ -105,8 +117,20 @@ class OpenRouterProvider(ReasoningProvider):
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         
         start = datetime.datetime.now()
-        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
-            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        timeout = httpx.Timeout(connect=profile.timeout_connect, read=profile.timeout_read, write=profile.timeout_write, pool=profile.timeout_pool)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        except httpx.ReadTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Read timeout from provider")
+        except httpx.ConnectTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Connect timeout from provider")
+        except httpx.ConnectError:
+            raise ProviderException(FailureType.UNAVAILABLE, "Connection error to provider")
+        except httpx.TimeoutException:
+            raise ProviderException(FailureType.TIMEOUT, "Timeout from provider")
+        except httpx.RequestError as e:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Request error: {str(e)}")
         latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
         
         if resp.status_code == 429:
@@ -143,8 +167,20 @@ class NvidiaProvider(ReasoningProvider):
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         
         start = datetime.datetime.now()
-        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
-            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        timeout = httpx.Timeout(connect=profile.timeout_connect, read=profile.timeout_read, write=profile.timeout_write, pool=profile.timeout_pool)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        except httpx.ReadTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Read timeout from provider")
+        except httpx.ConnectTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Connect timeout from provider")
+        except httpx.ConnectError:
+            raise ProviderException(FailureType.UNAVAILABLE, "Connection error to provider")
+        except httpx.TimeoutException:
+            raise ProviderException(FailureType.TIMEOUT, "Timeout from provider")
+        except httpx.RequestError as e:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Request error: {str(e)}")
         latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
         
         if resp.status_code == 429:
@@ -172,8 +208,20 @@ class NvidiaProvider(ReasoningProvider):
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         
         start = datetime.datetime.now()
-        async with httpx.AsyncClient(timeout=profile.timeout_seconds) as client:
-            resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        timeout = httpx.Timeout(connect=profile.timeout_connect, read=profile.timeout_read, write=profile.timeout_write, pool=profile.timeout_pool)
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                resp = await client.post(f"{self.base_url}/chat/completions", json=payload, headers=headers)
+        except httpx.ReadTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Read timeout from provider")
+        except httpx.ConnectTimeout:
+            raise ProviderException(FailureType.TIMEOUT, "Connect timeout from provider")
+        except httpx.ConnectError:
+            raise ProviderException(FailureType.UNAVAILABLE, "Connection error to provider")
+        except httpx.TimeoutException:
+            raise ProviderException(FailureType.TIMEOUT, "Timeout from provider")
+        except httpx.RequestError as e:
+            raise ProviderException(FailureType.PROVIDER_ERROR, f"Request error: {str(e)}")
         latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
         
         if resp.status_code == 429:

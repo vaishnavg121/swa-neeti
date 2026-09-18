@@ -28,9 +28,39 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
     
     # 2. Define Model Profiles (Strictly FREE models, verified via live probes)
     profiles = {
-        "nemotron_3_ultra": ModelProfile(profile_id="nemotron_3_ultra", provider="nvidia", model_id="nvidia/nemotron-3-ultra-550b-a55b", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "nemotron_3_5_lightning": ModelProfile(profile_id="nemotron_3_5_lightning", provider="nvidia", model_id="nvidia/nemotron-3.5-lightning-30b-a3b", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True),
-        "llama_3_2_vision": ModelProfile(profile_id="llama_3_2_vision", provider="nvidia", model_id="meta/llama-3.2-11b-vision-instruct", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE, free_endpoint_verified=True)
+        "nemotron_3_ultra": ModelProfile(
+            profile_id="nemotron_3_ultra", 
+            provider="nvidia", 
+            model_id="nvidia/nemotron-3-ultra-550b-a55b", 
+            structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
+            cost_class=CostClass.FREE, 
+            free_endpoint_verified=True,
+            timeout_read=180.0,
+            timeout_connect=15.0,
+            max_attempts=3
+        ),
+        "nemotron_3_5_lightning": ModelProfile(
+            profile_id="nemotron_3_5_lightning", 
+            provider="nvidia", 
+            model_id="nvidia/nemotron-3.5-lightning-30b-a3b", 
+            structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
+            cost_class=CostClass.FREE, 
+            free_endpoint_verified=True,
+            timeout_read=60.0,
+            timeout_connect=10.0,
+            max_attempts=3
+        ),
+        "llama_3_2_vision": ModelProfile(
+            profile_id="llama_3_2_vision", 
+            provider="nvidia", 
+            model_id="meta/llama-3.2-11b-vision-instruct", 
+            structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
+            cost_class=CostClass.FREE, 
+            free_endpoint_verified=True,
+            timeout_read=60.0,
+            timeout_connect=10.0,
+            max_attempts=3
+        )
     }
     
     # 3. Load G4 FREE Policy

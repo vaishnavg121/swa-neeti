@@ -11,6 +11,8 @@ class CaseStatus(str, Enum):
     NEEDS_CLARIFICATION = "needs_clarification"
     ANALYZED = "analyzed"
     FAILED = "failed"
+    PARTIAL = "partial"
+    INTERRUPTED = "interrupted"
 
 
 class ResearchStatus(str, Enum):
@@ -405,3 +407,4 @@ class CaseState(BaseModel):
     status: CaseStatus = CaseStatus.DRAFT
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+

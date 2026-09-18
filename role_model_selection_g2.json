@@ -70,5 +70,13 @@
     "profile_id": "gemini_3_1_pro",
     "fallback_profile_id": "kimi_k2_6",
     "reason": "Nemotron triggered 1 status overstatement (UNCERTAIN -> SUPPORTED). Kimi was excellent but slow. Baseline proved safest overall for synthesis."
+  },
+  "FACT_EXTRACTION": {
+    "status": "SELECTED_CANDIDATE",
+    "profile_id": "gemini_3_1_flash",
+    "reason": "Structured extraction",
+    "fallback_profile_ids": [
+      "gemini_3_1_pro"
+    ]
   }
 }

@@ -215,7 +215,7 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             SELECT analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot
             FROM analysis_runs
             WHERE case_id = ?
-            ORDER BY started_at DESC LIMIT 1
+            ORDER BY started_at DESC, rowid DESC LIMIT 1
         """, (str(case_id),))
         row = cursor.fetchone()
         if not row:
@@ -260,3 +260,4 @@ class IdempotencyRepository:
             "UPDATE idempotency_records SET response_status = ?, response_payload = ?, completed_at = CURRENT_TIMESTAMP WHERE key = ?",
             (status, payload, key)
         )
+

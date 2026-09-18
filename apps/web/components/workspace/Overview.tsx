@@ -6,9 +6,9 @@ import { submitClarification } from "@/lib/api";
 import { useSourceInspector } from "./SourceInspector";
 
 export function Overview({ 
-  caseId, caseState, analyzing, events, onReload 
+  caseId, caseState, analyzing, events, onReload, onRetry
 }: { 
-  caseId: string, caseState: CaseState, analyzing: boolean, events: StreamEvent[], onReload: () => void 
+  caseId: string, caseState: CaseState, analyzing: boolean, events: StreamEvent[], onReload: () => void, onRetry: () => void
 }) {
   const { inspectSource } = useSourceInspector();
   const [submitting, setSubmitting] = useState(false);
@@ -28,7 +28,24 @@ export function Overview({
   return (
     <div className="flex flex-col gap-10 p-6 max-w-5xl mx-auto pb-32">
       
-      {/* 1. Required Clarifications */}
+      {caseState.status === "failed" && (
+        <section className="bg-semantic-error/10 border-l-4 border-semantic-error p-6 rounded-r-lg">
+          <h2 className="font-display text-lg font-medium text-semantic-error mb-2">Research could not be completed</h2>
+          <p className="text-sm text-text-secondary mb-4">
+            The inference provider did not respond within the allowed time or experienced an error. Your case information is saved.
+          </p>
+          <button 
+            onClick={onRetry}
+            disabled={analyzing}
+            className="px-4 py-2 bg-semantic-error text-white text-sm font-medium rounded hover:bg-semantic-error/90 disabled:opacity-50 transition-colors"
+          >
+            Retry analysis
+          </button>
+        </section>
+      )}
+
+      {caseState.status !== "failed" && ( <>
+        {/* 1. Case Status / Next Action */}
       {(caseState.status === "needs_clarification" || caseState.status === "draft") && (
         <section className="scroll-mt-6">
           <h2 className="font-display text-xl font-medium mb-4 flex items-center gap-2">
@@ -230,6 +247,8 @@ export function Overview({
         )}
       </section>
 
+              </>
+      )}
       {/* 9. Research Status & 10. Research Activity */}
       {events.length > 0 && (
         <section>
@@ -255,3 +274,4 @@ export function Overview({
     </div>
   );
 }
+

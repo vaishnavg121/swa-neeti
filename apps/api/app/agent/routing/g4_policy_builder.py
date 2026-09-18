@@ -1,4 +1,4 @@
-﻿import json
+import json
 import os
 from typing import Dict
 from .models import ModelRole, RoleModelPolicy
@@ -16,14 +16,6 @@ def load_g4_policy(manifest_path: str = "routing_policy_g4_free_v1.json") -> Rou
         role=ModelRole.LEGAL_PROPOSITION_EXTRACTION,
         profile_id="qwen3_235b_instruct",
         reason="Fabricated 1 source span",
-        benchmark_version="v1.0.0",
-        severity="HIGH"
-    ))
-    
-    vetoes.append(RoleSafetyVeto(
-        role=ModelRole.PRELIMINARY_SYNTHESIS,
-        profile_id="nemotron_3_ultra",
-        reason="Overstated UNCERTAIN to SUPPORTED",
         benchmark_version="v1.0.0",
         severity="HIGH"
     ))

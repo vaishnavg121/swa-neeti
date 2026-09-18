@@ -1,8 +1,8 @@
-﻿from typing import TypeVar, Type, Any
+from typing import TypeVar, Type, Any
 from pydantic import BaseModel
 from app.providers.base import LLMProvider
 from app.agent.routing.router import ModelRouter
-from app.agent.routing.models import ModelRole, StructuredOutputMode
+from app.agent.routing.models import ModelRole, StructuredOutputMode, FailureType
 from app.agent.routing.provider import ProviderException
 
 T = TypeVar("T", bound=BaseModel)
@@ -18,8 +18,14 @@ class RoleRoutedProvider(LLMProvider):
         # Try to infer role from schema name or use default
         role = self.default_role
         schema_name = schema.__name__.lower()
-        if "issue" in schema_name:
+        if "intake" in schema_name:
             role = ModelRole.ISSUE_SPOTTING
+        elif "missing" in schema_name or "followup" in schema_name:
+            role = ModelRole.FACT_EXTRACTION
+        elif "issue" in schema_name or "analysis" in schema_name:
+            role = ModelRole.PRELIMINARY_SYNTHESIS
+        elif "rebuttal" in schema_name:
+            role = ModelRole.REBUTTAL_GENERATION
         elif "requirement" in schema_name:
             role = ModelRole.REQUIREMENT_EXTRACTION
         elif "statute" in schema_name:
@@ -41,5 +47,8 @@ class RoleRoutedProvider(LLMProvider):
         elif "rebuttal" in schema_name:
             role = ModelRole.REBUTTAL_GENERATION
             
-        record, response = await self.router.execute_structured(role, prompt, schema)
-        return schema(**response.structured_data)
+        parsed, record = await self.router.execute_structured(role, prompt, schema)
+        if parsed is None:
+            raise ProviderException(FailureType.UNAVAILABLE, 'All model routing fallbacks exhausted.')
+        return parsed
+        

@@ -11,6 +11,9 @@ export function CaseHeader({ caseState, analyzing }: { caseState: CaseState, ana
   if (analyzing) {
     badgeText = "Analyzing...";
     badgeClasses = "bg-accent-brass/10 text-accent-brass border-accent-brass/20 animate-pulse";
+  } else if (caseState.status === "failed") {
+    badgeText = "Analysis Failed";
+    badgeClasses = "bg-semantic-error/10 text-semantic-error border-semantic-error/20";
   } else if (caseState.status === "draft") {
     badgeText = "Draft";
     badgeClasses = "bg-border-subtle/50 text-text-muted border-border-subtle";

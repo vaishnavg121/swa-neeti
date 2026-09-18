@@ -22,11 +22,30 @@ from app.domain.models import (
 )
 
 
+_global_failed_prompts = set()
+
 class DeterministicProvider:
     """Safe local development provider. It only emits information found in the input."""
+    
+    def __init__(self):
+        self.failed_prompts = _global_failed_prompts
 
     async def structured(self, *, system_prompt: str, user_prompt: str, schema):  # type: ignore[no-untyped-def]
         text = user_prompt.split("CASE DESCRIPTION:", 1)[-1].strip()
+        if "TRIGGER_TIMEOUT" in text:
+            import re
+            match = re.search(r"TRIGGER_TIMEOUT\s+(\d+)", text)
+            if match:
+                timeout_id = match.group(1)
+                if timeout_id not in self.failed_prompts:
+                    self.failed_prompts.add(timeout_id)
+                    class ReadTimeout(Exception):
+                        pass
+                    print(f"THROWING TIMEOUT FOR {timeout_id}", flush=True)
+                    with open("C:\\Users\\gvnag\\Documents\\ChatGPT\\Swa.Neeti\\error.txt", "a") as f:
+                        f.write(f"TIMEOUT FOR {timeout_id} SIZE {len(self.failed_prompts)}\n")
+                    raise ReadTimeout("Mock deterministic timeout")
+            
         if schema is IntakeExtraction:
             return self._intake(text)
         if schema is MissingFactsOutput:
@@ -211,3 +230,9 @@ class DeterministicProvider:
             answer=f"{grounded} This is preliminary legal research support, not legal advice. A qualified lawyer should assess the specific question against complete facts and current law.",
             authority_ids=authority_ids[:3],
         )
+
+
+
+
+
+

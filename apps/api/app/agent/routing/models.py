@@ -12,6 +12,7 @@ class ModelRole(str, Enum):
     EVIDENCE_PROPOSITION_EXTRACTION = "EVIDENCE_PROPOSITION_EXTRACTION"
     EVIDENCE_RELATION_CLASSIFICATION = "EVIDENCE_RELATION_CLASSIFICATION"
     FACTUAL_RECONCILIATION = "FACTUAL_RECONCILIATION"
+    FACT_EXTRACTION = "FACT_EXTRACTION"
     PRIMARY_ARGUMENT_GENERATION = "PRIMARY_ARGUMENT_GENERATION"
     COUNTERARGUMENT_GENERATION = "COUNTERARGUMENT_GENERATION"
     REBUTTAL_GENERATION = "REBUTTAL_GENERATION"
@@ -37,7 +38,10 @@ class ModelProfile(BaseModel):
     cost_class: CostClass = CostClass.UNKNOWN
     free_endpoint_verified: bool = False
     free_endpoint_verified_at: Optional[str] = None
-    timeout_seconds: int = 60
+    timeout_connect: float = 15.0
+    timeout_read: float = 180.0
+    timeout_write: float = 30.0
+    timeout_pool: float = 15.0
     max_attempts: int = 3
     temperature: float = 0.0
     max_output_tokens: int = 1000

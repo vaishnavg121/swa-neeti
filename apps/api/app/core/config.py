@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     legal_agent_provider: str = "auto"
     llm_timeout_seconds: float = 30
     
+    nvidia_connect_timeout_seconds: float = 15.0
+    nvidia_read_timeout_seconds: float = 180.0
+    nvidia_write_timeout_seconds: float = 30.0
+    nvidia_pool_timeout_seconds: float = 15.0
+    nvidia_max_retries: int = 3
+    
     # Resolves to project root / .swaneeti_data
     swaneeti_data_dir: Path = Field(default_factory=lambda: Path(__file__).resolve().parents[4] / ".swaneeti_data")
 
