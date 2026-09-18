@@ -171,8 +171,6 @@ export interface paths {
         /**
          * Clarify Case
          * @description Record a user-provided answer to a specific clarification question and mark the case stale.
-         *
-         *     The answer is bound to the question ID; it is never inferred from free text.
          */
         post: operations["clarify_case_api_cases__case_id__clarify_post"];
         delete?: never;
@@ -193,10 +191,6 @@ export interface paths {
         /**
          * Follow Up Case
          * @description Answer a bounded follow-up question inside the case workspace.
-         *
-         *     Uses the same grounded primitives as the analysis pipeline: restricted legal
-         *     retrieval, schema-typed synthesis, and authority-ID validation. This is not an
-         *     unrestricted chat endpoint.
          */
         post: operations["follow_up_case_api_cases__case_id__followup_post"];
         delete?: never;
