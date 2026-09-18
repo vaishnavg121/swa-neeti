@@ -1,9 +1,9 @@
 ﻿{
   "contract_version": "1.0",
-  "openapi_sha256": "72e49d332f9e43ef6cffcf7eaa43e4b7cfc4c68d349d6b2e431b926bbfa15514",
-  "generated_types_sha256": "179e7732f8c3947e0a092852d45d9a1cc22cef1da8c761bf5dbe06f6b0455bc7",
+  "openapi_sha256": "b5d1c6cd9873db67edc7d48843d73c6a6d72d428da892d2d22b943ab11a2207d",
+  "generated_types_sha256": "490dc1d8e856e75754d9edc38cfd21be5c55ede52926d9de2833b0aedc2302f1",
   "enum_snapshot_sha256": "d4f5ef79d8208fc9e32f086a11690e221db62e3b7f805bb367a3ef7a87f4275b",
   "sse_contract_version": "v2",
-  "generated_at": "2026-09-17T12:21:03.929469+00:00",
-  "baseline_commit": "87e9d0097b4ac96c5b0a89cdb58290304fd1584c"
+  "generated_at": "2026-09-18T14:15:53.953702+00:00",
+  "baseline_commit": "2723dbf19c2b9297422498e465e5073f40522a99"
 }
