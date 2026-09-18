@@ -1,12 +1,1 @@
-# Product UX Backlog
-
-This document tracks known UX debt, UI bugs, and visual improvements that were intentionally deferred during Phase I (Safety & Release).
-
-## Critical 
-- **Graphical Reasoning Visualization**: The current \ReasoningMap\ is tabular. When an interactive graphical view is built, we must implement a narrow collision-aware positioning strategy to ensure information cards NEVER overlap highlighted nodes.
-- **Evidence Provenance Highlighting**: Ensure exact spans from uploaded PDFs/documents are visually highlighted in the browser when an EvidenceCard is clicked.
-
-## Non-Critical / Polish
-- **Animations**: Smooth out state transitions between \ANALYZING\ and \READY\.
-- **Empty States**: Enhance empty states for "Case turns" with better copy or illustrative vectors.
-- **Accessibility**: Ensure screen readers announce SSE stream completion correctly.
+# Product Backlog`n`nThe following items are acknowledged but intentionally excluded from the Preliminary Release (R1) scope to maintain focus on canonical reasoning:`n`n- **OCR Support**: Processing raw image-based PDFs or handwritten notes.`n- **Interactive Graph**: A node-based visual exploration tool for the case map.`n- **Export**: PDF or Word generation of the Preliminary Assessment.`n- **Collaboration**: Multi-user editing or shared case workspaces.`n- **Authentication**: User accounts, login, or cloud sync profiles.`n- **Case Comparison**: Evaluating similarities between multiple user matters.`n- **Advanced Search**: Keyword or semantic search across the entire user case library.`n- **Expanded Corpus**: Full integration with all Indian legal codes beyond the current benchmark subset.
