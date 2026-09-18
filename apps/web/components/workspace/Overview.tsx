@@ -73,53 +73,70 @@ export function Overview({
 
       {/* 2. Preliminary Assessment */}
       {caseState.case_summary && (
-        <section className="bg-surface-raised border border-border-subtle rounded-xl p-6">
-          <h2 className="font-display text-lg font-medium mb-3 text-accent-brass">Preliminary Assessment</h2>
-          <div className="prose prose-invert max-w-none text-text-secondary leading-relaxed">
+        <section className="bg-surface-base border border-border-default rounded-lg p-6 relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-1 h-full bg-accent-brass opacity-50"></div>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="font-display text-xl font-medium text-text-primary">Preliminary Assessment</h2>
+            <span className="text-[11px] font-mono uppercase tracking-widest text-accent-brass/80 bg-accent-brass/10 px-2.5 py-1 rounded-sm border border-accent-brass/20">
+              Source-Grounded
+            </span>
+          </div>
+          <div className="prose prose-invert prose-p:text-text-secondary prose-p:leading-relaxed prose-p:text-[15px] prose-width">
             {caseState.case_summary}
           </div>
         </section>
       )}
 
-      {/* Original Intake */}
+      {/* Original Intake (Collapsed) */}
       {caseState.raw_intake && (
-        <section>
-          <h2 className="font-display text-xl font-medium mb-4">Original Intake</h2>
-          <div className="text-text-secondary leading-relaxed bg-surface-base p-6 rounded-xl border border-border-subtle">
-            {caseState.raw_intake}
-          </div>
+        <section className="border border-border-subtle rounded-lg bg-shell-secondary-alt overflow-hidden">
+          <details className="group">
+            <summary className="cursor-pointer px-4 py-3 text-sm font-medium text-text-secondary hover:text-text-primary flex items-center justify-between list-none">
+              View Original Intake
+              <span className="text-text-muted group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div className="px-4 pb-4 pt-1 text-sm text-text-muted leading-relaxed border-t border-border-subtle mt-2">
+              {caseState.raw_intake}
+            </div>
+          </details>
         </section>
       )}
 
       {/* 3 & 4. Supports / Weakens */}
       <div className="grid md:grid-cols-2 gap-6">
-        <section className="border border-border-subtle rounded-xl p-5 bg-shell-secondary-alt">
-          <h3 className="font-display text-md font-medium mb-4 text-semantic-success">Supports the Position</h3>
+        <section className="border-t-2 border-semantic-success/30 pt-4">
+          <h3 className="font-display text-lg font-medium mb-4 text-text-primary flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-semantic-success"></span>
+            Supports the Position
+          </h3>
           {supports.length ? (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {supports.map(arg => (
-                <li key={arg.id} className="text-sm">
-                  <span className="font-medium text-text-primary">{arg.claim}</span>
+                <li key={arg.id} className="text-[14px] leading-relaxed text-text-secondary">
+                  {arg.claim}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-text-muted">No supporting arguments identified.</p>
+            <p className="text-[14px] text-text-muted">No supporting arguments identified.</p>
           )}
         </section>
 
-        <section className="border border-border-subtle rounded-xl p-5 bg-shell-secondary-alt">
-          <h3 className="font-display text-md font-medium mb-4 text-semantic-error">Weakens or Uncertain</h3>
+        <section className="border-t-2 border-semantic-error/30 pt-4">
+          <h3 className="font-display text-lg font-medium mb-4 text-text-primary flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-semantic-error"></span>
+            Weakens or Uncertain
+          </h3>
           {weakens.length ? (
-            <ul className="space-y-3">
+            <ul className="space-y-4">
               {weakens.map(arg => (
-                <li key={arg.id} className="text-sm">
-                  <span className="font-medium text-text-primary">{arg.claim}</span>
+                <li key={arg.id} className="text-[14px] leading-relaxed text-text-secondary">
+                  {arg.claim}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-text-muted">No weakening arguments identified.</p>
+            <p className="text-[14px] text-text-muted">No weakening arguments identified.</p>
           )}
         </section>
       </div>
@@ -127,41 +144,41 @@ export function Overview({
       {/* 5 & 6. Relevant Law / Precedent */}
       <div className="grid md:grid-cols-2 gap-6">
         <section>
-          <h2 className="font-display text-lg font-medium mb-4">Relevant Law</h2>
-          <div className="rounded-xl border border-border-subtle divide-y divide-border-subtle bg-surface-base">
+          <h2 className="font-display text-lg font-medium mb-4 pb-2 border-b border-border-subtle">Relevant Law</h2>
+          <div className="flex flex-col gap-2">
             {statutes.length ? (
               statutes.map(auth => (
                 <button 
                   key={auth.id} 
-                  className="w-full text-left p-4 hover:bg-surface-raised transition-colors focus:outline-none focus:bg-surface-raised"
+                  className="w-full text-left p-3 rounded-lg hover:bg-surface-raised transition-colors focus-visible-ring group border border-transparent hover:border-border-subtle"
                   onClick={() => inspectSource({ type: "legal", id: auth.id, title: auth.title, citation: auth.citation, snippet: auth.provenance })}
                 >
-                  <div className="font-medium text-sm text-text-primary">{auth.citation || auth.title}</div>
-                  <div className="mt-1 text-xs text-text-secondary line-clamp-2">{auth.title !== auth.citation ? auth.title : ""}</div>
+                  <div className="font-medium text-[14px] text-text-primary group-hover:text-accent-brass transition-colors">{auth.citation || auth.title}</div>
+                  <div className="mt-1 text-[13px] text-text-secondary line-clamp-2 leading-relaxed">{auth.title !== auth.citation ? auth.title : ""}</div>
                 </button>
               ))
             ) : (
-              <div className="p-6 text-center text-sm text-text-muted">No statutory law identified.</div>
+              <div className="py-4 text-[14px] text-text-muted italic">No statutory law identified.</div>
             )}
           </div>
         </section>
 
         <section>
-          <h2 className="font-display text-lg font-medium mb-4">Relevant Precedent</h2>
-          <div className="rounded-xl border border-border-subtle divide-y divide-border-subtle bg-surface-base">
+          <h2 className="font-display text-lg font-medium mb-4 pb-2 border-b border-border-subtle">Relevant Precedent</h2>
+          <div className="flex flex-col gap-2">
             {precedents.length ? (
               precedents.map(auth => (
                 <button 
                   key={auth.id} 
-                  className="w-full text-left p-4 hover:bg-surface-raised transition-colors focus:outline-none focus:bg-surface-raised"
+                  className="w-full text-left p-3 rounded-lg hover:bg-surface-raised transition-colors focus-visible-ring group border border-transparent hover:border-border-subtle"
                   onClick={() => inspectSource({ type: "legal", id: auth.id, title: auth.title, citation: auth.citation, snippet: auth.provenance })}
                 >
-                  <div className="font-medium text-sm text-text-primary">{auth.title}</div>
-                  <div className="mt-1 text-xs text-text-secondary">{auth.court || "Unknown Court"} {'\u2022'} {auth.decision_date || "Unknown Date"}</div>
+                  <div className="font-medium text-[14px] text-text-primary group-hover:text-accent-brass transition-colors leading-snug">{auth.title}</div>
+                  <div className="mt-1.5 text-[12px] text-text-muted font-mono">{auth.court || "Unknown Court"} {'\u2022'} {auth.decision_date || "Unknown Date"}</div>
                 </button>
               ))
             ) : (
-              <div className="p-6 text-center text-sm text-text-muted">No precedent identified.</div>
+              <div className="py-4 text-[14px] text-text-muted italic">No precedent identified.</div>
             )}
           </div>
         </section>
@@ -171,19 +188,24 @@ export function Overview({
       <section>
         <h2 className="font-display text-lg font-medium mb-4">Missing Information</h2>
         {missingInfo.length ? (
-          <div className="space-y-3">
+          <div className="grid gap-3">
             {missingInfo.map(info => (
-              <div key={info.id} className="bg-surface-base border border-border-subtle border-dashed p-4 rounded-xl flex items-start gap-3">
-                <span className="text-semantic-missing text-lg">?</span>
+              <div key={info.id} className="bg-surface-base border-l-2 border-semantic-warning p-4 rounded-r-lg flex flex-col md:flex-row md:items-start justify-between gap-4">
                 <div>
-                  <p className="text-sm font-medium text-text-primary">{info.question}</p>
-                  <p className="text-xs text-text-muted mt-1">{info.reason}</p>
+                  <p className="text-[14px] font-medium text-text-primary mb-1">{info.question}</p>
+                  <p className="text-[13px] text-text-muted leading-relaxed">{info.reason}</p>
                 </div>
+                <button 
+                  className="shrink-0 text-[12px] font-medium text-semantic-warning hover:text-accent-brass-light transition-colors whitespace-nowrap self-start focus-visible-ring px-2 py-1 -mr-2"
+                  onClick={() => document.querySelector('textarea')?.focus()}
+                >
+                  Provide Info →
+                </button>
               </div>
             ))}
           </div>
         ) : (
-          <div className="p-6 text-center text-sm text-text-muted border border-border-subtle rounded-xl">
+          <div className="p-4 text-[14px] text-text-muted border border-border-subtle border-dashed rounded-lg">
             No critical missing information identified.
           </div>
         )}
@@ -195,14 +217,14 @@ export function Overview({
         {caseTurns.length ? (
           <div className="space-y-4">
             {caseTurns.map(turn => (
-              <div key={turn.id} className="bg-surface-base border border-border-subtle p-5 rounded-xl">
+              <div key={turn.id} className="bg-surface-base border border-border-subtle p-5 rounded-lg">
                 <h3 className="text-sm font-medium text-accent-brass mb-2">{turn.title}</h3>
                 <p className="text-sm text-text-secondary">{turn.legal_impact}</p>
               </div>
             ))}
           </div>
         ) : (
-          <div className="p-6 text-center text-sm text-text-muted border border-border-subtle rounded-xl">
+          <div className="p-6 text-center text-sm text-text-muted border border-border-subtle rounded-lg">
             No scenario sensitivities identified.
           </div>
         )}

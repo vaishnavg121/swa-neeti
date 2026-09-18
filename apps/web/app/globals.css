@@ -3,8 +3,8 @@
 @tailwind utilities;
 
 @layer base {
-  --color-shell-bg: #0B0B0C;
-  --color-shell-bg-alt: #0D0E10;
+  --color-shell-bg: #07110F;
+  --color-shell-bg-alt: #091311;
   --color-surface-base: #121318;
   --color-surface-raised: #15161B;
   --color-surface-document: #EAE2D3;
@@ -18,15 +18,15 @@
   --color-accent-brass: #C6A56A;
   --color-accent-brass-muted: #B99455;
   --color-accent-brass-light: #D2B77B;
-  --color-semantic-success: #6BAA7A;
+  --color-semantic-success: #7B9E87;
   --color-semantic-warning: #D4A843;
-  --color-semantic-error: #C05A5A;
+  --color-semantic-error: #8A3324;
   --color-semantic-evidence: #B8A43A;
-  --color-semantic-statute: #5A9E6E;
+  --color-semantic-statute: #7B9E87;
   --color-semantic-precedent: #8B6FAE;
   --color-semantic-analysis: #6BA3C8;
   --color-semantic-missing: #D4A843;
-  --color-semantic-contradiction: #C05A5A;
+  --color-semantic-contradiction: #8A3324;
   --color-semantic-uncertainty: #D4A843;
 
   --font-display: "Crimson Pro", Georgia, serif;
@@ -164,3 +164,9 @@
     to { opacity: 1; transform: translateY(0); }
   }
 }
+
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+body { overflow-x: hidden; width: 100%; }
+html { overflow-x: hidden; }

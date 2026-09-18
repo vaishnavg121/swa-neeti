@@ -10,7 +10,7 @@ export function Reasoning({ caseState }: { caseState: CaseState }) {
     <div className="p-6 max-w-5xl mx-auto pb-32">
       <h2 className="font-display text-xl font-medium mb-6">Reasoning Graph</h2>
       
-      <div className="mb-6 bg-shell-secondary-alt border border-border-subtle p-4 rounded-xl flex items-center justify-between">
+      <div className="mb-6 bg-shell-secondary-alt border border-border-subtle p-4 rounded-lg flex items-center justify-between">
          <p className="text-sm text-text-muted">Issue-Centered Reasoning Chains derived deterministically from canonical state.</p>
          <div className="flex gap-4">
              <div className="flex items-center gap-1.5 text-xs text-text-muted"><CheckCircle className="text-semantic-success"/> Supports</div>
@@ -20,13 +20,13 @@ export function Reasoning({ caseState }: { caseState: CaseState }) {
       </div>
 
       {issues.length === 0 ? (
-        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-xl">
+        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-lg">
           <p>No reasoning data available.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-10">
           {issues.map(issue => (
-            <div key={issue.issue_id} className="border border-border-subtle rounded-xl bg-surface-base overflow-hidden flex flex-col">
+            <div key={issue.issue_id} className="border border-border-subtle rounded-lg bg-surface-base overflow-hidden flex flex-col">
                <div className="bg-surface-raised border-b border-border-subtle p-5">
                  <h3 className="text-lg font-medium text-text-primary flex items-center gap-2">
                     <TreeStructure className="text-accent-brass" /> {issue.issue}

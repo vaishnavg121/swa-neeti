@@ -20,7 +20,7 @@ export function Facts({ caseState }: { caseState: CaseState }) {
   const getPresentationState = (fact: MaterialFact | FactVersion, isHistorical: boolean) => {
     if (isHistorical) return { label: "SUPERSEDED", color: "bg-border-subtle text-text-muted" };
     if ("status" in fact && fact.status === "disputed") return { label: "DISPUTED", color: "bg-semantic-error/10 text-semantic-error" };
-    if ("status" in fact && fact.status === "missing") return { label: "UNKNOWN", color: "bg-semantic-missing/10 text-semantic-missing" };
+    if ("status" in fact && fact.status === "missing") return { label: "UNKNOWN", color: "bg-semantic-warning/10 text-semantic-warning" };
     
     // Check if source looks like user intake or evidence
     const sourceLower = ("source_type" in fact ? fact.source_type : fact.source_text).toLowerCase();
@@ -50,14 +50,14 @@ export function Facts({ caseState }: { caseState: CaseState }) {
           const state = getPresentationState(fact, false);
           
           return (
-            <div key={fact.id} className="border border-border-subtle rounded-xl bg-surface-base overflow-hidden">
+            <div key={fact.id} className="border border-border-subtle rounded-lg bg-surface-base overflow-hidden">
               <div className="p-4 flex gap-4 items-start">
-                <span className={`px-2 py-1 rounded text-[10px] font-bold tracking-widest shrink-0 ${state.color}`}>
+                <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${state.color}`}>
                   {state.label}
                 </span>
                 <div className="flex-1">
-                  <p className="text-sm font-medium text-text-primary mb-1">{fact.statement}</p>
-                  <p className="text-xs text-text-muted">Source: {fact.source_text}</p>
+                  <p className="text-[14px] font-medium text-text-primary mb-1">{fact.statement}</p>
+                  <p className="text-[13px] text-text-muted">Source: {fact.source_text}</p>
                 </div>
                 {versions.length > 0 && (
                   <button 
@@ -74,12 +74,12 @@ export function Facts({ caseState }: { caseState: CaseState }) {
                   <h4 className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">Revision History</h4>
                   {versions.map((v, idx) => (
                     <div key={v.version_id || idx} className="flex gap-4 items-start opacity-70">
-                      <span className={`px-2 py-1 rounded text-[10px] font-bold tracking-widest shrink-0 ${getPresentationState(v, true).color}`}>
+                      <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${getPresentationState(v, true).color}`}>
                         SUPERSEDED
                       </span>
                       <div>
                         <p className="text-sm text-text-secondary strike-through mb-1 line-through">{v.statement}</p>
-                        <p className="text-xs text-text-muted">Source: {v.source_type}</p>
+                        <p className="text-[13px] text-text-muted">Source: {v.source_type}</p>
                       </div>
                     </div>
                   ))}
@@ -90,24 +90,24 @@ export function Facts({ caseState }: { caseState: CaseState }) {
         })}
 
         {missing.map(fact => {
-          const state = { label: "UNKNOWN", color: "bg-semantic-missing/10 text-semantic-missing" };
+          const state = { label: "UNKNOWN", color: "bg-semantic-warning/10 text-semantic-warning" };
           return (
-            <div key={fact.id} className="border border-border-subtle border-dashed rounded-xl bg-surface-base/50 p-4 flex gap-4 items-start">
-              <span className={`px-2 py-1 rounded text-[10px] font-bold tracking-widest shrink-0 ${state.color}`}>
+            <div key={fact.id} className="border border-border-subtle border-dashed rounded-lg bg-surface-base/50 p-4 flex gap-4 items-start">
+              <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${state.color}`}>
                 {state.label}
               </span>
               <div className="flex-1">
-                <p className="text-sm font-medium text-text-primary mb-1">
+                <p className="text-[14px] font-medium text-text-primary mb-1">
                   {fact.question}
                 </p>
-                <p className="text-xs text-text-muted">Reason: {fact.reason}</p>
+                <p className="text-[13px] text-text-muted">Reason: {fact.reason}</p>
               </div>
             </div>
           );
         })}
 
         {facts.length === 0 && missing.length === 0 && (
-          <div className="p-12 text-center text-text-muted border border-border-subtle rounded-xl">
+          <div className="p-12 text-center text-text-muted border border-border-subtle rounded-lg">
             <p>No facts have been established or identified as missing yet.</p>
           </div>
         )}

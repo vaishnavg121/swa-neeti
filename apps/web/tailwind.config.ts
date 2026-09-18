@@ -34,19 +34,20 @@ export default {
           "brass-light": "#DAC187",
         },
         semantic: {
-          success: "#10B981", // restrained emerald
-          warning: "#F59E0B", // muted amber
-          error: "#F43F5E", // restrained rose
+          success: "#7B9E87", // Sage (supportive/positive)
+          warning: "#D4A843", // restrained amber
+          error: "#8A3324", // Oxblood (adverse/disputed/error)
           info: "#6BA3C8", // desaturated cool accent
+          mist: "#9CA3AF", // Mist (muted metadata)
           
           // Legacy mapping
-          evidence: "#C5A15B",
-          statute: "#10B981",
+          evidence: "#C5A15B", // Brass
+          statute: "#7B9E87", // Sage
           precedent: "#6BA3C8",
           analysis: "#6BA3C8",
-          missing: "#F59E0B",
-          contradiction: "#F43F5E",
-          uncertainty: "#F59E0B",
+          missing: "#D4A843",
+          contradiction: "#8A3324",
+          uncertainty: "#D4A843",
         },
       },
       fontFamily: {

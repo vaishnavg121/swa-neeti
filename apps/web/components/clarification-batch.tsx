@@ -20,7 +20,7 @@ export function ClarificationBatch({ questions, onSubmitBatch, loading }: Clarif
 
   const answeredCount = Object.keys(answers).length;
   const totalCount = questions.length;
-  const progress = Math.round((answeredCount / totalCount) * 100);
+  
 
   function handleAnswer(questionId: string, answer: string) {
     setAnswers((prev) => ({ ...prev, [questionId]: answer }));
@@ -44,14 +44,14 @@ export function ClarificationBatch({ questions, onSubmitBatch, loading }: Clarif
   };
 
   return (
-    <div className="bg-surface-raised border border-semantic-missing/30 rounded-base overflow-hidden mb-8">
-      <div className="bg-semantic-missing/10 border-b border-semantic-missing/20 px-6 py-4 flex items-center justify-between">
+    <div className="bg-surface-raised border border-semantic-warning/30 rounded-base overflow-hidden mb-8">
+      <div className="bg-semantic-warning/10 border-b border-semantic-warning/20 px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="bg-semantic-missing text-shell-bg p-1.5 rounded-full">
+          <div className="bg-semantic-warning text-shell-bg p-1.5 rounded-full">
             <Question weight="bold" />
           </div>
           <div>
-            <h3 className="font-display font-semibold text-semantic-missing text-lg">Information Needed</h3>
+            <h3 className="font-display font-semibold text-semantic-warning text-lg">Information Needed</h3>
             <p className="text-sm text-text-muted">Answer what you know. You can leave anything uncertain.</p>
           </div>
         </div>

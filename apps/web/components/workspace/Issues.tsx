@@ -11,19 +11,19 @@ export function Issues({ caseState }: { caseState: CaseState }) {
       <h2 className="font-display text-xl font-medium mb-6">Legal Issues</h2>
 
       {issues.length === 0 ? (
-        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-xl">
+        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-lg">
           <p>No legal issues have been analyzed yet.</p>
         </div>
       ) : (
         <div className="flex flex-col gap-8">
           {issues.map(issue => (
-            <div key={issue.issue_id} className="border border-border-subtle rounded-xl bg-surface-base overflow-hidden">
+            <div key={issue.issue_id} className="border border-border-subtle rounded-lg bg-surface-base overflow-hidden">
               <div className="bg-surface-raised border-b border-border-subtle p-5">
                 <div className="flex justify-between items-start mb-3">
                   <h3 className="text-lg font-medium text-text-primary flex items-center gap-2">
                     <Scales className="text-accent-brass" /> {issue.issue}
                   </h3>
-                  <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full ${
+                  <span className={`px-2.5 py-1 text-[11px] font-bold uppercase tracking-widest rounded-full ${
                     issue.preliminary_assessment.toLowerCase().includes("favorable") || issue.preliminary_assessment.toLowerCase().includes("strong")
                       ? "bg-semantic-success/10 text-semantic-success border border-semantic-success/20"
                       : "bg-surface-base text-text-secondary border border-border-subtle"
@@ -40,7 +40,7 @@ export function Issues({ caseState }: { caseState: CaseState }) {
                   <ul className="space-y-2">
                     {issue.applicable_principles?.map((p, idx) => (
                       <li key={idx} className="text-sm text-text-secondary flex items-start gap-2">
-                        <span className="text-border-strong mt-1">•</span>
+                        <span className="text-border-default mt-1">•</span>
                         <span>{p}</span>
                       </li>
                     )) || <li className="text-sm text-text-muted italic">None identified</li>}
@@ -64,7 +64,7 @@ export function Issues({ caseState }: { caseState: CaseState }) {
                     ))}
                     {issue.unresolved_facts?.map((f, idx) => (
                       <li key={idx} className="text-sm text-text-secondary flex items-start gap-2">
-                        <WarningCircle className="text-semantic-missing mt-0.5 shrink-0" />
+                        <WarningCircle className="text-semantic-warning mt-0.5 shrink-0" />
                         <span>{f}</span>
                       </li>
                     ))}
@@ -98,7 +98,7 @@ export function Issues({ caseState }: { caseState: CaseState }) {
                   <ul className="space-y-2">
                     {issue.research_gaps?.map((gap, idx) => (
                       <li key={idx} className="text-sm text-text-secondary flex items-start gap-2">
-                        <span className="text-border-strong mt-1">•</span>
+                        <span className="text-border-default mt-1">•</span>
                         <span>{gap}</span>
                       </li>
                     )) || (

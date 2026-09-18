@@ -77,7 +77,7 @@ export function DocumentWorkspace({ caseId, caseState }: { caseId: string | null
   }
 
   if (!caseId) return (
-    <section className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-5">
+    <section className="rounded-lg border border-dashed border-border-subtle bg-surface-base/50 p-5">
       <FileText className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
       <p className="text-sm font-medium text-text-secondary">Documents and evidence</p>
       <p className="mt-2 text-sm text-text-muted">Start a case first, then attach PDF, text, or Markdown evidence to that case only.</p>
@@ -85,7 +85,7 @@ export function DocumentWorkspace({ caseId, caseState }: { caseId: string | null
   );
 
   return (
-    <section className="rounded-xl border border-border-default bg-surface-base p-5 h-full">
+    <section className="rounded-lg border border-border-default bg-surface-base p-5 h-full">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-brass">Case evidence</p>

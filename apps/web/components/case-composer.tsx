@@ -125,7 +125,7 @@ export function CaseComposer({
 
   if (!caseId) {
     return (
-      <section className="rounded-xl border border-border-default bg-surface-base p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)]" aria-labelledby="composer-heading">
+      <section className="rounded-lg border border-border-default bg-surface-base p-6 shadow-[0_20px_50px_rgba(0,0,0,0.5)]" aria-labelledby="composer-heading">
         <div className="mb-5">
           <p id="composer-heading" className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-brass">
             New case
@@ -214,7 +214,7 @@ export function CaseComposer({
   const selectedIntentObj = INTENTS.find(i => i.id === intent);
 
   return (
-    <section className="rounded-xl border border-border-default bg-surface-base p-5" aria-labelledby="composer-heading">
+    <section className="rounded-lg border border-border-default bg-surface-base p-5" aria-labelledby="composer-heading">
       {activeQuestion && (
         <div className="mb-4 p-3 rounded-lg border border-semantic-missing/30 bg-semantic-missing/5">
           <div className="flex items-start justify-between gap-3">
@@ -306,26 +306,23 @@ export function CaseComposer({
           />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition disabled:opacity-50"
-            disabled={loading}
+          <label
             aria-label="Attach files"
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-base border border-border-subtle bg-surface-raised text-sm font-medium text-text-secondary hover:border-accent-brass/50 hover:bg-accent-brass/5 hover:text-accent-brass transition cursor-pointer ${loading ? 'opacity-50 pointer-events-none' : ''}`}
           >
             <Paperclip className="h-4 w-4" />
             <span>Attach</span>
-          </button>
-          <input
-            data-testid="composer-file-input"
-            ref={fileInputRef}
-            type="file"
-            multiple
-            accept={accepted}
-            className="hidden"
-            onChange={handleFileSelect}
-            disabled={loading}
-          />
+            <input
+              id="composer-file-input"
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={accepted}
+              className="hidden"
+              onChange={handleFileSelect}
+              disabled={loading}
+            />
+          </label>
           {files.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap">
               {files.map((file, index) => (

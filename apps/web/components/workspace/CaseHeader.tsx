@@ -16,7 +16,7 @@ export function CaseHeader({ caseState, analyzing }: { caseState: CaseState, ana
     badgeClasses = "bg-border-subtle/50 text-text-muted border-border-subtle";
   } else if (isNeedsClarification) {
     badgeText = "Needs Information";
-    badgeClasses = "bg-semantic-missing/10 text-semantic-missing border-semantic-missing/20";
+    badgeClasses = "bg-semantic-warning/10 text-semantic-warning border-semantic-warning/20";
   }
 
   return (
@@ -24,7 +24,7 @@ export function CaseHeader({ caseState, analyzing }: { caseState: CaseState, ana
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
           <h1 className="font-display text-2xl font-medium tracking-tight">Case Workspace</h1>
-          <span className={`text-[10px] font-semibold uppercase tracking-widest px-2.5 py-1 rounded-full border ${badgeClasses}`}>
+          <span className={`text-[11px] font-semibold uppercase tracking-widest px-2.5 py-1 rounded-full border ${badgeClasses}`}>
             {badgeText}
           </span>
         </div>

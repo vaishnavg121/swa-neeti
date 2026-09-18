@@ -57,7 +57,7 @@ export default function NewCase() {
           </p>
         </div>
 
-        <div className="bg-surface-raised border border-border-subtle rounded-xl p-2 relative focus-within:border-accent-brass/50 transition-colors">
+        <div className="bg-surface-raised border border-border-subtle rounded-lg p-2 relative focus-within:border-accent-brass/50 transition-colors">
           <textarea
             value={intake}
             onChange={(e) => {

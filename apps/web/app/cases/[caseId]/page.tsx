@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState } from "react";
 import { 
-  FileText, ListChecks, Scales, BookOpen, 
+  ListChecks, Scales, BookOpen, 
   Files, ShieldCheck, ArrowLeft,
   Info, TreeStructure
 } from "@phosphor-icons/react";
@@ -83,18 +83,18 @@ export default function CaseWorkspacePage({ params }: { params: Promise<{ caseId
 
   return (
     <SourceInspectorProvider>
-      <div className="flex h-screen overflow-hidden bg-shell-base font-sans">
+      <div className="flex flex-col lg:flex-row h-screen overflow-hidden bg-shell-bg font-sans">
         
-        {/* Left Navigation */}
-        <nav className="w-64 border-r border-border-subtle bg-surface-base flex flex-col shrink-0">
-          <div className="p-4 border-b border-border-subtle">
-            <Link href="/cases" className="text-text-muted hover:text-text-primary flex items-center gap-2 text-sm font-medium">
+        {/* Left/Top Navigation */}
+        <nav className="w-full lg:w-64 border-b lg:border-b-0 lg:border-r border-border-subtle bg-surface-base flex lg:flex-col shrink-0 z-10">
+          <div className="hidden lg:flex p-4 border-b border-border-subtle">
+            <Link href="/cases" className="text-text-muted hover:text-text-primary flex items-center gap-2 text-sm font-medium transition-colors">
               <ArrowLeft size={16} /> Back to Cases
             </Link>
           </div>
           
-          <div className="p-4 flex flex-col gap-1 flex-1 overflow-y-auto">
-            <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest mb-2 mt-2">Workspace</h3>
+          <div className="flex lg:flex-col gap-1 lg:p-4 overflow-x-auto lg:overflow-y-auto lg:overflow-x-hidden no-scrollbar px-2 py-2">
+            <h3 className="hidden lg:block text-xs font-bold text-text-muted uppercase tracking-widest mb-2 mt-2 px-2">Workspace</h3>
             <NavItem active={activeTab === "overview"} onClick={() => setActiveTab("overview")} icon={<Info />} label="Overview" />
             <NavItem active={activeTab === "facts"} onClick={() => setActiveTab("facts")} icon={<ListChecks />} label="Facts" count={caseState.established_facts?.length} />
             <NavItem active={activeTab === "issues"} onClick={() => setActiveTab("issues")} icon={<ShieldCheck />} label="Issues" count={caseState.legal_issues?.length} />
@@ -106,7 +106,7 @@ export default function CaseWorkspacePage({ params }: { params: Promise<{ caseId
         </nav>
 
         {/* Main Content Area */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-shell-bg">
+        <main className="flex-1 flex flex-col min-w-0 overflow-y-auto bg-shell-bg relative">
           <CaseHeader caseState={caseState} analyzing={analyzing} />
           
           {error && (
@@ -136,18 +136,18 @@ function NavItem({ active, onClick, icon, label, count }: { active: boolean, onC
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+      className={`shrink-0 lg:w-full flex items-center justify-between px-3 py-2 lg:py-2.5 rounded-lg text-sm font-medium transition-colors ${
         active 
           ? "bg-surface-raised text-accent-brass border border-accent-brass/20 shadow-sm" 
           : "text-text-secondary hover:bg-shell-secondary hover:text-text-primary border border-transparent"
       }`}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 lg:gap-3">
         <span className={active ? "text-accent-brass" : "text-text-muted"}>{icon}</span>
         {label}
       </div>
       {count !== undefined && count > 0 && (
-        <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-full ${active ? "bg-accent-brass/10 text-accent-brass" : "bg-shell-secondary text-text-muted"}`}>
+        <span className={`hidden lg:inline-flex ml-2 lg:ml-0 text-[11px] font-mono px-1.5 py-0.5 rounded-full ${active ? "bg-accent-brass/10 text-accent-brass" : "bg-shell-secondary-alt text-text-muted"}`}>
           {count}
         </span>
       )}

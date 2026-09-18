@@ -67,11 +67,17 @@ export function SourceInspector() {
 
       {/* Inspector Panel */}
       <aside 
-        className={`fixed top-0 right-0 h-full z-50 w-full sm:w-[400px] lg:w-80 border-l border-border-subtle bg-surface-base flex flex-col transition-transform duration-300 lg:relative lg:translate-x-0 ${
-          isOpen ? "translate-x-0" : "translate-x-full lg:hidden"
-        }`}
+        className={`fixed z-50 flex flex-col bg-surface-base border-border-subtle transition-transform duration-300
+          bottom-0 left-0 w-full h-[80vh] rounded-t-2xl border-t lg:border-t-0 lg:rounded-none
+          lg:relative lg:top-auto lg:right-auto lg:bottom-auto lg:left-auto lg:w-80 lg:h-full lg:border-l
+          ${
+            isOpen 
+              ? "translate-y-0 lg:translate-y-0 lg:translate-x-0" 
+              : "translate-y-full lg:translate-y-0 lg:hidden"
+          }
+        `}
       >
-        <div className="p-4 border-b border-border-subtle flex justify-between items-center bg-surface-raised shrink-0">
+        <div className="p-4 border-b border-border-subtle flex justify-between items-center bg-surface-raised shrink-0 rounded-t-2xl lg:rounded-none">
           <h2 className="font-display text-md font-medium text-text-primary">Source Inspector</h2>
           <button onClick={handleClose} className="text-text-muted hover:text-text-primary p-1 rounded-md hover:bg-shell-secondary-alt transition-colors">
             <X size={16} />

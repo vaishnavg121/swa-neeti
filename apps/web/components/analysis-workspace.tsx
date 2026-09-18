@@ -28,7 +28,7 @@ export function AnalysisWorkspace({ caseState }: AnalysisWorkspaceProps) {
 
   if (!caseState) {
     return (
-      <section className="rounded-xl border border-border-subtle bg-surface-base/50 p-10 text-center">
+      <section className="rounded-lg border border-border-subtle bg-surface-base/50 p-10 text-center">
         <Scales className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
         <p className="text-sm text-text-muted">Your structured case analysis will appear here after you begin.</p>
       </section>
@@ -36,7 +36,7 @@ export function AnalysisWorkspace({ caseState }: AnalysisWorkspaceProps) {
   }
 
   return (
-    <section className="rounded-xl border border-border-default bg-surface-base overflow-hidden">
+    <section className="rounded-lg border border-border-default bg-surface-base overflow-hidden">
       <div className="border-b border-border-subtle px-5 pt-5 pb-0 bg-surface-raised/30">
         <div className="mt-2 -mb-px flex gap-4 overflow-auto scrollbar-hide">
           {tabs.map((item) => (
@@ -78,7 +78,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
         </div>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <div className="bg-semantic-success/5 border border-semantic-success/20 rounded-xl p-5">
+          <div className="bg-semantic-success/5 border border-semantic-success/20 rounded-lg p-5">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-semantic-success mb-4">
               <CheckCircle weight="fill" /> What supports your position
             </h4>
@@ -91,7 +91,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
             </ul>
           </div>
 
-          <div className="bg-semantic-missing/5 border border-semantic-missing/20 rounded-xl p-5">
+          <div className="bg-semantic-missing/5 border border-semantic-missing/20 rounded-lg p-5">
             <h4 className="flex items-center gap-2 text-sm font-semibold text-semantic-missing mb-4">
               <Warning weight="fill" /> What weakens it / is unclear
             </h4>
@@ -193,7 +193,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
         {(caseState.legal_issues ?? []).map((issue) => {
           const argumentsForIssue = (caseState.legal_arguments ?? [])?.filter((item) => item.issue_id === issue.id) ?? [];
           return (
-            <article key={issue.id} className="border border-border-subtle bg-surface-raised/50 rounded-xl p-4">
+            <article key={issue.id} className="border border-border-subtle bg-surface-raised/50 rounded-lg p-4">
               <p className="text-sm font-semibold text-text-primary">{issue.category}</p>
               {argumentsForIssue.map((item) => (
                 <div key={item.id} className="mt-3 border-l-2 border-border-subtle pl-3">
@@ -210,7 +210,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
           );
         })}
         {((caseState.material_fact_analyses ?? [])?.length ?? 0) > 0 && (
-          <article className="border border-semantic-missing/30 bg-semantic-missing/5 rounded-xl p-4">
+          <article className="border border-semantic-missing/30 bg-semantic-missing/5 rounded-lg p-4">
             <p className="text-sm font-semibold text-semantic-missing">Key uncertainties</p>
             {(caseState.material_fact_analyses ?? []).map((item) => (
               <p key={item.id} className="mt-2 text-sm text-text-secondary">
@@ -220,7 +220,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
           </article>
         )}
         {caseState.contradictions?.map((item) => (
-          <article key={item.id} className="border border-semantic-error/30 bg-semantic-error/5 rounded-xl p-4">
+          <article key={item.id} className="border border-semantic-error/30 bg-semantic-error/5 rounded-lg p-4">
             <p className="text-sm font-medium text-semantic-error">Potential inconsistency</p>
             <p className="mt-1 text-sm text-text-secondary">{item.description}</p>
             <p className="mt-1 text-xs text-text-muted">{item.explanation}</p>
@@ -281,7 +281,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
   if (tab === "Sources") {
     if (!(caseState.retrieved_authorities ?? [])?.length) {
       return (
-        <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-8">
+        <div className="rounded-lg border border-dashed border-border-subtle bg-surface-base/50 p-8">
           <Scales className="mx-auto h-10 w-10 text-text-muted/30 mb-3" aria-hidden="true" />
           <p className="text-sm font-medium text-text-secondary">Authoritative legal research has not yet been run.</p>
           <p className="mt-2 text-sm leading-6 text-text-muted">This workspace never fabricates statutes, cases, or citations.</p>
@@ -309,7 +309,7 @@ function TabContent({ tab, caseState }: { tab: Tab; caseState: CaseState }) {
 
 function Empty({ text }: { text: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-border-subtle bg-surface-base/50 p-8 text-center">
+    <div className="rounded-lg border border-dashed border-border-subtle bg-surface-base/50 p-8 text-center">
       <Info className="mx-auto h-8 w-8 text-text-muted/30 mb-2" aria-hidden="true" />
       <p className="text-sm text-text-muted">{text}</p>
     </div>

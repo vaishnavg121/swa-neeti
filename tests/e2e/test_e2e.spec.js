@@ -38,7 +38,7 @@ test.describe('Swa.Neeti E2E Browser Acceptance', () => { test.describe.configur
     const testFilePath = 'test_evidence.txt';
     fs.writeFileSync(testFilePath, 'This is a test evidence document.');
     
-    const fileInput = page.getByTestId('composer-file-input');
+    const fileInput = page.getByLabel('Attach files');
     if (await fileInput.count() > 0) {
       await fileInput.setInputFiles(testFilePath);
       await expect(page.locator('text=test_evidence.txt')).toBeVisible({ timeout: 10000 });

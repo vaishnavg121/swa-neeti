@@ -124,7 +124,7 @@ export function InlineResearchPanel({ events, active, error, className = "" }: I
   }
 
   return (
-    <section className={`rounded-xl border border-border-default bg-surface-base ${className}`}>
+    <section className={`rounded-lg border border-border-default bg-surface-base ${className}`}>
       <div className="border-b border-border-subtle px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold uppercase tracking-[0.18em] text-accent-brass">

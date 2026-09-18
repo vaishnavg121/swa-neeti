@@ -96,7 +96,7 @@ export default function CasesDashboard() {
                   <div className="flex items-start justify-between">
                     <div className="max-w-2xl">
                       <div className="flex items-center gap-3 mb-2">
-                        <span className={`text-[10px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border ${c.status === 'needs_clarification' ? 'bg-semantic-missing/10 border-semantic-missing/20 text-semantic-missing' : 'bg-semantic-success/10 border-semantic-success/20 text-semantic-success'}`}>
+                        <span className={`text-[11px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border ${c.status === 'needs_clarification' ? 'bg-semantic-warning/10 border-semantic-warning/20 text-semantic-warning' : 'bg-semantic-success/10 border-semantic-success/20 text-semantic-success'}`}>
                           {c.status === 'needs_clarification' ? 'Needs Information' : 'Research Complete'}
                         </span>
                         <span className="text-xs text-text-muted font-mono">Rev {c.revision}</span>
@@ -114,8 +114,8 @@ export default function CasesDashboard() {
                           Last updated recently
                         </div>
                         {c.status === 'needs_clarification' && (
-                          <div className="flex items-center gap-1.5 text-semantic-missing">
-                            <span className="w-1.5 h-1.5 rounded-full bg-semantic-missing"></span>
+                          <div className="flex items-center gap-1.5 text-semantic-warning">
+                            <span className="w-1.5 h-1.5 rounded-full bg-semantic-warning"></span>
                             Action required
                           </div>
                         )}

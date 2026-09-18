@@ -38,7 +38,7 @@ export function Sources({ caseState }: { caseState: CaseState }) {
           <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
             <BookOpen className="text-accent-brass" size={20} /> Statutes & Provisions
           </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-xl bg-surface-base">
+          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
             {statutes.length === 0 ? (
               <div className="p-6 text-sm text-text-muted">No statutory sources identified.</div>
             ) : (
@@ -61,7 +61,7 @@ export function Sources({ caseState }: { caseState: CaseState }) {
           <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
             <Scales className="text-accent-brass" size={20} /> Precedents & Judgments
           </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-xl bg-surface-base">
+          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
             {judgments.length === 0 ? (
               <div className="p-6 text-sm text-text-muted">No case precedents identified.</div>
             ) : (
@@ -87,7 +87,7 @@ export function Sources({ caseState }: { caseState: CaseState }) {
           <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
             <FileText className="text-accent-brass" size={20} /> Factual Evidence
           </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-xl bg-surface-base">
+          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
             {loading ? (
               <div className="p-6 text-sm text-text-muted">Loading evidence...</div>
             ) : documents.length === 0 ? (

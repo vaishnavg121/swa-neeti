@@ -34,7 +34,7 @@ export function Evidence({ caseId }: { caseId: string }) {
   }
 
   if (error) {
-    return <div className="p-12 text-center text-semantic-error bg-semantic-error/10 rounded-xl max-w-5xl mx-auto my-6">{error}</div>;
+    return <div className="p-12 text-center text-semantic-error bg-semantic-error/10 rounded-lg max-w-5xl mx-auto my-6">{error}</div>;
   }
 
   return (
@@ -42,7 +42,7 @@ export function Evidence({ caseId }: { caseId: string }) {
       <h2 className="font-display text-xl font-medium mb-6">Factual Evidence</h2>
 
       {documents.length === 0 ? (
-        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-xl">
+        <div className="p-12 text-center text-text-muted border border-border-subtle rounded-lg">
           <p>No documents have been provided as evidence.</p>
         </div>
       ) : (
@@ -51,13 +51,13 @@ export function Evidence({ caseId }: { caseId: string }) {
             const docCards = cards.filter(c => c.document_id === doc.document_id);
             
             return (
-              <div key={doc.document_id} className="border border-border-subtle rounded-xl bg-surface-base overflow-hidden">
+              <div key={doc.document_id} className="border border-border-subtle rounded-lg bg-surface-base overflow-hidden">
                 <div className="bg-surface-raised border-b border-border-subtle p-4 flex gap-4 items-center">
                   <div className="w-10 h-10 rounded bg-shell-secondary-alt flex items-center justify-center shrink-0">
                     <FileText className="text-accent-brass" size={24} weight="duotone" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h3 className="text-sm font-medium text-text-primary truncate">{doc.original_filename}</h3>
+                    <h3 className="text-[14px] font-medium text-text-primary truncate">{doc.original_filename}</h3>
                     <p className="text-xs text-text-muted uppercase tracking-wider mt-0.5">
                       {doc.extraction_status} • {doc.inspection_status}
                     </p>
@@ -87,11 +87,11 @@ export function Evidence({ caseId }: { caseId: string }) {
                                   color = "bg-shell-secondary-alt text-text-secondary border-border-subtle";
                                 } else if (rel === "unclear") {
                                   Icon = Question;
-                                  color = "bg-semantic-missing/10 text-semantic-missing border-semantic-missing/20";
+                                  color = "bg-semantic-warning/10 text-semantic-warning border-semantic-warning/20";
                                 }
                                 
                                 return (
-                                  <span key={idx} className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-widest border flex items-center gap-1 ${color}`}>
+                                  <span key={idx} className={`px-2 py-1 rounded text-[11px] font-bold uppercase tracking-widest border flex items-center gap-1 ${color}`}>
                                     <Icon weight="bold" /> {rel}
                                   </span>
                                 );

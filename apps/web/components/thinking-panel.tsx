@@ -72,7 +72,7 @@ export function ThinkingPanel({ events, active, error }: Props) {
   const terminal = dedupedEvents.at(-1)?.type === "analysis_completed";
 
   return (
-    <aside className="rounded-2xl border border-slate-800 bg-slate-950/75 p-5 flex flex-col h-full max-h-[240px] md:max-h-[300px] lg:max-h-[340px]">
+    <aside className="rounded-lg border border-slate-800 bg-slate-950/75 p-5 flex flex-col h-full max-h-[240px] md:max-h-[300px] lg:max-h-[340px]">
       <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-300">

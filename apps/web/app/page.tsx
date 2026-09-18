@@ -4,9 +4,9 @@ import Link from "next/link";
 import { ArrowRight } from "@phosphor-icons/react/dist/ssr";
 import { 
   BalanceScales, 
-  DocumentStack,
-  ReasoningNetwork,
-  SupremeCourtGeometry
+  
+  
+  
 } from "@/components/visuals/justice-vectors";
 
 export default function LandingPage() {
