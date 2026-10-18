@@ -255,7 +255,7 @@ export function Overview({
           <div className="flex justify-between items-center mb-4">
             <h2 className="font-display text-lg font-medium">Research Activity</h2>
             <div className="text-xs text-text-muted uppercase tracking-wider bg-shell-secondary-alt px-3 py-1 rounded-full border border-border-subtle">
-              Status: {analyzing ? "Analyzing" : "Complete"}
+              Status: {analyzing ? "Analyzing" : (caseState.status as string) === "failed" ? "Failed" : (caseState.status as string) === "interrupted" ? "Interrupted" : (caseState.status as string) === "partial" ? "Partial" : caseState.status === "needs_clarification" ? "Needs Information" : "Complete"}
             </div>
           </div>
           <div className="bg-shell-bg border border-border-subtle rounded-lg p-4 font-mono text-xs text-text-secondary h-48 overflow-y-auto flex flex-col gap-2">

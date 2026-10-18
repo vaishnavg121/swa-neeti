@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel
 
@@ -690,7 +691,12 @@ async def run_research_loop(
                 status = C1Status.CORPUS_COVERAGE_GAP
             elif qs == ResearchQuestionStatus.EXHAUSTED:
                 status = C1Status.INSUFFICIENT
-            c1_questions.append(C1Question(issue_id=q.issue_id, text=q.question, status=status))
+            # plan.questions carry issue_id as a string (e.g. 'issue-1'); C1Question requires a UUID.
+            try:
+                _issue_id = UUID(q.issue_id) if q.issue_id else uuid4()
+            except (ValueError, AttributeError, TypeError):
+                _issue_id = uuid5(NAMESPACE_URL, str(q.issue_id))
+            c1_questions.append(C1Question(issue_id=_issue_id, text=q.question, status=status))
             
         # Get actual capabilities from retrieval tool if possible, else mock basic capability
         # In actual system, we inject the corpus capabilities

@@ -88,7 +88,7 @@ async def test_routed_analysis_contract():
     assert len(router.call_records) > 0
     record = router.call_records[0]
     assert record.status == "SUCCESS"
-    assert record.role == ModelRole.ISSUE_SPOTTING # Due to intake parsing being first
+    assert record.role == ModelRole.FACT_EXTRACTION  # Intake extraction routes to FACT_EXTRACTION
     
     # ModelCallRecord MUST NOT contain structured_data
     assert not hasattr(record, "structured_data")

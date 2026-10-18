@@ -44,7 +44,7 @@ class ModelProfile(BaseModel):
     timeout_pool: float = 15.0
     max_attempts: int = 3
     temperature: float = 0.0
-    max_output_tokens: int = 1000
+    max_output_tokens: int = 4096
     enabled: bool = True
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -82,7 +82,11 @@ class ModelCallRecord(BaseModel):
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
     validation_status: str
+    finish_reason: Optional[str] = None
+    truncated: bool = False
     repair_policy: Optional[StructuredOutputRepairPolicy] = None
+    timeout_seconds: Optional[float] = None
+    failure_reason: Optional[str] = None
 
 class ProviderResponse(BaseModel):
     raw_content: str
@@ -93,3 +97,5 @@ class ProviderResponse(BaseModel):
     output_tokens: Optional[int] = None
     provider_id: str
     model_id: str
+    finish_reason: Optional[str] = None
+    truncated: bool = False

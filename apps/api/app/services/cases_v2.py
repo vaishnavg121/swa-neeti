@@ -1,8 +1,11 @@
 import json
+import logging
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 from typing import Optional
+
+logger = logging.getLogger("app.services.cases_v2")
 
 from app.agent.graph import event, execute_analysis
 from app.agent.research import RestrictedLegalRetrievalTool
@@ -129,6 +132,10 @@ class CaseApplicationService:
 
         legacy_state = await self.get(case_id)
         
+        # Tag the routed provider so every model call record is stamped with the run id
+        if hasattr(self.provider, "set_analysis_run_id"):
+            self.provider.set_analysis_run_id(run_id)
+        
         try:
             async for chunk in execute_analysis(
                 legacy_state,
@@ -147,8 +154,8 @@ class CaseApplicationService:
             yield event(StreamEventType.ANALYSIS_COMPLETED, "Analysis", "Analysis completed", "The analysis has finished successfully.", state=await self.get(case_id))
         except Exception as e:
             self.repository.complete_analysis_run(run_id, "FAILED")
-            
-            with open("C:\\Users\\gvnag\\Documents\\ChatGPT\\Swa.Neeti\\error.txt", "w") as f: f.write(repr(e)); error_type = type(e).__name__
+            error_type = type(e).__name__
+            logger.error(f"[ANALYSIS_ERROR] case_id={case_id} run_id={run_id} error={e}", exc_info=True)
             safe_message = "An unexpected error occurred during analysis."
             
             # Since ProviderException might not be easily importable here without circular deps,

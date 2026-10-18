@@ -28,6 +28,18 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
     
     # 2. Define Model Profiles (Strictly FREE models, verified via live probes)
     profiles = {
+        "nemotron_3_5_super_vl": ModelProfile(
+            profile_id="nemotron_3_5_super_vl", 
+            provider="nvidia", 
+            model_id="nvidia/nemotron-3.5-super-vl-120b-a12b", 
+            structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
+            cost_class=CostClass.FREE, 
+            free_endpoint_verified=True,
+            timeout_read=45.0,
+            timeout_connect=10.0,
+            max_attempts=1,
+            max_output_tokens=4096,
+        ),
         "nemotron_3_ultra": ModelProfile(
             profile_id="nemotron_3_ultra", 
             provider="nvidia", 
@@ -35,9 +47,10 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
             structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
             cost_class=CostClass.FREE, 
             free_endpoint_verified=True,
-            timeout_read=180.0,
+            timeout_read=120.0,
             timeout_connect=15.0,
-            max_attempts=3
+            max_attempts=3,
+            max_output_tokens=4096,
         ),
         "nemotron_3_5_lightning": ModelProfile(
             profile_id="nemotron_3_5_lightning", 
@@ -46,9 +59,10 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
             structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
             cost_class=CostClass.FREE, 
             free_endpoint_verified=True,
-            timeout_read=60.0,
+            timeout_read=35.0,
             timeout_connect=10.0,
-            max_attempts=3
+            max_attempts=2,
+            max_output_tokens=4096,
         ),
         "llama_3_2_vision": ModelProfile(
             profile_id="llama_3_2_vision", 
@@ -57,9 +71,10 @@ def build_routed_provider(settings: Settings) -> RoleRoutedProvider:
             structured_output_mode=StructuredOutputMode.JSON_OBJECT, 
             cost_class=CostClass.FREE, 
             free_endpoint_verified=True,
-            timeout_read=60.0,
+            timeout_read=35.0,
             timeout_connect=10.0,
-            max_attempts=3
+            max_attempts=2,
+            max_output_tokens=4096,
         )
     }
     

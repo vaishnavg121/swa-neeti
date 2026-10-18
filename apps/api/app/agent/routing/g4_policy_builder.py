@@ -19,6 +19,13 @@ def load_g4_policy(manifest_path: str = "routing_policy_g4_free_v1.json") -> Rou
         benchmark_version="v1.0.0",
         severity="HIGH"
     ))
+    vetoes.append(RoleSafetyVeto(
+        role=ModelRole.PRELIMINARY_SYNTHESIS,
+        profile_id="nemotron_3_ultra",
+        reason="Status overstatement on uncertain requirements",
+        benchmark_version="v1.0.0",
+        severity="HIGH"
+    ))
 
     for role_name, selection in data.items():
         role = ModelRole[role_name]
