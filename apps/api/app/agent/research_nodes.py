@@ -38,6 +38,7 @@ from app.legal.repositories import CorpusCoverageService, InMemoryLegalCorpusRep
 from app.legal.retrieval import LegalRetrievalPacket, LegalRetrievalResult, LegalSearchQuery
 from app.legal.case_law import CaseLawSearchQuery
 from app.providers.base import LLMProvider
+from app.agent.routing.provider import ProviderException
 
 if TYPE_CHECKING:
     from app.agent.research import RestrictedLegalRetrievalTool
@@ -134,14 +135,22 @@ KNOWN RESEARCH GAPS:
 
 Produce a structured preliminary analysis for this issue only. Link every substantive legal proposition to authority chunk IDs. Distinguish user facts, legal authority, inference, and unresolved questions. Do not reach a legal conclusion."""
 
-            analysis = await self.provider.structured(
-                system_prompt=legal_analyst.SYSTEM_PROMPT,
-                user_prompt=user_prompt,
-                schema=IssueAnalysis,
-            )
-            analysis.issue_id = issue.id
-            analysis.issue = issue.category
-            analyses.append(analysis)
+            try:
+                analysis = await self.provider.structured(
+                    system_prompt=legal_analyst.SYSTEM_PROMPT,
+                    user_prompt=user_prompt,
+                    schema=IssueAnalysis,
+                )
+                analysis.issue_id = issue.id
+                analysis.issue = issue.category
+                analyses.append(analysis)
+            except ProviderException as exc:
+                # One issue failing to infer must not abort the whole analysis;
+                # every stored analysis remains fully schema-validated.
+                state.research_warnings.append(
+                    f"Could not complete analysis for issue '{issue.category}': provider exhausted."
+                )
+                continue
         return analyses
 
 
@@ -690,7 +699,7 @@ async def run_research_loop(
             elif qs == ResearchQuestionStatus.BLOCKED_BY_CORPUS:
                 status = C1Status.CORPUS_COVERAGE_GAP
             elif qs == ResearchQuestionStatus.EXHAUSTED:
-                status = C1Status.INSUFFICIENT
+                status = C1Status.UNRESOLVED
             # plan.questions carry issue_id as a string (e.g. 'issue-1'); C1Question requires a UUID.
             try:
                 _issue_id = UUID(q.issue_id) if q.issue_id else uuid4()

@@ -69,7 +69,7 @@
     "status": "SELECTED_CANDIDATE",
     "profile_id": "nemotron_3_5_super_vl",
     "fallback_profile_id": "nemotron_3_5_lightning",
-    "reason": "Ultra is vetoed for status overstatement; Super VL handles synthesis with validated conditionality."
+    "reason": "Ultra is vetoed for synthesis (epistemic overstatement); Super VL handles synthesis with fallback to Lightning."
   },
   "FACT_EXTRACTION": {
     "status": "SELECTED_CANDIDATE",

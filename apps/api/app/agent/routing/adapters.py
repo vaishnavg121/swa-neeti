@@ -13,13 +13,15 @@ T = TypeVar('T', bound=BaseModel)
 _CONTROL_CHARS_RE = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 _FENCE_RE = re.compile(r'^```[a-zA-Z]*\n')
 _CLOSE_FENCE_RE = re.compile(r'\n```$')
+_TRAILING_COMMA_RE = re.compile(r',\s*([}\]])')
 
 
 def _clean_json_content(content: Optional[str]) -> Optional[str]:
     """Best-effort sanitization of model-emitted JSON text.
 
-    Strips markdown code fences and removes control characters that would make
-    otherwise-valid JSON fail to parse. Never returns the raw text to logs.
+    Strips markdown code fences, removes control characters, and drops trailing
+    commas in arrays/objects (a common LLM error) that would make otherwise-valid
+    JSON fail to parse. Never returns the raw text to logs.
     """
     if content is None:
         return None
@@ -28,6 +30,7 @@ def _clean_json_content(content: Optional[str]) -> Optional[str]:
         s = _FENCE_RE.sub("", s)
         s = _CLOSE_FENCE_RE.sub("", s).strip()
     s = _CONTROL_CHARS_RE.sub(" ", s)
+    s = _TRAILING_COMMA_RE.sub(r"\1", s)
     return s
 
 class MockProvider(ReasoningProvider):

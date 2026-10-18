@@ -7,6 +7,7 @@ from app.agent.adversarial import AdversarialReasoningService
 from app.agent.research_nodes import LLMBasedPreliminarySynthesis, run_research_loop
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
 from app.providers.base import LLMProvider
+from app.agent.routing.provider import ProviderException
 from app.schemas.events import AgentStreamEvent, StreamEventType
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler, GroundedSynthesisValidator, SupportMatrixService
 
@@ -128,12 +129,17 @@ async def execute_analysis(
         if graph_is_valid:
             synthesis = LLMBasedPreliminarySynthesis(provider)
             yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "initial_summary", "Preparing preliminary research analysis", "Compiling the structured analysis with its authority links and limitations.")
-            summary_text = await synthesis.synthesize(state)
-            claim_validation = GroundedSynthesisValidator().validate(summary_text, state, reasoning_graph) if reasoning_graph else None
-            if claim_validation and not claim_validation.valid:
-                state.research_warnings.append("Generated synthesis contained unsupported citations or quotations and was rejected.")
-            else:
-                state.research_warnings.append(summary_text)
+            try:
+                summary_text = await synthesis.synthesize(state)
+                claim_validation = GroundedSynthesisValidator().validate(summary_text, state, reasoning_graph) if reasoning_graph else None
+                if claim_validation and not claim_validation.valid:
+                    state.research_warnings.append("Generated synthesis contained unsupported citations or quotations and was rejected.")
+                else:
+                    state.research_warnings.append(summary_text)
+            except ProviderException as exc:
+                # Synthesis is a summarizing step; a provider failure must not abort
+                # an analysis that already has facts, issues, and authorities.
+                state.research_warnings.append("Preliminary synthesis could not be generated (inference provider exhausted).")
 
     state.status = CaseStatus.NEEDS_CLARIFICATION if state.missing_facts else CaseStatus.ANALYZED
     state.updated_at = datetime.now(timezone.utc)
