@@ -291,7 +291,10 @@ class LegalRetrievalService:
             context = f"{parent.label}: {parent.heading}\n" if parent else ""
             unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
             is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
-            citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {(unit or str(node.ordinal or '')).split('-', 1)[-1]}"
+            number = (unit or str(node.ordinal or '')).split('-', 1)[-1]
+            if not is_article and "limitation" in provenance.document.document_id.lower():
+                is_article = _is_limitation_schedule_article(number, candidate.exact_text, node.heading)
+            citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {number}"
             clause = re.match(r"\((\d+[A-Z]?)\)", candidate.exact_text.strip())
             if clause and f"({clause.group(1)})" not in citation:
                 citation += f"({clause.group(1)})"
@@ -310,3 +313,19 @@ class LegalRetrievalService:
                 if self.embedding_provider.provider == "deterministic": chunk.embedding, chunk.embedding_model = vector, self.embedding_provider.model
             self.repository.save_chunks(batch)
         return len(missing)
+
+
+_LIMITATION_PERIOD = re.compile(r"\b(one|two|three|six|seven|ten|twelve|thirty|sixty|ninety)\s+(year|years|month|months|days)\b", re.IGNORECASE)
+
+
+def _is_limitation_schedule_article(number: str, text: str, heading: str | None) -> bool:
+    """The shipped corpus stores the Limitation Act's Schedule articles under section paths.
+
+    The Act has 32 sections, so a higher number is a Schedule article; at or below 32 the
+    article entries are recognised by their prescribed-period column.
+    """
+    digits = re.match(r"\d+", number or "")
+    if digits and int(digits.group()) > 32:
+        return True
+    body = (text or "").strip()
+    return bool(_LIMITATION_PERIOD.search(body)) or body.startswith("Explanation")

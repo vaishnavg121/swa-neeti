@@ -1,12 +1,12 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
 import type { CaseState } from "@/lib/api";
-import { describeStatus, toneClasses } from "@/lib/status";
+import { describeStatus, parseServerTime, toneClasses } from "@/lib/status";
 
 export function CaseHeader({ caseState, onRerun }: { caseState: CaseState; onRerun: () => void }) {
   const status = describeStatus(caseState.status);
   const analyzing = caseState.status === "analyzing";
   const canRerun = !analyzing && caseState.status !== "draft";
-  const updated = caseState.updated_at ? new Date(caseState.updated_at) : null;
+  const updated = parseServerTime(caseState.updated_at);
   const facts = (caseState.established_facts ?? []).filter((f) => f.status !== "superseded").length;
 
   return (

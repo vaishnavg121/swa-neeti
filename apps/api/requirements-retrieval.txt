@@ -1,0 +1,6 @@
+# Optional: local BGE-M3 embeddings for dense (semantic) legal retrieval.
+# The shipped corpus is indexed with BGE-M3. Without these packages retrieval falls
+# back to keyword search and /health/runtime reports that dense retrieval is off.
+# CPU wheels:  pip install -r requirements-retrieval.txt --extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4
+transformers>=4.44,<5

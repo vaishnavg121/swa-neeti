@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { CaseState, LegalAuthority } from "@/lib/api";
 import { submitClarifications } from "@/lib/api";
 import type { WorkspaceEvent } from "@/lib/use-case-workspace";
-import { DEGRADED_LABELS, describeStatus } from "@/lib/status";
+import { DEGRADED_LABELS, describeStatus, parseServerTime } from "@/lib/status";
 import { AnalysisProgress } from "./AnalysisProgress";
 import { Conversation } from "./Conversation";
 import { useSourceInspector, authorityToSource } from "./SourceInspector";
@@ -20,8 +20,12 @@ export function Overview({ caseState, events, connected, onUpdated, onRerun }: {
 }) {
   const status = caseState.status;
   const analyzing = status === "analyzing";
-  const hasResults = (caseState.established_facts?.length ?? 0) > 0 && !!caseState.run?.results_from_run_id;
   const run = caseState.run;
+  // Results are shown only from a run that finished. A run still in progress (or cut off
+  // before it finished) checkpoints partial state, which is not an assessment.
+  const resultsRun = run?.results_from_run_id;
+  const resultsFinished = !!resultsRun && (resultsRun !== run?.run_id || run?.status === "COMPLETED" || run?.status === "PARTIAL");
+  const hasResults = (caseState.established_facts?.length ?? 0) > 0 && resultsFinished;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-8 px-4 pb-32 pt-6 md:px-6">
@@ -246,7 +250,7 @@ function ActivityLog({ events }: { events: WorkspaceEvent[] }) {
       <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-text-secondary hover:text-text-primary focus-visible-ring">Research activity ({visible.length} steps)</summary>
       <ol className="flex max-h-64 flex-col gap-1.5 overflow-y-auto border-t border-border-subtle px-4 py-3 font-mono text-[12px] text-text-secondary">
         {visible.map((e, i) => (
-          <li key={i} className="flex gap-3"><span className="shrink-0 text-text-muted">{new Date(e.timestamp).toLocaleTimeString()}</span><span>{e.title}{e.summary ? `: ${e.summary}` : ""}</span></li>
+          <li key={i} className="flex gap-3"><span className="shrink-0 text-text-muted">{parseServerTime(e.timestamp)?.toLocaleTimeString()}</span><span>{e.title}{e.summary ? `: ${e.summary}` : ""}</span></li>
         ))}
       </ol>
     </details>

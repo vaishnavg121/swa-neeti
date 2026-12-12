@@ -377,3 +377,47 @@ def test_evidence_repository_accepts_writes_from_another_thread(tmp_path):
     thread.start()
     thread.join()
     assert errors == []
+
+
+def test_limitation_schedule_articles_are_not_labelled_sections():
+    from app.legal.retrieval import _is_limitation_schedule_article
+
+    assert _is_limitation_schedule_article("107", "Explanation.-A hereditary office is possessed", None)
+    assert _is_limitation_schedule_article("65", "(c) where the suit is by a purchaser", None)
+    assert _is_limitation_schedule_article("19", "For money payable for money lent. Three years. When the loan is made.", None)
+    assert not _is_limitation_schedule_article("14", "(2) In computing the period of limitation for any application", None)
+
+
+def test_uploaded_document_text_reaches_analysis_prompts_but_not_intake():
+    from types import SimpleNamespace
+    from uuid import uuid4 as _uuid
+    from app.agent.nodes import CASE_DOCUMENTS, case_documents_text, case_prompt
+
+    case_id, doc_id = _uuid(), _uuid()
+    repo = SimpleNamespace(
+        list_documents=lambda cid: [SimpleNamespace(document_id=doc_id, original_filename="agreement.txt")],
+        list_chunks=lambda cid: [SimpleNamespace(document_id=doc_id, sequence=1, exact_text="5. Return in the same condition, subject to normal wear and tear.")],
+    )
+    text = case_documents_text(repo, case_id)
+    assert "[Document: agreement.txt]" in text and "normal wear and tear" in text
+    assert case_documents_text(None, case_id) == ""
+    token = CASE_DOCUMENTS.set(text)
+    try:
+        prompt = case_prompt("My landlord deducted for repainting.")
+        assert "UPLOADED DOCUMENTS" in prompt and "normal wear and tear" in prompt
+    finally:
+        CASE_DOCUMENTS.reset(token)
+    assert "UPLOADED DOCUMENTS" not in case_prompt("x")
+
+
+def test_document_context_is_bounded():
+    from types import SimpleNamespace
+    from uuid import uuid4 as _uuid
+    from app.agent.nodes import case_documents_text
+
+    doc_id = _uuid()
+    repo = SimpleNamespace(
+        list_documents=lambda cid: [SimpleNamespace(document_id=doc_id, original_filename="long.txt")],
+        list_chunks=lambda cid: [SimpleNamespace(document_id=doc_id, sequence=i, exact_text="x" * 1000) for i in range(50)],
+    )
+    assert len(case_documents_text(repo, _uuid(), budget=3000)) <= 3100

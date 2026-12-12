@@ -64,3 +64,12 @@ export const INTENT_LABELS: Record<string, string> = {
   unknown_answer: "Not known",
   clarification_answer: "Answer",
 };
+
+/** Server timestamps are UTC; SQLite ones carry no zone marker ("2026-12-12 15:00:08"). */
+export function parseServerTime(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const iso = value.includes("T") ? value : value.replace(" ", "T");
+  const zoned = /(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`;
+  const date = new Date(zoned);
+  return Number.isNaN(date.getTime()) ? null : date;
+}

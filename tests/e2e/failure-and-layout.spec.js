@@ -27,12 +27,23 @@ test('a failed run is never shown as ready and offers a retry', async ({ page, r
 
 test('an interrupted run says so and keeps the last results', async ({ page, request }) => {
   const state = await createAnalysed(request);
-  const interrupted = { ...state, status: 'interrupted', run: { ...state.run, status: 'INTERRUPTED', failure_type: 'PROCESS_RESTART', failure_message: 'The server restarted while the analysis was running.' } };
+  // A re-run was cut off; the results still come from the earlier finished run.
+  const interrupted = { ...state, status: 'interrupted', run: { ...state.run, run_id: '00000000-0000-4000-8000-000000000001', status: 'INTERRUPTED', failure_type: 'PROCESS_RESTART', failure_message: 'The server restarted while the analysis was running.', results_from_run_id: state.run.run_id } };
   await page.route(`${API}/api/cases/${state.case_id}`, (route) => route.fulfill({ json: { case: interrupted } }));
   await page.goto(`/cases/${state.case_id}`);
   await expect(page.getByTestId('case-status')).toHaveText(/Interrupted/i);
   await expect(page.getByText('The results below are from the last analysis that finished.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toBeVisible();
+});
+
+test('a half-finished first run is never presented as an assessment', async ({ page, request }) => {
+  const state = await createAnalysed(request);
+  const cutOff = { ...state, status: 'interrupted', run: { ...state.run, status: 'INTERRUPTED', failure_type: 'PROCESS_RESTART', failure_message: 'The server restarted while the analysis was running.' } };
+  await page.route(`${API}/api/cases/${state.case_id}`, (route) => route.fulfill({ json: { case: cutOff } }));
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByTestId('case-status')).toHaveText(/Interrupted/i);
+  await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retry analysis' }).first()).toBeVisible();
 });
 
 test('a follow-up provider failure is shown honestly, not dropped', async ({ page, request }) => {

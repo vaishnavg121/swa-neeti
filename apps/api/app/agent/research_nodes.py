@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from app.agent.nodes import documents_section
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -154,7 +155,7 @@ CASE FACTS (user assertions unless marked otherwise):
 {facts_text or "None."}
 
 MISSING INFORMATION:
-{missing_text or "None."}
+{missing_text or "None."}{documents_section()}
 
 RETRIEVED AUTHORITIES (cite only these ids):
 {authorities_text or "No authorities retrieved."}
@@ -264,9 +265,9 @@ UNRESOLVED FACTS:
 RESEARCH STATUS: {state.research_status.value}
 
 VALIDATED ISSUE SUPPORT MATRICES:
-{matrices_text}
+{matrices_text}{documents_section()}
 
-Produce a concise preliminary legal research analysis summary. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
+Produce a concise preliminary legal research analysis summary. Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
 
         result = await self.provider.structured(
             system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
@@ -331,7 +332,7 @@ PRELIMINARY ISSUES:
 {issues_text}
 
 UNRESOLVED QUESTIONS:
-{missing_text}
+{missing_text}{documents_section()}
 
 AUTHORITIES (only these may be cited, by the id in [brackets]):
 {authorities_text}

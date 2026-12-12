@@ -21,6 +21,7 @@ from uuid import UUID, uuid4
 
 from app.agent.graph import IntakeFailedError, event, execute_analysis
 from app.agent.research import RestrictedLegalRetrievalTool
+from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.agent.research_nodes import LLMBasedFollowUpAnswerer
 from app.agent.adversarial import AdversarialReasoningService
 from app.agent.routing.router import bind_call_sink
@@ -483,6 +484,7 @@ class CaseApplicationService:
 
         # 3. Answer.
         try:
+            CASE_DOCUMENTS.set(case_documents_text(getattr(self.reasoning_graph_builder, "evidence_repository", None), case_id))
             result = await LLMBasedFollowUpAnswerer(self.provider).answer(state, text, intent, fresh)
             exchange.answer = result.answer.strip()
             exchange.authority_ids = result.authority_ids

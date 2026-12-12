@@ -1,80 +1,100 @@
 # Swa.Neeti
 
-**Swa.Neeti is a provenance-first Indian legal research system that separates user assertions, documentary evidence, and legal authority, then builds issue-directed research, adversarial arguments, and a source-grounded preliminary assessment.**
+Swa.Neeti is a provenance-first legal research workspace for Indian civil disputes. You describe what happened; it separates what you said from what your documents show and from what the law says, researches a curated corpus of central statutes and Supreme Court judgments, and gives a preliminary, source-cited assessment that you can question, correct and re-run.
 
-![Build Status](https://img.shields.io/badge/build-passing-brightgreen) ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+It is preliminary research support, not legal advice. Use synthetic or anonymised facts: live analysis sends the case text to hosted NVIDIA Build models.
 
----
+## What it does
 
-## 1. Why it exists
-Typical LLMs act as "AI lawyers" by immediately synthesizing legal conclusions from a user's unverified prompt, frequently leading to hallucination, conflation of facts with law, and hidden chains-of-thought.
-Swa.Neeti exists to solve this by enforcing a **strict deterministic boundary**: LLMs propose discrete, testable legal claims, but a deterministic orchestration layer maps these claims into a canonical graph of requirements, statutes, precedents, and evidence.
+- **Intake**: organises your description into parties, events, amounts and the documents you mention. Every fact is labelled as your statement until a document supports it.
+- **Clarifications**: asks only questions that could change the analysis. "I don't know" is a valid answer; it is recorded as unknown and never treated as a fact.
+- **Research**: plans research questions per issue and retrieves statutes and judgments from the local corpus (hybrid keyword + BGE-M3 dense retrieval).
+- **Reasoning**: arguments for and against your position, with each proposition linked to the authority it relies on, and research gaps stated plainly.
+- **Conversation**: ask about the case, add a fact, correct a fact (the old version is kept in a correction history), or ask "what if" without changing the record.
+- **Evidence**: upload PDFs with selectable text, .txt or .md files; passages are linked to your facts.
+- **Truthful status**: runs happen in the background and survive a page refresh. A failed or interrupted run says so and offers Retry; it is never shown as ready.
 
-## 2. What it does
-- **Intake & Clarification**: Interactively extracts user facts and prompts for missing documents.
-- **Source Separation**: Explicitly separates what the user *claims* from what the documents *show* and what the law *states*.
-- **Legal Research**: Resolves local artifacts (Supreme Court cases, statutes) dynamically.
-- **Adversarial Synthesis**: Generates competing arguments (primary vs. counter) based on the evidence.
+## Quick start (Windows, PowerShell)
 
-## 3. Architecture
-```mermaid
-flowchart TD
-    UI[User / UI]
-    API[Typed API]
-    Orch[Case Orchestrator]
-    State[(Canonical Case State)]
-    Res[Evidence & Legal Research]
-    Req[Requirements & Arguments]
-    Eval[Preliminary Assessment]
+Prerequisites: Python 3.12+, Node 20+, pnpm, and the corpus file `data/legal/corpus.sqlite3`.
 
-    UI --> API
-    API --> Orch
-    Orch --> State
-    State --> Res
-    Res --> Req
-    Req --> Eval
-```
-
-## 4. Current Model Runtime
-Swa.Neeti uses a **Role-Routed Provider architecture** currently pointed completely to **free-tier NVIDIA hosted endpoints** (e.g., `nemotron-3.5-lightning-30b-a3b` and `nemotron-3-embed-1b`). No Gemini, OpenRouter, or paid subscriptions are required for the default production runtime. All endpoints were verified as free at the recorded verification date.
-
-## 5. Quick Start
-
-**1. Environment Setup**
-Copy `.env.example` to `.env`:
 ```powershell
-# Obtain a free key from https://build.nvidia.com/
-NVIDIA_API_KEY=your_key_here
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r apps\api\requirements.txt
+# Optional but recommended: semantic retrieval with local BGE-M3 (CPU)
+.\.venv\Scripts\python.exe -m pip install -r apps\api\requirements-retrieval.txt --extra-index-url https://download.pytorch.org/whl/cpu
+Copy-Item .env.example apps\api\.env   # then set NVIDIA_API_KEY in apps\api\.env
 ```
 
-**2. Backend**
+Start everything:
+
 ```powershell
-cd apps/api
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python -m uvicorn app.main:app --port 8000
+.\start.ps1
 ```
 
-**3. Frontend**
-```powershell
-cd apps/web
-pnpm install
-pnpm build
-pnpm start
+This builds the web app on first run, starts the API on port 8000 and the app on http://localhost:3000, and opens your browser. Press Ctrl+C to stop. Logs go to `.logs\`.
+
+No key, or want to try it offline? `.\start.ps1 -Mode deterministic` uses a scripted model and a separate data folder (`.swaneeti_data_offline`). After pulling changes, use `.\start.ps1 -Rebuild`.
+
+## Testing
+
+| Check | Command | Needs key |
+| --- | --- | --- |
+| Backend tests (unit + integration) | `cd apps\api; ..\..\.venv\Scripts\python.exe -m pytest app\tests -q` | No |
+| Web typecheck, lint, build | `cd apps\web; pnpm typecheck; pnpm lint; pnpm build` | No |
+| Browser acceptance (16 tests, run twice from clean data) | `.\run_e2e.ps1` | No |
+| Live smoke in the browser | `.\start.ps1`, then follow the manual script below | Yes |
+
+Manual live script (about five minutes):
+
+1. New case: "I paid a refundable security deposit of Rs 60,000 for a flat in Pune. I vacated on 31 January 2026 and the landlord refunded only Rs 27,000, deducting Rs 15,000 for repainting, Rs 12,000 for a wardrobe that was already damaged and Rs 6,000 for an electricity bill I paid myself."
+2. Watch the progress panel; the run takes 30 to 120 seconds. Refresh the page mid-run: it re-attaches instead of starting again.
+3. Answer one clarification and mark another "I don't know". Facts shows the answer as your statement; the other is listed under "Not yet known".
+4. In "Ask about this case" send "Correction: the deposit was Rs 65,000, not Rs 60,000". Facts shows the old figure under Correction history.
+5. Ask "What if the landlord says I damaged the walls?": the answer is conditional and the case is not changed.
+6. Click Re-run analysis. Open a source chip: the inspector shows the exact stored text.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `start.ps1` says the key is missing | Put `NVIDIA_API_KEY=...` in `apps\api\.env` (not the repo root), or use `-Mode deterministic`. |
+| Status "Analysis failed: authentication" | The key is wrong or revoked. Create a new one at build.nvidia.com and restart. |
+| "Analysis failed: rate limited" or "model unavailable" | NVIDIA's free endpoints are busy. Wait a minute and press Retry analysis; fallbacks are already tried automatically. |
+| Status "Interrupted" | The API restarted during a run. Your last finished results are still shown; press Retry analysis. |
+| "Retrieval: keyword only" at startup, weak sources | torch/transformers are not installed. Install `apps\api\requirements-retrieval.txt`. |
+| First analysis after start is slow | The embedding model loads at startup (about 30 s). Wait for the API to finish warming up, or set `SWANEETI_WARMUP=1`. |
+| Port 8000 or 3000 already in use | Another copy is running. Close it, or `Get-NetTCPConnection -LocalPort 8000` to find the process. |
+| The app loads but every request fails | The web app was built for a different API address. Set `NEXT_PUBLIC_API_BASE_URL` and run `.\start.ps1 -Rebuild`. |
+| Upload rejected | Only PDFs with selectable text, .txt and .md are supported; scanned images need OCR, which is not available. |
+| Need to see what a run did | `GET http://127.0.0.1:8000/api/cases/<id>/analysis/diagnostics` lists every stage and model call with timings and failure types (no prompts or case text). |
+
+## Configuration
+
+All settings are environment variables, read from `apps\api\.env`. See [.env.example](.env.example) for the full list: key, retrieval profile, run and per-role deadlines, data and corpus paths, CORS origins and log level.
+
+## Architecture
+
 ```
-Open http://localhost:3000.
-
-## 6. Testing & Demo Workflow
-Run the deterministic acceptance tests to exercise the full system without using live LLM endpoints:
-```powershell
-.\run_e2e.ps1
+apps/web    Next.js 15 workspace (React 19, Tailwind)
+apps/api    FastAPI service
+  app/agent         analysis graph: intake, open questions, issues, research loop,
+                    adversarial arguments, reasoning map, synthesis; role router
+                    with deadlines, fallbacks and per-call diagnostics
+  app/services      case lifecycle: background runs, follow-ups, clarifications
+  app/domain        append-only case assertion log and run ledger (SQLite)
+  app/legal         corpus, hybrid retrieval, case law, document evidence
+config/     model routing policy (free NVIDIA Build endpoints only)
+data/legal  curated corpus (statutes and Supreme Court judgments)
+tests/e2e   Playwright acceptance suite
+docs/       design notes, API contract (docs/openapi-v2.json)
 ```
 
-## 7. Limitations & Privacy
-- **Not Legal Advice**: Swa.Neeti is a preliminary research system.
-- **Privacy**: Swa.Neeti is configured for hosted free model endpoints. **Do not submit real, confidential, or legally privileged client information.**
-- **Corpus Coverage**: The integrated legal corpus represents a subset of Indian case law designed for demonstration and architectural validation.
+## Limitations
 
-## 8. License
-MIT License. See `LICENSE` and `SECURITY.md` for more info.
+- Not legal advice. Outputs are preliminary research to discuss with a lawyer.
+- The corpus covers 8 central statutes (including the Indian Contract Act, the Consumer Protection Act 2019, BNS, BNSS and BSA) and 20 Supreme Court judgments. It has no state rent-control or tenancy statutes, and the assessment says so when coverage is missing.
+- Retrieval can surface loosely related provisions. The workspace separates authorities the analysis relied on from those merely retrieved.
+- Free NVIDIA endpoints can be slow or rate limited; runs are bounded by deadlines and fail honestly rather than hang.
+
+See [SECURITY.md](SECURITY.md) for data handling.

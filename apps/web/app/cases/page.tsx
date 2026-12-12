@@ -6,11 +6,11 @@ import { BalanceScales, DocumentStack } from "@/components/visuals/justice-vecto
 import { Plus, ArrowRight } from "@phosphor-icons/react";
 import { listCases } from "@/lib/api";
 import type { CaseSummary } from "@/lib/api";
-import { describeStatus, toneClasses } from "@/lib/status";
+import { describeStatus, parseServerTime, toneClasses } from "@/lib/status";
 
 function relativeTime(value: string | null) {
   if (!value) return "";
-  const date = new Date(value.includes("T") || value.endsWith("Z") ? value : `${value.replace(" ", "T")}Z`);
+  const date = parseServerTime(value) ?? new Date(NaN);
   const minutes = Math.round((Date.now() - date.getTime()) / 60000);
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;

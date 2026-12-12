@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, CircleNotch, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { WorkspaceEvent } from "@/lib/use-case-workspace";
-import { STAGES } from "@/lib/status";
+import { STAGES, parseServerTime } from "@/lib/status";
 
 type StageState = "pending" | "running" | "done" | "degraded";
 
@@ -38,7 +38,7 @@ export function AnalysisProgress({ events, startedAt, connected }: { events: Wor
 
   const firstPending = STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
   const latest = [...events].reverse().find((e) => e.type !== "stage_status" && e.type !== "run_started" && e.title);
-  const started = startedAt ? new Date(startedAt).getTime() : events[0]?.timestamp ? new Date(events[0].timestamp).getTime() : now;
+  const started = (parseServerTime(startedAt) ?? parseServerTime(events[0]?.timestamp))?.getTime() ?? now;
 
   return (
     <section aria-live="polite" aria-label="Analysis progress" className="rounded-lg border border-accent-brass/25 bg-surface-raised p-5 md:p-6">

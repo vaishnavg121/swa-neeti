@@ -18,6 +18,7 @@ from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fac
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
 from app.agent.research_nodes import LLMBasedPreliminarySynthesis, run_research_loop
+from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
 from app.providers.base import LLMProvider, LLMProviderError
 from app.agent.routing.provider import ProviderException
@@ -58,6 +59,8 @@ async def execute_analysis(
     state.degraded_stages = []
     state.research_warnings = []
     state.analysis_failure = None
+    evidence_repository = getattr(reasoning_graph_builder, "evidence_repository", None)
+    CASE_DOCUMENTS.set(case_documents_text(evidence_repository, state.case_id))
 
     async def save() -> None:
         if checkpoint:
