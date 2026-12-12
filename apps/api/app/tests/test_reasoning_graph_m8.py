@@ -265,8 +265,10 @@ def api_client(monkeypatch):
     v2_repo = SqliteCanonicalCaseRepository(conn)
     evidence_repository=InMemoryEvidenceRepository()
     service=CaseApplicationService(v2_repo,DeterministicProvider())
-    monkeypatch.setattr(routes,"evidence_repository",evidence_repository)
-    monkeypatch.setattr(routes,"case_law_repository",SimpleNamespace(judgment_references={},judgments={},paragraphs={}))
+    monkeypatch.setattr(routes,"_evidence_repository",lambda: evidence_repository)
+    from app.runtime import get_runtime
+    monkeypatch.setattr(get_runtime(),"case_law_repository",lambda: SimpleNamespace(judgment_references={},judgments={},paragraphs={}))
+    monkeypatch.setattr(get_runtime(),"evidence_repository",lambda: evidence_repository)
     app.dependency_overrides[routes.get_case_service]=lambda:service
     with TestClient(app) as client: yield client
     app.dependency_overrides.clear()
@@ -300,4 +302,5 @@ def test_public_graph_and_evidence_apis_hide_paths_vectors_and_separate_sources(
 @pytest.mark.parametrize("media_type", ["application/zip","image/png","audio/mpeg"])
 def test_unsupported_upload_types_fail(api_client,media_type):
     created=api_client.post("/api/cases",json={"intake":"This is a described loan repayment dispute."}); response=api_client.post(f"/api/cases/{created.json()['case_id']}/documents",content=b"payload",headers={"content-type":media_type,"x-filename":"bad.bin"})
-    assert response.status_code==422
+    assert response.status_code==415
+    assert api_client.get(f"/api/cases/{created.json()['case_id']}/documents").json()["documents"]==[]

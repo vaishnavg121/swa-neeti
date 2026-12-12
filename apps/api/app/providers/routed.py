@@ -1,12 +1,64 @@
-from typing import TypeVar, Type, Any, Optional
-from pydantic import BaseModel
-from app.providers.base import LLMProvider
-from app.agent.routing.router import ModelRouter
-from app.agent.routing.models import ModelRole, StructuredOutputMode, FailureType
-from app.agent.routing.provider import ProviderException
+from typing import TypeVar, Type, Optional
 from uuid import UUID
 
+from pydantic import BaseModel
+
+from app.providers.base import LLMProvider
+from app.agent.routing.router import ModelRouter, bind_call_sink
+from app.agent.routing.models import ModelRole, FailureType
+from app.agent.routing.provider import ProviderException
+
 T = TypeVar("T", bound=BaseModel)
+
+# Explicit schema -> role routing. Inference from schema names is kept only as a fallback
+# for callers that do not pass a role.
+_SCHEMA_ROLES = {
+    "IntakeExtraction": ModelRole.FACT_EXTRACTION,
+    "MissingFactsOutput": ModelRole.FACT_EXTRACTION,
+    "IssueSpottingOutput": ModelRole.ISSUE_SPOTTING,
+    "ResearchPlan": ModelRole.REQUIREMENT_EXTRACTION,
+    "SearchQueries": ModelRole.STATUTE_RELEVANCE,
+    "IssueAnalysis": ModelRole.PRIMARY_ARGUMENT_GENERATION,
+    "ResearchSufficiency": ModelRole.FACTUAL_RECONCILIATION,
+    "PreliminarySynthesisOutput": ModelRole.PRELIMINARY_SYNTHESIS,
+    "FollowUpAnswerOutput": ModelRole.FOLLOW_UP_RESPONSE,
+}
+
+
+def infer_role(schema: type, default: ModelRole) -> ModelRole:
+    if schema.__name__ in _SCHEMA_ROLES:
+        return _SCHEMA_ROLES[schema.__name__]
+    name = schema.__name__.lower()
+    if "intake" in name or "missing" in name:
+        return ModelRole.FACT_EXTRACTION
+    if "spotting" in name:
+        return ModelRole.ISSUE_SPOTTING
+    if "synthesis" in name:
+        return ModelRole.PRELIMINARY_SYNTHESIS
+    if "followup" in name or "answer" in name:
+        return ModelRole.FOLLOW_UP_RESPONSE
+    if "plan" in name or "requirement" in name:
+        return ModelRole.REQUIREMENT_EXTRACTION
+    if "statute" in name or "query" in name or "queries" in name:
+        return ModelRole.STATUTE_RELEVANCE
+    if "precedent" in name:
+        return ModelRole.PRECEDENT_RELEVANCE
+    if "proposition" in name and "evidence" in name:
+        return ModelRole.EVIDENCE_PROPOSITION_EXTRACTION
+    if "proposition" in name:
+        return ModelRole.LEGAL_PROPOSITION_EXTRACTION
+    if "relation" in name:
+        return ModelRole.EVIDENCE_RELATION_CLASSIFICATION
+    if "sufficiency" in name or "reconciliation" in name:
+        return ModelRole.FACTUAL_RECONCILIATION
+    if "argument" in name and "counter" in name:
+        return ModelRole.COUNTERARGUMENT_GENERATION
+    if "rebuttal" in name:
+        return ModelRole.REBUTTAL_GENERATION
+    if "argument" in name or "analysis" in name:
+        return ModelRole.PRIMARY_ARGUMENT_GENERATION
+    return default
+
 
 class RoleRoutedProvider(LLMProvider):
     def __init__(self, router: ModelRouter, default_role: ModelRole = ModelRole.PRELIMINARY_SYNTHESIS):
@@ -15,47 +67,18 @@ class RoleRoutedProvider(LLMProvider):
         self._analysis_run_id: Optional[UUID] = None
 
     def set_analysis_run_id(self, run_id: Optional[UUID]) -> None:
+        # Retained for compatibility; per-task run ids are bound with bind_call_sink.
         self._analysis_run_id = run_id
 
-    async def structured(self, *, system_prompt: str, user_prompt: str, schema: Type[T]) -> T:
-        prompt = f"{system_prompt}\n\n{user_prompt}"
-        
-        # Try to infer role from schema name or use default
-        role = self.default_role
-        schema_name = schema.__name__.lower()
-        if "intake" in schema_name:
-            role = ModelRole.FACT_EXTRACTION
-        elif "missing" in schema_name:
-            role = ModelRole.FACT_EXTRACTION
-        elif "spotting" in schema_name:
-            role = ModelRole.ISSUE_SPOTTING
-        elif "synthesis" in schema_name:
-            role = ModelRole.PRELIMINARY_SYNTHESIS
-        elif "plan" in schema_name or "requirement" in schema_name:
-            role = ModelRole.REQUIREMENT_EXTRACTION
-        elif "statute" in schema_name or "query" in schema_name or "queries" in schema_name:
-            role = ModelRole.STATUTE_RELEVANCE
-        elif "precedent" in schema_name:
-            role = ModelRole.PRECEDENT_RELEVANCE
-        elif "proposition" in schema_name and "evidence" in schema_name:
-            role = ModelRole.EVIDENCE_PROPOSITION_EXTRACTION
-        elif "proposition" in schema_name:
-            role = ModelRole.LEGAL_PROPOSITION_EXTRACTION
-        elif "relation" in schema_name:
-            role = ModelRole.EVIDENCE_RELATION_CLASSIFICATION
-        elif "sufficiency" in schema_name or "reconciliation" in schema_name:
-            role = ModelRole.FACTUAL_RECONCILIATION
-        elif "argument" in schema_name and "counter" in schema_name:
-            role = ModelRole.COUNTERARGUMENT_GENERATION
-        elif "argument" in schema_name or "analysis" in schema_name:
-            role = ModelRole.PRIMARY_ARGUMENT_GENERATION
-        elif "rebuttal" in schema_name:
-            role = ModelRole.REBUTTAL_GENERATION
-        elif "followup" in schema_name or "answer" in schema_name:
-            role = ModelRole.FACT_EXTRACTION
-            
-        parsed, record = await self.router.execute_structured(role, prompt, schema, analysis_run_id=self._analysis_run_id)
+    async def structured(self, *, system_prompt: str, user_prompt: str, schema: Type[T], role: ModelRole | None = None) -> T:
+        resolved = role or infer_role(schema, self.default_role)
+        if resolved not in self.router.policies:
+            resolved = self.default_role
+        parsed, record = await self.router.execute_structured(resolved, user_prompt, schema, analysis_run_id=self._analysis_run_id, system_prompt=system_prompt)
         if parsed is None:
-            err_msg = record.failure_reason or 'All model routing fallbacks exhausted.'
-            raise ProviderException(FailureType.UNAVAILABLE, err_msg)
+            failure = FailureType(record.failure_type) if record.failure_type in FailureType._value2member_map_ else FailureType.UNAVAILABLE
+            raise ProviderException(failure, record.failure_reason or "All model routing fallbacks exhausted.")
         return parsed
+
+
+__all__ = ["RoleRoutedProvider", "bind_call_sink", "infer_role"]

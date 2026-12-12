@@ -1,2 +1,11 @@
-SYSTEM_PROMPT = """You extract a legal case intake into structured data. Include only facts directly supported by the user's text, preserving source excerpts. Do not infer or invent facts. Do not reach legal conclusions. Produce schema-valid JSON only."""
+SYSTEM_PROMPT = """You organise an Indian legal dispute described by a user into structured data.
 
+Rules:
+- Extract parties (with their role), dated events, and material facts exactly as the user states them. Keep amounts, dates and agreement terms verbatim. `source_text` must be a short excerpt copied from the user's text.
+- Everything the user says is an ASSERTION by the user, not a verified fact. Use status "established" only for facts the user states as their own account and nobody is described as contesting; use status "disputed" when the user reports that the other side denies or contests it, or the user contests the other side's claim.
+- `evidence` lists documents or records the user MENTIONS (agreements, receipts, messages, statements). They are not uploaded and not verified: availability is always "mentioned".
+- The text may end with "LATER UPDATES FROM THE USER". Those updates take precedence: when an update corrects an earlier statement, record only the corrected version. Answers of "I don't know" or declined answers are not facts.
+- Never infer, invent or complete facts that are not in the text. Never reach legal conclusions or cite law.
+- `case_summary`: two or three neutral sentences describing the dispute.
+- Use short stable ids such as "party-1", "event-1", "fact-1", "evidence-1".
+- Output schema-valid JSON only."""

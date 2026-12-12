@@ -86,6 +86,20 @@ Generate a bounded research plan with prioritized legal research questions. Each
         return plan
 
 
+def deterministic_research_plan(state: CaseState) -> ResearchPlan:
+    """One research question per identified issue, searched with the issue's own words."""
+    questions = []
+    for index, issue in enumerate(state.legal_issues[:8], start=1):
+        questions.append(ResearchQuestion(
+            id=f"rq-{index}", issue_id=issue.id,
+            question=f"What law governs: {issue.category}?",
+            purpose=issue.explanation,
+            search_queries=[issue.category, f"{issue.category} {issue.explanation}"[:160]],
+            authority_needs=[ResearchAuthorityNeed.STATUTE, ResearchAuthorityNeed.CASE_LAW],
+        ))
+    return ResearchPlan(summary="Research questions derived from the identified issues.", questions=questions)
+
+
 def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
     """Conservative deterministic fallback; the LLM may request needs but cannot broaden tool access."""
     lowered = question.casefold()
@@ -99,59 +113,75 @@ def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
 
 
 class LLMBasedLegalAnalyst:
-    def __init__(self, provider: LLMProvider):
+    """F1-style issue evaluation: one structured call per issue, run with bounded concurrency.
+
+    Each issue only sees the authorities retrieved for its own research questions (plus any
+    precedent), which keeps prompts small, and every returned authority link is validated
+    against the supplied ids: unsupported links are removed, never repaired.
+    """
+    def __init__(self, provider: LLMProvider, max_concurrency: int = 3, max_authorities_per_issue: int = 8):
         self.provider = provider
+        self.max_concurrency = max_concurrency
+        self.max_authorities_per_issue = max_authorities_per_issue
 
     async def analyse(
         self,
         state: CaseState,
         authorities: dict[str, LegalRetrievalResult],
         gaps: list[ResearchGap],
+        authority_texts: dict[str, tuple[str, str]] | None = None,
+        issue_authority_ids: dict[str, list[str]] | None = None,
     ) -> list[IssueAnalysis]:
-        authorities_text = "\n\n".join(
-            f"[{chunk_id}] {item.citation_label}\n{item.exact_text[:800]}"
-            for chunk_id, item in authorities.items()
-        )
-        gaps_text = "\n".join(f"- {gap.id}: {gap.description}" for gap in gaps) if gaps else "None."
-        facts_text = "\n".join(f"- {fact.statement}" for fact in state.established_facts)
+        import asyncio
+        packets: dict[str, tuple[str, str]] = dict(authority_texts or {})
+        for chunk_id, item in authorities.items():
+            packets.setdefault(chunk_id, (item.citation_label, item.exact_text))
+        facts_text = "\n".join(f"- {fact.statement}" + (" [disputed]" if fact.status.value == "disputed" else "") for fact in state.established_facts)
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts)
+        semaphore = asyncio.Semaphore(self.max_concurrency)
 
-        analyses: list[IssueAnalysis] = []
-        for issue in state.legal_issues:
+        async def one(issue) -> IssueAnalysis | None:
+            ids = [i for i in (issue_authority_ids or {}).get(issue.id, []) if i in packets] or list(packets)
+            ids = ids[: self.max_authorities_per_issue]
+            authorities_text = "\n\n".join(f"[{cid}] {packets[cid][0]}\n{packets[cid][1][:700]}" for cid in ids)
+            issue_gaps = [gap for gap in gaps if gap.issue_id in (None, issue.id)]
+            gaps_text = "\n".join(f"- {gap.description}" for gap in issue_gaps[:6]) or "None."
             user_prompt = f"""ISSUE: {issue.category}
 EXPLANATION: {issue.explanation}
 
-ESTABLISHED FACTS:
+CASE FACTS (user assertions unless marked otherwise):
 {facts_text or "None."}
 
-MISSING FACTS:
+MISSING INFORMATION:
 {missing_text or "None."}
 
-RETRIEVED AUTHORITIES:
+RETRIEVED AUTHORITIES (cite only these ids):
 {authorities_text or "No authorities retrieved."}
 
 KNOWN RESEARCH GAPS:
 {gaps_text}
 
-Produce a structured preliminary analysis for this issue only. Link every substantive legal proposition to authority chunk IDs. Distinguish user facts, legal authority, inference, and unresolved questions. Do not reach a legal conclusion."""
+Analyse this issue only."""
+            async with semaphore:
+                try:
+                    analysis = await self.provider.structured(system_prompt=legal_analyst.SYSTEM_PROMPT, user_prompt=user_prompt, schema=IssueAnalysis)
+                except ProviderException:
+                    state.research_warnings.append(f"Analysis of the issue '{issue.category}' could not be completed because the inference provider did not return a valid result.")
+                    return None
+            allowed = set(ids)
+            kept = [support for support in analysis.authority_support if support.chunk_ids and all(cid in allowed for cid in support.chunk_ids)]
+            dropped = len(analysis.authority_support) - len(kept)
+            if dropped:
+                analysis.research_gaps.append(f"{dropped} proposition(s) were removed because they cited material that was not retrieved.")
+            for support in kept:
+                support.citation_labels = [packets[cid][0] for cid in support.chunk_ids]
+            analysis.authority_support = kept
+            analysis.issue_id = issue.id
+            analysis.issue = issue.category
+            return analysis
 
-            try:
-                analysis = await self.provider.structured(
-                    system_prompt=legal_analyst.SYSTEM_PROMPT,
-                    user_prompt=user_prompt,
-                    schema=IssueAnalysis,
-                )
-                analysis.issue_id = issue.id
-                analysis.issue = issue.category
-                analyses.append(analysis)
-            except ProviderException as exc:
-                # One issue failing to infer must not abort the whole analysis;
-                # every stored analysis remains fully schema-validated.
-                state.research_warnings.append(
-                    f"Could not complete analysis for issue '{issue.category}': provider exhausted."
-                )
-                continue
-        return analyses
+        results = await asyncio.gather(*[one(issue) for issue in state.legal_issues])
+        return [item for item in results if item is not None]
 
 
 class LLMBasedSufficiencyEvaluator:
@@ -185,7 +215,7 @@ RESEARCH GAPS:
 ISSUE ANALYSES:
 {analyses_summary}
 
-CORPUS NOTE: Current corpus contains only Bharatiya Nyaya Sanhita 2023 and Indian Contract Act 1872. Evidence law, procedural law, limitation law, and constitutional law are NOT available.
+CORPUS NOTE: The corpus contains Indian central statutes (Contract Act 1872, Consumer Protection Act 2019, Limitation Act 1963, BNS 2023, BSA 2023, BNSS 2023, IT Act 2000, Constitution) and a small set of Supreme Court judgments. State laws (for example rent control statutes), the Code of Civil Procedure and most High Court decisions are NOT available.
 
 Evaluate whether the retrieved authority is sufficient for a grounded preliminary analysis. Consider: relevant statutory authority, temporal applicability, material elements addressed, corpus coverage gaps, and whether major propositions have citation support. Return qualitative level: SUFFICIENT, PARTIAL, or INSUFFICIENT."""
 
@@ -303,19 +333,23 @@ async def generate_search_queries(
 PURPOSE: {question.purpose}
 PRIORITY: {question.priority.value}
 
-Generate up to {max_queries} search queries for a legal retrieval engine that searches Indian central statutes (BNS 2023, Contract Act 1872). Queries should be concise and targeted. Do not include explanatory text."""
+Generate up to {max_queries} concise keyword search queries for a retrieval engine over Indian central statutes (Contract Act 1872, Consumer Protection Act 2019, Limitation Act 1963, BNS 2023, BSA 2023, BNSS 2023, IT Act 2000, Constitution) and Supreme Court judgments. Do not include explanatory text."""
 
     from pydantic import BaseModel
 
     class SearchQueries(BaseModel):
         queries: list[str]
 
-    result = await provider.structured(
-        system_prompt="Generate concise legal search queries for Indian statute retrieval. Return JSON with 'queries' array.",
-        user_prompt=user_prompt,
-        schema=SearchQueries,
-    )
-    return result.queries[:max_queries]
+    try:
+        result = await provider.structured(
+            system_prompt="Generate concise legal search queries for Indian statute retrieval. Return JSON with 'queries' array.",
+            user_prompt=user_prompt,
+            schema=SearchQueries,
+        )
+        return [q for q in result.queries if q.strip()][:max_queries] or [question.question]
+    except ProviderException:
+        # Retrieval is deterministic; searching with the question text itself is a truthful fallback.
+        return [question.question]
 
 
 def _deduplicate_gaps(existing_gaps: list[ResearchGap], new_gap: ResearchGap) -> bool:
@@ -450,7 +484,8 @@ async def run_research_loop(
     coverage_service = CorpusCoverageService(repository)
 
     def blocking_missing_facts(state: CaseState) -> list[str]:
-        markers = ("gift", "loan", "repayment", "what exactly was agreed")
+        # Only characterisation questions that decide which body of law applies pause research.
+        markers = ("gift or loan", "gift or a loan", "what exactly was agreed")
         return [
             fact.question
             for fact in state.missing_facts
@@ -486,8 +521,22 @@ async def run_research_loop(
         return
 
     state.research_status = ResearchStatus.IN_PROGRESS
-    plan = await planner.plan(state)
+    try:
+        plan = await planner.plan(state)
+    except ProviderException:
+        # Planning is an LLM convenience; deterministic one-question-per-issue planning keeps
+        # research running truthfully when the provider is unavailable.
+        plan = deterministic_research_plan(state)
+        state.research_warnings.append("Research questions were derived directly from the identified issues because the planning model was unavailable.")
+    known_issue_ids = {issue.id for issue in state.legal_issues}
+    for question in plan.questions:
+        if question.issue_id not in known_issue_ids and state.legal_issues:
+            match = next((issue for issue in state.legal_issues if question.issue_id and question.issue_id.lower() in (issue.category.lower(), issue.id.lower())), None)
+            question.issue_id = match.id if match else question.issue_id
+    plan.questions = plan.questions[:10]
     state.research_plan = plan
+    issue_authority_ids: dict[str, list[str]] = {}
+    precedent_texts: dict[str, tuple[str, str]] = {}
 
     for question in plan.questions:
         yield ResearchActivity("question", "Research question created", question.question, {"question_id": question.id, "issue_id": question.issue_id})
@@ -548,6 +597,7 @@ async def run_research_loop(
                         if len(authorities) >= max_total_authorities:
                             break
                         authorities[item.provenance["chunk_id"]] = item
+                        issue_authority_ids.setdefault(question.issue_id or "", []).append(str(item.provenance["chunk_id"]))
                         trace.retained_authority_ids.append(item.provenance["chunk_id"])
                         yield ResearchActivity("authority", "Authority retained", item.citation_label, {"question_id": question.id, "chunk_id": item.provenance["chunk_id"], "source_url": item.source_url})
                         question_retrieved_any = True
@@ -564,6 +614,8 @@ async def run_research_loop(
                     yield ResearchActivity("precedent_comparison_started", "Comparing relevant precedent", "Applying relevance, court level, jurisdiction, status, and provenance signals.", {"question_id": question.id})
                     for case_item in retained_cases:
                         authority_id = str(case_item.chunk_id)
+                        precedent_texts[authority_id] = (case_item.citation_label, case_item.exact_text)
+                        issue_authority_ids.setdefault(question.issue_id or "", []).append(authority_id)
                         state.retrieved_authorities = [item for item in state.retrieved_authorities if item.id != authority_id]
                         state.retrieved_authorities.append(LegalAuthority(
                             id=authority_id, title=case_item.case_name, provenance=case_item.source_url,
@@ -624,24 +676,13 @@ async def run_research_loop(
 
         case_law_authorities = [item for item in state.retrieved_authorities if item.source_type == "case_law"]
         state.retrieved_authorities = [
-            LegalAuthority(id=chunk_id, title=item.citation_label, provenance=item.source_url, citation=item.citation_label)
+            LegalAuthority(id=chunk_id, title=item.citation_label, provenance=item.source_url, citation=item.citation_label, exact_text=item.exact_text)
             for chunk_id, item in authorities.items()
         ] + case_law_authorities
         state.research_gaps.extend(iteration_gaps)
         trace.gaps = [gap.id for gap in iteration_gaps]
 
-        yield ResearchActivity("analysis_started", "Preparing issue analysis", "Linking preliminary issues only to retained authorities.", {})
-        analyses = await analyst.analyse(state, authorities, all_gaps)
-        state.issue_analyses = analyses
-        for analysis in analyses:
-            yield ResearchActivity("issue_analysis", "Issue analysis completed", analysis.issue, {"issue_id": analysis.issue_id, "supports": len(analysis.authority_support)})
-
-        yield ResearchActivity("sufficiency_started", "Checking research completeness", "Checking authority support, gaps, and corpus coverage.", {})
-        sufficiency_result = await sufficiency.evaluate(state, authorities, all_gaps, analyses)
-        trace.sufficiency = sufficiency_result
         state.research_iterations.append(trace)
-        yield ResearchActivity("sufficiency", "Research completeness checked", "; ".join(sufficiency_result.reasons), {"level": sufficiency_result.level.value})
-
         # Determine next pending questions - only retryable ones
         pending = [
             q for q in plan.questions
@@ -650,14 +691,9 @@ async def run_research_loop(
                 g.gap_type in {ResearchGapType.RETRIEVAL_GAP, ResearchGapType.SUPPORT_GAP}
                 for g in question_gaps.get(q.id, [])
             )
+            and any(query not in cache for query in q.search_queries)
         ]
-
-        if sufficiency_result.level == SufficiencyLevel.SUFFICIENT:
-            # Mark all non-blocked questions as sufficient
-            for q in plan.questions:
-                if question_states.get(q.id) not in {ResearchQuestionStatus.BLOCKED_BY_CORPUS, ResearchQuestionStatus.BLOCKED_BY_FACT}:
-                    question_states[q.id] = ResearchQuestionStatus.SUFFICIENT
-            state.research_status = ResearchStatus.COMPLETE
+        if not pending:
             break
 
         if iteration == max_iterations and pending:
@@ -666,6 +702,30 @@ async def run_research_loop(
             # Mark remaining pending as exhausted
             for q in pending:
                 question_states[q.id] = ResearchQuestionStatus.EXHAUSTED
+
+    yield ResearchActivity("analysis_started", "Evaluating legal requirements", "Analysing each issue against the authorities retrieved for it.", {})
+    analyses = await analyst.analyse(state, authorities, all_gaps, authority_texts=precedent_texts, issue_authority_ids=issue_authority_ids)
+    state.issue_analyses = analyses
+    for analysis in analyses:
+        yield ResearchActivity("issue_analysis", "Issue analysis completed", analysis.issue, {"issue_id": analysis.issue_id, "supports": len(analysis.authority_support)})
+
+    yield ResearchActivity("sufficiency_started", "Checking research completeness", "Checking authority support, gaps, and corpus coverage.", {})
+    try:
+        sufficiency_result = await sufficiency.evaluate(state, authorities, all_gaps, analyses)
+    except ProviderException:
+        level = SufficiencyLevel.PARTIAL if analyses and authorities else SufficiencyLevel.INSUFFICIENT
+        sufficiency_result = ResearchSufficiency(level=level, reasons=["Completeness was assessed deterministically because the evaluation model was unavailable."])
+    if state.research_iterations:
+        state.research_iterations[-1].sufficiency = sufficiency_result
+    yield ResearchActivity("sufficiency", "Research completeness checked", "; ".join(sufficiency_result.reasons), {"level": sufficiency_result.level.value})
+    if not analyses and state.legal_issues:
+        state.research_status = ResearchStatus.INCOMPLETE
+        state.research_warnings.append("No issue analysis could be completed.")
+    elif sufficiency_result.level == SufficiencyLevel.SUFFICIENT:
+        for q in plan.questions:
+            if question_states.get(q.id) not in {ResearchQuestionStatus.BLOCKED_BY_CORPUS, ResearchQuestionStatus.BLOCKED_BY_FACT}:
+                question_states[q.id] = ResearchQuestionStatus.SUFFICIENT
+        state.research_status = ResearchStatus.COMPLETE
 
     # Final status determination
     if state.research_status == ResearchStatus.IN_PROGRESS:

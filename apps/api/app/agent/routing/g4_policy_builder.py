@@ -27,12 +27,13 @@ def load_g4_policy(manifest_path: str = "routing_policy_g4_free_v1.json") -> Rou
         severity="HIGH"
     ))
 
+    version = (data.get("_meta") or {}).get("version", "routing_policy_g4_free_v1")
     for role_name, selection in data.items():
+        if role_name.startswith("_"):
+            continue
         role = ModelRole[role_name]
         primary = selection["profile_id"]
-        fallback = selection.get("fallback_profile_id")
-        
-        fallbacks = [fallback] if fallback else []
+        fallbacks = list(selection.get("fallback_profile_ids") or ([selection["fallback_profile_id"]] if selection.get("fallback_profile_id") else []))
             
         policies[role] = RoleModelPolicy(
             role=role,
@@ -41,7 +42,7 @@ def load_g4_policy(manifest_path: str = "routing_policy_g4_free_v1.json") -> Rou
         )
         
     return RoutingPolicyConfig(
-        version="routing_policy_g4_free_v1",
+        version=version,
         policies=policies,
         vetoes=vetoes
     )

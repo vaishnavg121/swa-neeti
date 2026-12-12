@@ -87,15 +87,20 @@ def test_http_sse_endpoint_emits_terminal_event() -> None:
     assert "event: analysis_completed" in body
     app.dependency_overrides.clear()
 
-def test_cors_preflight_allows_any_origin() -> None:
-    client = TestClient(app)
-    response = client.options(
+def _preflight(origin: str):
+    return TestClient(app).options(
         "/api/cases",
-        headers={
-            "Origin": "http://localhost:3000",
-            "Access-Control-Request-Method": "POST",
-            "Access-Control-Request-Headers": "Content-Type",
-        },
+        headers={"Origin": origin, "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "Content-Type"},
     )
-    assert response.status_code == 200
-    assert response.headers.get("access-control-allow-origin") == "*"
+
+
+def test_cors_preflight_allows_local_frontend_origins() -> None:
+    for origin in ("http://localhost:3000", "http://127.0.0.1:3001"):
+        response = _preflight(origin)
+        assert response.status_code == 200
+        assert response.headers.get("access-control-allow-origin") == origin
+
+
+def test_cors_preflight_rejects_untrusted_origin() -> None:
+    response = _preflight("https://evil.example.com")
+    assert response.headers.get("access-control-allow-origin") is None

@@ -53,9 +53,13 @@ class SufficiencyLevel(str, Enum):
 
 
 class FactStatus(str, Enum):
+    # "established" in this legacy model means "stated by the user and not reported as contested";
+    # it is an assertion, never verified truth. The UI labels it "User stated".
     ESTABLISHED = "established"
     DISPUTED = "disputed"
     MISSING = "missing"
+    UNKNOWN = "unknown"
+    SUPERSEDED = "superseded"
 
 
 class Materiality(str, Enum):
@@ -110,6 +114,9 @@ class MaterialFact(BaseModel):
     statement: str
     status: FactStatus = FactStatus.ESTABLISHED
     source_text: str
+    origin: str = "intake"  # intake | clarification | follow_up | correction
+    supersedes_fact_id: str | None = None
+    superseded_by_fact_id: str | None = None
 
 
 class MissingFact(BaseModel):
@@ -345,6 +352,11 @@ class FollowUpExchange(BaseModel):
     authority_ids: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     asked_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    intent: str = "case_assessment"
+    status: str = "answered"  # answered | unavailable | recorded
+    case_updated: bool = False
+    reanalysis_recommended: bool = False
+    affected_fact_ids: list[str] = Field(default_factory=list)
 
 
 
@@ -363,6 +375,19 @@ class Correction(BaseModel):
     previous_version_id: UUID
     new_version_id: UUID
     timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class AnalysisRunInfo(BaseModel):
+    """The canonical run that determines the case's displayed status."""
+    run_id: str
+    status: str  # RUNNING | COMPLETED | PARTIAL | FAILED | INTERRUPTED
+    input_revision: int
+    current_revision: int
+    started_at: str | None = None
+    completed_at: str | None = None
+    failure_type: str | None = None
+    failure_message: str | None = None
+    results_from_run_id: str | None = None
+
 
 class CaseState(BaseModel):
     case_id: UUID = Field(default_factory=uuid4)
@@ -400,6 +425,12 @@ class CaseState(BaseModel):
     follow_ups: list[FollowUpExchange] = Field(default_factory=list)
     research_warnings: list[str] = Field(default_factory=list)
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
+    preliminary_synthesis: str | None = None
+    synthesis_status: str = "not_started"  # not_started | generated | rejected | unavailable | skipped
+    degraded_stages: list[str] = Field(default_factory=list)
+    analysis_failure: str | None = None
+    title: str | None = None
+    run: AnalysisRunInfo | None = None
     reasoning_graph_summary: dict[str, object] = Field(default_factory=dict)
     support_matrices: list[dict[str, object]] = Field(default_factory=list)
     analysis_stale: bool = False

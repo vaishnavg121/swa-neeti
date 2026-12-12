@@ -1,81 +1,159 @@
+"""Case application service: the only code that mutates canonical case state.
+
+Canonical truth is the append-only assertion log in ``cases_v2.sqlite3`` (what the user said,
+when, and in what capacity). Derived research is stored as a snapshot on an AnalysisRun.
+Workspace interactions that do not change canonical truth (answers to questions,
+hypotheticals) are recorded on the run that owns the current results; interactions that do
+(new facts, corrections, clarification answers) append an assertion, bump the case
+revision and mark the derived analysis stale.
+"""
+from __future__ import annotations
+
+import asyncio
 import json
 import logging
+import re
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime, timezone
-from uuid import UUID, uuid4
 from typing import Optional
+from uuid import UUID, uuid4
 
-logger = logging.getLogger("app.services.cases_v2")
-
-from app.agent.graph import event, execute_analysis
+from app.agent.graph import IntakeFailedError, event, execute_analysis
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.agent.research_nodes import LLMBasedFollowUpAnswerer
 from app.agent.adversarial import AdversarialReasoningService
-from app.domain.models import CaseState, CaseStatus, ClarificationRecord, FactStatus, FollowUpExchange, MaterialFact
-from app.domain.models_v2 import (
-    CanonicalCase,
-    Assertion,
-    AssertionSource,
-    AssertionLifecycle,
-    ClarificationQuestion,
-    ClarificationAnswer,
-    ClarificationAnswerDisposition,
-    ProvenanceRef
+from app.agent.routing.router import bind_call_sink
+from app.domain.models import (
+    AnalysisRunInfo, CaseState, CaseStatus, ClarificationRecord, Correction, FactStatus, FactVersion,
+    FollowUpExchange, LegalAuthority, MaterialFact,
 )
-from app.domain.repositories_v2 import CanonicalCaseRepository, AnalysisRunMetadata
-from app.providers.base import LLMProvider, LLMProviderError
-from app.schemas.events import AgentStreamEvent, StreamEventType
+from app.domain.models_v2 import Assertion, AssertionLifecycle, AssertionSource, CanonicalCase, ProvenanceRef
+from app.domain.repositories_v2 import AnalysisRunMetadata, SqliteCanonicalCaseRepository
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler
+from app.providers.base import LLMProvider, LLMProviderError
+from app.agent.routing.provider import ProviderException
+from app.schemas.events import AgentStreamEvent, StreamEventType
+from app.services.analysis_jobs import AnalysisJob, get_job_manager
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, ClarificationQuestionNotFoundError
 
+logger = logging.getLogger("app.services.cases_v2")
 
-def _adapt_to_legacy_state(canonical_case: CanonicalCase, latest_run: Optional[AnalysisRunMetadata]) -> CaseState:
-    intakes = []
-    for a in canonical_case.assertions:
-        if a.source == AssertionSource.USER:
-            for p in a.provenance:
-                if p.exact_text:
-                    intakes.append(p.exact_text)
-    
-    raw_intake = "\n\n".join(intakes) or "No intake found."
-    state = CaseState(case_id=canonical_case.id, raw_intake=raw_intake)
+UNKNOWN_ANSWERS = {"i don't know", "i dont know", "i do not know", "don't know", "dont know", "not sure", "unknown", "no idea", "unsure", "can't remember", "cannot remember", "i don't remember"}
+DECLINED_ANSWERS = {"prefer not to say", "decline", "declined", "i decline", "skip", "i'd rather not say", "rather not say"}
 
-    if latest_run and latest_run.result_snapshot:
-        derived = json.loads(latest_run.result_snapshot)
-        for key, value in derived.items():
-            if hasattr(state, key) and key not in ('case_id', 'raw_intake'):
-                # We need to correctly deserialize pydantic models if they exist as dicts,
-                # but since we serialize using model_dump_json(), we might need to parse.
-                pass
-                
-        # More robust way: Use Pydantic's built-in parsing
-        derived['case_id'] = str(canonical_case.id)
-        derived['raw_intake'] = raw_intake
-        state = CaseState.model_validate(derived)
+FAILURE_MESSAGES = {
+    "TIMEOUT": "The research model did not respond in time.",
+    "DEADLINE_EXCEEDED": "The analysis exceeded its time limit.",
+    "RATE_LIMIT": "The research provider is rate limiting requests.",
+    "AUTHENTICATION": "The inference provider rejected the configured API key.",
+    "MODEL_UNAVAILABLE": "The configured research models are not available at the provider.",
+    "UNAVAILABLE": "The research provider is temporarily unavailable.",
+    "MALFORMED_OUTPUT": "The research model returned output that could not be validated.",
+    "SCHEMA_VALIDATION_FAILURE": "The research model returned output that could not be validated.",
+    "TRUNCATED": "The research model's answer was cut off before completion.",
+    "PROCESS_RESTART": "The analysis was interrupted because the server restarted.",
+}
 
-    # Evaluate Status
-    if latest_run:
-        state.analysis_stale = latest_run.input_case_revision < canonical_case.revision
-        if latest_run.status == "FAILED":
-            state.status = CaseStatus.FAILED
-        elif latest_run.status == "COMPLETED":
-            state.status = CaseStatus.ANALYZED
-        elif latest_run.status in ("RUNNING", "PENDING", "PLANNED"):
-            state.status = CaseStatus.ANALYZING
-        elif latest_run.status == "INTERRUPTED":
-            state.status = CaseStatus.INTERRUPTED
-        elif latest_run.status in ("DEGRADED", "PARTIAL"):
-            state.status = CaseStatus.PARTIAL
-        elif latest_run.status == "AWAITING_CLARIFICATION":
-            state.status = CaseStatus.NEEDS_CLARIFICATION
-    else:
-        state.status = CaseStatus.DRAFT
 
-    return state
+class AnalysisInProgressError(RuntimeError):
+    pass
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip().lower().replace("’", "'"))
+
+
+def classify_follow_up(text: str) -> str:
+    """Deterministic routing of free text when the user did not choose an intent.
+
+    Conservative: anything phrased as a question is answered read-only; only explicit
+    corrections and statements mutate the case; "what if" never does.
+    """
+    t = _norm(text)
+    if t.rstrip(".!") in UNKNOWN_ANSWERS or t.rstrip(".!") in DECLINED_ANSWERS:
+        return "unknown_answer"
+    if re.match(r"^(what if|suppose|supposing|hypothetically|imagine|assume|assuming|if the)\b", t) or "hypothetically" in t:
+        return "hypothetical"
+    if re.match(r"^(correction|correct:|actually|to correct|i made a mistake|small correction|update:)", t) or re.search(r"\b(not|instead of)\s+(rs\.?|₹|inr)?\s?[\d,]+", t):
+        return "correct_fact"
+    if t.endswith("?") or re.match(r"^(why|what|how|which|who|when|where|is|are|can|could|should|would|does|do|did|will|explain|tell me|summari[sz]e|list)\b", t):
+        if any(w in t for w in ("section", "provision", "act", "statute")):
+            return "statute_question"
+        if any(w in t for w in ("judgment", "precedent", "court", "case law", "ruling")):
+            return "precedent_question"
+        if any(w in t for w in ("evidence", "document", "receipt", "invoice", "proof")):
+            return "evidence_question"
+        if any(w in t for w in ("missing", "need from me", "else do you need", "information")):
+            return "missing_information"
+        return "case_assessment"
+    return "add_fact"
+
+
+MUTATING_INTENTS = {"add_fact", "correct_fact"}
+
+
+def _numbers(text: str) -> set[str]:
+    return {n.replace(",", "") for n in re.findall(r"\d[\d,]*(?:\.\d+)?", text) if len(n.replace(",", "")) >= 2}
+
+
+def _words(text: str) -> set[str]:
+    stop = {"the", "a", "an", "was", "were", "is", "and", "of", "to", "for", "not", "rs", "inr", "by", "on", "in", "my", "his", "her", "their", "correction", "actually", "that", "it"}
+    return {w for w in re.findall(r"[a-z]{3,}", text.lower()) if w not in stop}
+
+
+def find_correction_target(text: str, facts: list[MaterialFact]) -> MaterialFact | None:
+    """Pick the active fact a correction most plausibly replaces, or None when unclear."""
+    candidates = [f for f in facts if f.status != FactStatus.SUPERSEDED]
+    nums, words = _numbers(text), _words(text)
+    best, best_score = None, 0.0
+    for fact in candidates:
+        shared_nums = len(nums & _numbers(fact.statement))
+        shared_words = len(words & _words(fact.statement))
+        score = shared_nums * 3 + shared_words
+        if score > best_score:
+            best, best_score = fact, score
+    # Require a numeric anchor or substantial wording overlap; otherwise do not guess.
+    if best is None:
+        return None
+    if len(nums & _numbers(best.statement)) >= 1 or best_score >= 4:
+        return best
+    return None
+
+
+def _assertion_text(assertion: Assertion) -> tuple[str, str] | None:
+    for p in assertion.provenance:
+        if p.exact_text:
+            return p.source_type, p.exact_text
+    return None
+
+
+def compose_intake(canonical_case: CanonicalCase) -> str:
+    """Original description followed by later user updates in chronological order."""
+    original: list[str] = []
+    updates: list[str] = []
+    for assertion in canonical_case.assertions:
+        if assertion.source != AssertionSource.USER or assertion.lifecycle != AssertionLifecycle.ACTIVE:
+            continue
+        item = _assertion_text(assertion)
+        if not item:
+            continue
+        source_type, text = item
+        if source_type == "user":
+            if text.startswith("Intent: "):  # legacy follow-up format
+                updates.append(text.replace("Intent: ", "").replace("\nText: ", ": "))
+            else:
+                original.append(text)
+        else:
+            updates.append(text)
+    body = "\n\n".join(original) or "No intake found."
+    if updates:
+        body += "\n\nLATER UPDATES FROM THE USER (these take precedence over the description above where they conflict):\n" + "\n".join(f"- {u}" for u in updates)
+    return body
 
 
 class CaseApplicationService:
-    def __init__(self, repository: CanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None):
+    def __init__(self, repository: SqliteCanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None, analysis_deadline_seconds: float = 600.0):
         self.repository = repository
         self.provider = provider
         self.retrieval_tool = retrieval_tool
@@ -83,225 +161,347 @@ class CaseApplicationService:
         self.reasoning_graph_builder = reasoning_graph_builder
         self.graph_validator = graph_validator
         self.fact_reconciler = fact_reconciler
+        self.analysis_deadline_seconds = analysis_deadline_seconds
+        self.jobs = get_job_manager()
 
-    async def create(self, intake: str, jurisdiction: str | None = None) -> CaseState:
-        case = CanonicalCase(id=uuid4())
-        assertion = Assertion(
-            id=uuid4(),
-            case_id=case.id,
-            source=AssertionSource.USER,
-            lifecycle=AssertionLifecycle.ACTIVE,
-            provenance=[
-                ProvenanceRef(source_id="user_input", source_type="user", exact_text=intake)
-            ]
-        )
-        case.assertions.append(assertion)
-        self.repository.create_case(case)
-        return await self.get(case.id)
-
-    async def get(self, case_id: UUID) -> CaseState:
+    # ---- reading -----------------------------------------------------------------------
+    def _require_case(self, case_id: UUID) -> CanonicalCase:
         canonical_case = self.repository.get_case(case_id)
         if not canonical_case:
             raise CaseNotFoundError(str(case_id))
-        latest_run = self.repository.get_latest_analysis_run(case_id)
-        return _adapt_to_legacy_state(canonical_case, latest_run)
+        return canonical_case
+
+    def _state_from(self, canonical_case: CanonicalCase, snapshot_run: Optional[AnalysisRunMetadata]) -> CaseState:
+        raw_intake = compose_intake(canonical_case)
+        if snapshot_run and snapshot_run.result_snapshot:
+            derived = json.loads(snapshot_run.result_snapshot)
+            derived["case_id"] = str(canonical_case.id)
+            derived["raw_intake"] = raw_intake
+            derived.pop("run", None)
+            return CaseState.model_validate(derived)
+        return CaseState(case_id=canonical_case.id, raw_intake=raw_intake)
+
+    async def get(self, case_id: UUID) -> CaseState:
+        canonical_case = self._require_case(case_id)
+        latest = self.repository.get_latest_analysis_run(case_id)
+        snapshot_run = latest if latest and latest.result_snapshot else self.repository.get_latest_snapshot_run(case_id)
+        state = self._state_from(canonical_case, snapshot_run)
+        state.case_revision = canonical_case.revision
+        title_row = self.repository.conn.execute("SELECT title FROM cases WHERE case_id = ?", (str(case_id),)).fetchone()
+        state.title = title_row[0] if title_row and title_row[0] not in (None, "New Case") else None
+
+        if latest is None:
+            state.status = CaseStatus.DRAFT
+            state.run = None
+            return state
+
+        job = self.jobs.active(case_id)
+        status = latest.status
+        if status == "RUNNING" and not (job and job.run_id == latest.analysis_run_id):
+            # A RUNNING row without a live task in this process is an orphan.
+            status = "INTERRUPTED"
+        state.run = AnalysisRunInfo(
+            run_id=str(latest.analysis_run_id), status=status, input_revision=latest.input_case_revision,
+            current_revision=canonical_case.revision, started_at=latest.started_at, completed_at=latest.completed_at,
+            failure_type=latest.failure_type, failure_message=latest.failure_detail or FAILURE_MESSAGES.get(latest.failure_type or "", None),
+            results_from_run_id=str(snapshot_run.analysis_run_id) if snapshot_run else None,
+        )
+        results_revision = snapshot_run.input_case_revision if snapshot_run else 0
+        state.analysis_stale = bool(snapshot_run) and results_revision < canonical_case.revision
+        if status == "RUNNING":
+            state.status = CaseStatus.ANALYZING
+        elif status == "FAILED":
+            state.status = CaseStatus.FAILED
+        elif status == "INTERRUPTED":
+            state.status = CaseStatus.INTERRUPTED
+        elif status == "PARTIAL":
+            state.status = CaseStatus.PARTIAL
+        elif status == "COMPLETED":
+            state.status = CaseStatus.NEEDS_CLARIFICATION if any(f.status == FactStatus.MISSING for f in state.missing_facts) else CaseStatus.ANALYZED
+        return state
+
+    # ---- creation ----------------------------------------------------------------------
+    async def create(self, intake: str, jurisdiction: str | None = None) -> CaseState:
+        case = CanonicalCase(id=uuid4())
+        case.assertions.append(Assertion(
+            id=uuid4(), case_id=case.id, source=AssertionSource.USER, lifecycle=AssertionLifecycle.ACTIVE,
+            provenance=[ProvenanceRef(source_id="user_input", source_type="user", exact_text=intake)],
+        ))
+        self.repository.create_case(case)
+        snippet = re.sub(r"\s+", " ", intake).strip()
+        self.repository.set_case_summary(case.id, None, title=(snippet[:72].rsplit(" ", 1)[0] + "…") if len(snippet) > 72 else snippet)
+        return await self.get(case.id)
+
+    # ---- analysis ----------------------------------------------------------------------
+    async def start_analysis(self, case_id: UUID) -> tuple[AnalysisJob, bool]:
+        """Start (or attach to) the background analysis for the case's current revision."""
+        canonical_case = self._require_case(case_id)
+        active = self.jobs.active(case_id)
+        if active:
+            return active, False
+        run_id = uuid4()
+        self.repository.begin_analysis_run(AnalysisRunMetadata(analysis_run_id=run_id, case_id=case_id, input_case_revision=canonical_case.revision, status="RUNNING"))
+        return await self.jobs.start(case_id, run_id, canonical_case.revision, self._run_job)
+
+    async def _run_job(self, job: AnalysisJob) -> None:
+        case_id, run_id = job.case_id, job.run_id
+        canonical_case = self._require_case(case_id)
+        previous = self.repository.get_latest_snapshot_run(case_id)
+        state = self._state_from(canonical_case, previous)
+        state.case_revision = canonical_case.revision
+        calls: list = []
+        bind_call_sink(calls, run_id)
+        timeline: list[dict] = []
+        started = time.monotonic()
+        started_at = datetime.now(timezone.utc).isoformat()
+
+        def snapshot() -> str:
+            return state.model_dump_json(exclude={"case_id", "raw_intake", "run", "title"})
+
+        async def checkpoint(_: CaseState) -> None:
+            self.repository.checkpoint_analysis_run(run_id, snapshot(), job.events_json())
+
+        def diagnostics(outcome: str) -> str:
+            return json.dumps({
+                "run_id": str(run_id), "outcome": outcome, "started_at": started_at,
+                "duration_ms": int((time.monotonic() - started) * 1000),
+                "stage_timeline": timeline,
+                "degraded_stages": state.degraded_stages,
+                "counts": {"facts": len(state.established_facts), "missing": len(state.missing_facts), "issues": len(state.legal_issues), "authorities": len(state.retrieved_authorities), "analyses": len(state.issue_analyses), "arguments": len(state.legal_arguments)},
+                "model_calls": [record.model_dump(mode="json", exclude={"repair_policy"}) for record in calls],
+            }, default=str)
+
+        job.publish(event(StreamEventType.RUN_STARTED, "run", "Analysis started", "Research is running in the background; you can leave this page and come back.", run_id=str(run_id)))
+        try:
+            async with asyncio.timeout(self.analysis_deadline_seconds):
+                async for item in execute_analysis(state, self.provider, self.retrieval_tool, self.adversarial_service, self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler, checkpoint=checkpoint):
+                    if item.type == StreamEventType.STAGE_STATUS:
+                        timeline.append({"stage": item.stage, "status": item.metadata.get("stage_status"), "elapsed_ms": item.metadata.get("elapsed_ms")})
+                    if item.type == StreamEventType.ANALYSIS_COMPLETED:
+                        continue  # published below, after persistence
+                    job.publish(item)
+            outcome = "PARTIAL" if state.degraded_stages else "COMPLETED"
+            self.repository.complete_analysis_run(run_id, outcome, snapshot(), research_status=state.research_status.value, events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            if state.case_summary:
+                self.repository.set_case_summary(case_id, state.case_summary)
+            final = await self.get(case_id)
+            job.publish(event(StreamEventType.ANALYSIS_COMPLETED, "complete", "Analysis finished" if outcome == "COMPLETED" else "Analysis finished with gaps",
+                              "Preliminary research support, not legal advice." if outcome == "COMPLETED" else "Some stages could not be completed; validated results are shown.",
+                              status=final.status.value, run_status=outcome, degraded_stages=list(state.degraded_stages)))
+        except (TimeoutError, asyncio.TimeoutError):
+            has_results = bool(state.established_facts)
+            outcome = "PARTIAL" if has_results else "FAILED"
+            state.degraded_stages.append("deadline")
+            state.analysis_failure = "DEADLINE_EXCEEDED"
+            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type="DEADLINE_EXCEEDED", failure_detail=FAILURE_MESSAGES["DEADLINE_EXCEEDED"], events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            logger.error("[ANALYSIS_DEADLINE] run_id=%s", run_id)
+            job.publish(event(StreamEventType.ANALYSIS_FAILED if outcome == "FAILED" else StreamEventType.ANALYSIS_COMPLETED, "complete",
+                              "Analysis stopped at its time limit", "Validated results so far are saved. You can retry the analysis.", run_status=outcome, failure_type="DEADLINE_EXCEEDED"))
+        except asyncio.CancelledError:
+            self.repository.complete_analysis_run(run_id, "INTERRUPTED", failure_type="PROCESS_RESTART", failure_detail=FAILURE_MESSAGES["PROCESS_RESTART"], events_json=job.events_json(), diagnostics_json=diagnostics("INTERRUPTED"))
+            raise
+        except Exception as exc:
+            failure_type = exc.failure_type if isinstance(exc, IntakeFailedError) else getattr(getattr(exc, "failure_type", None), "value", type(exc).__name__)
+            message = FAILURE_MESSAGES.get(failure_type, "An unexpected error stopped the analysis.")
+            logger.error("[ANALYSIS_FAILED] case_id=%s run_id=%s failure_type=%s", case_id, run_id, failure_type, exc_info=not isinstance(exc, (IntakeFailedError, ProviderException, LLMProviderError)))
+            has_results = bool(state.established_facts)
+            outcome = "PARTIAL" if has_results else "FAILED"
+            if has_results:
+                state.degraded_stages.append("unexpected_error")
+            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type=failure_type, failure_detail=message, events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            job.publish(event(StreamEventType.ANALYSIS_FAILED if outcome == "FAILED" else StreamEventType.ANALYSIS_COMPLETED, "complete",
+                              "Research could not be completed" if outcome == "FAILED" else "Analysis finished with gaps",
+                              message + " Your case is saved; you can retry.", run_status=outcome, failure_type=failure_type))
+        finally:
+            bind_call_sink(None)
+
+    async def analyze_stream(self, case_id: UUID, after: int = -1) -> AsyncIterator[dict]:
+        """Start or attach to the case's analysis and stream its events (replay + live)."""
+        job, _ = await self.start_analysis(case_id)
+        async for payload in self.jobs.subscribe(job, after=after):
+            yield payload
+
+    async def follow_stream(self, case_id: UUID, after: int = -1) -> AsyncIterator[dict]:
+        """Attach to an active analysis without starting one."""
+        self._require_case(case_id)
+        job = self.jobs.get(case_id)
+        if job is None:
+            return
+        async for payload in self.jobs.subscribe(job, after=after):
+            yield payload
 
     async def analyze(self, case_id: UUID) -> CaseState:
         async for _ in self.analyze_stream(case_id):
             pass
         return await self.get(case_id)
 
-    async def analyze_stream(self, case_id: UUID) -> AsyncIterator[AgentStreamEvent]:
-        canonical_case = self.repository.get_case(case_id)
-        if not canonical_case:
-            raise CaseNotFoundError(str(case_id))
+    def run_diagnostics(self, case_id: UUID) -> dict:
+        self._require_case(case_id)
+        latest = self.repository.get_latest_analysis_run(case_id)
+        if not latest:
+            return {"run": None}
+        return {
+            "run": {"run_id": str(latest.analysis_run_id), "status": latest.status, "failure_type": latest.failure_type, "started_at": latest.started_at, "completed_at": latest.completed_at, "input_revision": latest.input_case_revision},
+            "diagnostics": json.loads(latest.diagnostics_json) if latest.diagnostics_json else None,
+        }
 
-        latest_run = self.repository.get_latest_analysis_run(case_id)
-        if latest_run and latest_run.status in ("PENDING", "RUNNING") and latest_run.input_case_revision == canonical_case.revision:
-            # Already running, we should just return if possible, but for streams it's tricky. Let's just run it or error.
-            pass
+    # ---- workspace mutations -----------------------------------------------------------
+    def _workspace(self, case_id: UUID) -> tuple[CanonicalCase, AnalysisRunMetadata, CaseState]:
+        canonical_case = self._require_case(case_id)
+        if self.jobs.active(case_id):
+            raise AnalysisInProgressError("Analysis is running for this case. Wait for it to finish, then try again.")
+        snapshot_run = self.repository.get_latest_snapshot_run(case_id)
+        if snapshot_run is None:
+            raise CaseNotReadyError("Run the initial analysis before using the workspace conversation.")
+        state = self._state_from(canonical_case, snapshot_run)
+        return canonical_case, snapshot_run, state
 
-        run_id = uuid4()
-        run = AnalysisRunMetadata(
-            analysis_run_id=run_id,
-            case_id=case_id,
-            input_case_revision=canonical_case.revision,
-            status="RUNNING"
-        )
-        self.repository.begin_analysis_run(run)
+    def _save(self, run: AnalysisRunMetadata, state: CaseState) -> None:
+        self.repository.update_run_snapshot(run.analysis_run_id, state.model_dump_json(exclude={"case_id", "raw_intake", "run", "title"}))
+        self.repository.touch_case(state.case_id)
 
-        legacy_state = await self.get(case_id)
-        
-        # Tag the routed provider so every model call record is stamped with the run id
-        if hasattr(self.provider, "set_analysis_run_id"):
-            self.provider.set_analysis_run_id(run_id)
-        
-        try:
-            async for chunk in execute_analysis(
-                legacy_state,
-                self.provider,
-                self.retrieval_tool,
-                self.adversarial_service,
-                self.reasoning_graph_builder,
-                self.graph_validator,
-                self.fact_reconciler
-            ):
-                yield chunk
-            
-            snapshot = legacy_state.model_dump_json(exclude={"case_id", "raw_intake"})
-            self.repository.complete_analysis_run(run_id, "COMPLETED", snapshot)
-            
-            yield event(StreamEventType.ANALYSIS_COMPLETED, "Analysis", "Analysis completed", "The analysis has finished successfully.", state=await self.get(case_id))
-        except Exception as e:
-            self.repository.complete_analysis_run(run_id, "FAILED")
-            error_type = type(e).__name__
-            logger.error(f"[ANALYSIS_ERROR] case_id={case_id} run_id={run_id} error={e}", exc_info=True)
-            safe_message = "An unexpected error occurred during analysis."
-            
-            # Since ProviderException might not be easily importable here without circular deps,
-            # we check the class name or specific properties if it's a provider exception.
-            if error_type == "ProviderException":
-                failure_type = getattr(e, "failure_type", "UNKNOWN")
-                if "TIMEOUT" in str(failure_type):
-                    safe_message = "Research timed out while waiting for the inference provider."
-                elif "RATE_LIMIT" in str(failure_type):
-                    safe_message = "The research provider is currently rate limited."
-                else:
-                    safe_message = "The research provider is temporarily unavailable."
-            elif error_type == "ReadError" or error_type == "ReadTimeout":
-                 safe_message = "Research timed out while waiting for the inference provider."
-                 
-            yield event(StreamEventType.ERROR, "Analysis", "Research could not be completed", safe_message, state=await self.get(case_id))
+    def _append_user_assertion(self, case_id: UUID, source_type: str, text: str, source_id: str) -> None:
+        canonical_case = self._require_case(case_id)
+        self.repository.append_assertion(case_id, Assertion(
+            id=uuid4(), case_id=case_id, source=AssertionSource.USER, lifecycle=AssertionLifecycle.ACTIVE,
+            provenance=[ProvenanceRef(source_id=source_id, source_type=source_type, exact_text=text)],
+        ), canonical_case.revision)
 
     async def answer_clarification(self, case_id: UUID, question_id: str, answer: str) -> CaseState:
-        canonical_case = self.repository.get_case(case_id)
-        if not canonical_case:
-            raise CaseNotFoundError(str(case_id))
-        
-        latest_run = self.repository.get_latest_analysis_run(case_id)
-        if not latest_run or latest_run.status != "COMPLETED":
-            raise CaseNotReadyError("Run the initial analysis before answering clarification questions.")
-        
-        # Handle UNKNOWN answers appropriately
-        is_unknown = answer.strip().lower() in ["i don't know", "not sure", "unknown", "no idea"]
-        
-        if not is_unknown:
-            assertion = Assertion(
-                id=uuid4(),
-                case_id=case_id,
-                source=AssertionSource.USER,
-                lifecycle=AssertionLifecycle.ACTIVE,
-                provenance=[
-                    ProvenanceRef(source_id=question_id, source_type="user_clarification", exact_text=f"Question: {question_id}\nAnswer: {answer}")
-                ]
-            )
-            self.repository.append_assertion(case_id, assertion, canonical_case.revision)
-        
-        legacy_state = await self.get(case_id)
-        
-        # We need to replicate legacy derived behavior for clarification
-        question = next((fact for fact in legacy_state.missing_facts if fact.id == question_id), None)
-        if question is None:
-            raise ClarificationQuestionNotFoundError(question_id)
+        return await self.answer_clarifications(case_id, [(question_id, answer)])
 
-        record = ClarificationRecord(id=f"clarification-{uuid4().hex[:8]}", question_id=question_id, question=question.question, answer=answer)
-        legacy_state.clarifications.append(record)
-        legacy_state.missing_facts = [fact for fact in legacy_state.missing_facts if fact.id != question_id]
-        
-        if not is_unknown:
-            legacy_state.established_facts.append(
-                MaterialFact(
-                    id=record.id,
-                    statement=f"User clarification — {question.question} Answer: {answer}",
-                    source_text=answer,
-                    status=FactStatus.ESTABLISHED,
-                )
-            )
-        else:
-            legacy_state.missing_facts.append(
-                MaterialFact(
-                    id=record.id,
-                    statement=f"{question.question} (User answered: {answer})",
-                    source_text=answer,
-                    status=FactStatus.UNKNOWN,
-                    question=question.question
-                )
-            )
-        legacy_state.raw_intake = f"{legacy_state.raw_intake}\n\nClarification provided by the user (source: user_clarification, question: \"{question.question}\"): {answer}"
-        legacy_state.analysis_stale = True
-        
-        snapshot = legacy_state.model_dump_json(exclude={"case_id", "raw_intake"})
-        self.repository.complete_analysis_run(latest_run.analysis_run_id, "COMPLETED", snapshot)
-        
+    async def answer_clarifications(self, case_id: UUID, answers: list[tuple[str, str]]) -> CaseState:
+        """Record a batch of answers atomically (all question ids are validated first).
+
+        "I don't know" / declined answers are recorded as such and never become facts or
+        canonical assertions; the question stays visible as unresolved.
+        """
+        _, run, state = self._workspace(case_id)
+        by_id = {fact.id: fact for fact in state.missing_facts}
+        for question_id, _ in answers:
+            if question_id not in by_id or by_id[question_id].status != FactStatus.MISSING:
+                raise ClarificationQuestionNotFoundError(question_id)
+        mutated = False
+        for question_id, answer in answers:
+            question = by_id[question_id]
+            normalized = _norm(answer).rstrip(".!")
+            record = ClarificationRecord(id=f"clarification-{uuid4().hex[:8]}", question_id=question_id, question=question.question, answer=answer)
+            state.clarifications.append(record)
+            if normalized in UNKNOWN_ANSWERS or normalized in DECLINED_ANSWERS:
+                question.status = FactStatus.UNKNOWN
+                question.reason = f"{question.reason} (You answered: {answer})"
+                continue
+            text = f'Answer to "{question.question}": {answer}'
+            self._append_user_assertion(case_id, "user_clarification", text, question_id)
+            state.established_facts.append(MaterialFact(id=record.id, statement=f"{question.question} — {answer}", source_text=answer, origin="clarification"))
+            state.missing_facts = [fact for fact in state.missing_facts if fact.id != question_id]
+            mutated = True
+        if mutated:
+            state.analysis_stale = True
+        self._save(run, state)
         return await self.get(case_id)
 
-    async def answer_followup(self, case_id: UUID, text: str, intent: str) -> CaseState:
-        canonical_case = self.repository.get_case(case_id)
-        if not canonical_case:
-            raise CaseNotFoundError(str(case_id))
+    async def answer_followup(self, case_id: UUID, text: str, intent: str = "auto") -> CaseState:
+        canonical_case = self._require_case(case_id)
+        if intent in (None, "", "auto", "ask_question"):
+            intent = classify_follow_up(text) if intent != "ask_question" else "case_assessment"
+        if intent == "clarification_answer":
+            intent = "add_fact"
 
-        latest_run = self.repository.get_latest_analysis_run(case_id)
-        if not latest_run or latest_run.status != "COMPLETED":
-            raise CaseNotReadyError("Run the initial analysis before asking follow-up questions.")
+        snapshot_run = self.repository.get_latest_snapshot_run(case_id)
+        if self.jobs.active(case_id):
+            raise AnalysisInProgressError("Analysis is running for this case. Wait for it to finish, then send your message again.")
+        if snapshot_run is None:
+            if intent in MUTATING_INTENTS:
+                label = "Correction" if intent == "correct_fact" else "Additional fact"
+                self._append_user_assertion(case_id, "user_followup", f"{label}: {text}", "followup")
+                return await self.get(case_id)
+            raise CaseNotReadyError("Run the initial analysis before asking questions about it.")
+        state = self._state_from(canonical_case, snapshot_run)
 
-        legacy_state = await self.get(case_id)
-        
-        from app.legal.models import LegalAuthority
-        from app.legal.retrieval import LegalSearchQuery
+        exchange = FollowUpExchange(id=f"followup-{uuid4().hex[:8]}", question=text, answer="", intent=intent)
+        notes: list[str] = []
+
+        if intent == "unknown_answer":
+            # "I don't know" is acknowledged but never becomes a fact or a canonical assertion.
+            exchange.status = "recorded"
+            exchange.answer = ("Understood. That point stays open and nothing was added to your facts. "
+                               "Where it matters, the analysis treats it as unknown rather than assuming either way.")
+            state.follow_ups.append(exchange)
+            self._save(snapshot_run, state)
+            return await self.get(case_id)
+
+        # 1. Canonical mutation first, so a provider failure can never lose the user's update.
+        if intent == "correct_fact":
+            target = find_correction_target(text, state.established_facts)
+            new_fact = MaterialFact(id=f"fact-{uuid4().hex[:8]}", statement=f"Correction: {text}", source_text=text, origin="correction")
+            if target:
+                target.status = FactStatus.SUPERSEDED
+                target.superseded_by_fact_id = new_fact.id
+                new_fact.supersedes_fact_id = target.id
+                previous_version = FactVersion(fact_id=target.id, statement=target.statement, source_type="user_assertion")
+                new_version = FactVersion(fact_id=new_fact.id, statement=new_fact.statement, source_type="user_correction", supersedes_version_id=previous_version.version_id)
+                state.fact_versions.extend([previous_version, new_version])
+                state.corrections.append(Correction(target_fact_id=target.id, previous_version_id=previous_version.version_id, new_version_id=new_version.version_id))
+                exchange.affected_fact_ids = [target.id, new_fact.id]
+                notes.append(f'Recorded as a correction of the earlier statement "{target.statement}", which is kept in the correction history.')
+            else:
+                exchange.affected_fact_ids = [new_fact.id]
+                notes.append("Recorded as a correction. No single earlier statement clearly matched it, so nothing was marked as replaced.")
+            state.established_facts.append(new_fact)
+            self._append_user_assertion(case_id, "user_correction", f"Correction: {text}", "followup")
+        elif intent == "add_fact":
+            new_fact = MaterialFact(id=f"fact-{uuid4().hex[:8]}", statement=text, source_text=text, origin="follow_up")
+            state.established_facts.append(new_fact)
+            exchange.affected_fact_ids = [new_fact.id]
+            self._append_user_assertion(case_id, "user_followup", f"Additional fact: {text}", "followup")
+            notes.append("Recorded as your statement (not verified evidence).")
+        if intent in MUTATING_INTENTS:
+            exchange.case_updated = True
+            exchange.reanalysis_recommended = True
+            state.analysis_stale = True
+
+        # 2. Grounding: retrieve authorities relevant to the message (statutes + precedent).
         fresh: list[LegalAuthority] = []
-        warnings: list[str] = []
         if self.retrieval_tool is not None:
-            packet = await self.retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text, limit=3))
-            for item in packet.results:
-                authority_id = str(item.provenance.get("chunk_id", ""))
-                if not authority_id:
-                    continue
-                fresh.append(LegalAuthority(id=authority_id, title=item.citation_label, citation=item.citation_label, provenance=item.source_url, exact_text=item.exact_text))
-        else:
-            warnings.append("Legal retrieval is unavailable; the answer relies only on the existing case record.")
+            from app.legal.retrieval import LegalSearchQuery
+            from app.legal.case_law import CaseLawSearchQuery
+            try:
+                packet = await self.retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text[:500], limit=3))
+                for item in packet.results:
+                    authority_id = str(item.provenance.get("chunk_id", ""))
+                    if authority_id:
+                        fresh.append(LegalAuthority(id=authority_id, title=item.citation_label, citation=item.citation_label, provenance=item.source_url, exact_text=item.exact_text))
+                if intent in ("precedent_question", "case_assessment"):
+                    case_packet = await self.retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=text[:500], limit=2))
+                    for item in case_packet.results:
+                        fresh.append(LegalAuthority(id=str(item.chunk_id), title=item.case_name, provenance=item.source_url, citation=item.citation_label, source_type="case_law", judgment_id=item.judgment_id, paragraph_ids=[str(v) for v in item.paragraph_ids], court=item.court.name, decision_date=item.decision_date.isoformat(), binding_status=item.binding_status.value, exact_text=item.exact_text))
+            except Exception:
+                logger.warning("[FOLLOWUP_RETRIEVAL_FAILED] case_id=%s", case_id, exc_info=True)
+                exchange.warnings.append("Additional legal search failed; the answer relies on the existing research.")
 
-        result = await LLMBasedFollowUpAnswerer(self.provider).answer(legacy_state, text, intent, fresh)
+        # 3. Answer.
+        try:
+            result = await LLMBasedFollowUpAnswerer(self.provider).answer(state, text, intent, fresh)
+            exchange.answer = result.answer.strip()
+            exchange.authority_ids = result.authority_ids
+            exchange.status = "answered"
+        except (ProviderException, LLMProviderError) as exc:
+            failure = getattr(getattr(exc, "failure_type", None), "value", "UNAVAILABLE")
+            logger.warning("[FOLLOWUP_UNAVAILABLE] case_id=%s failure_type=%s", case_id, failure)
+            exchange.status = "unavailable"
+            exchange.answer = (FAILURE_MESSAGES.get(failure, "The research model is unavailable.") + " " +
+                               ("Your update has been saved." if exchange.case_updated else "Nothing in your case was changed; please ask again in a moment."))
+        if notes:
+            exchange.warnings = notes + exchange.warnings
+        if intent == "hypothetical":
+            exchange.warnings.append("Hypothetical only: the case record was not changed.")
 
-        known_ids = {item.id for item in legacy_state.retrieved_authorities}
+        # Keep cited fresh authorities so their sources can be opened from the answer.
+        known = {a.id for a in state.retrieved_authorities}
         for authority in fresh:
-            if authority.id not in known_ids:
-                legacy_state.retrieved_authorities.append(authority)
-
-        legacy_state.follow_ups.append(
-            FollowUpExchange(id=f"followup-{uuid4().hex[:8]}", question=text, answer=result.answer, authority_ids=result.authority_ids, warnings=warnings)
-        )
-        
-        if intent in ("add_fact", "correct_fact"):
-            # Mutate canonical case
-            assertion = Assertion(
-                id=uuid4(),
-                case_id=case_id,
-                source=AssertionSource.USER,
-                lifecycle=AssertionLifecycle.ACTIVE,
-                provenance=[
-                    ProvenanceRef(source_id="followup", source_type="user", exact_text=f"Intent: {intent}\nText: {text}")
-                ]
-            )
-            self.repository.append_assertion(case_id, assertion, canonical_case.revision)
-
-            prefix = "User Correction" if intent == "correct_fact" else "User Added Fact"
-            record_id = f"fact-{uuid4().hex[:8]}"
-            legacy_state.established_facts.append(
-                MaterialFact(
-                    id=record_id,
-                    statement=f"{prefix}: {text}",
-                    source_text=text,
-                    status=FactStatus.ESTABLISHED,
-                )
-            )
-            legacy_state.raw_intake = f"{legacy_state.raw_intake}\n\n{prefix}: {text}"
-            legacy_state.analysis_stale = True
-
-        # Save snapshot
-        snapshot = legacy_state.model_dump_json(exclude={"case_id", "raw_intake"})
-        self.repository.complete_analysis_run(latest_run.analysis_run_id, "COMPLETED", snapshot)
-
+            if authority.id in exchange.authority_ids and authority.id not in known:
+                state.retrieved_authorities.append(authority)
+        state.follow_ups.append(exchange)
+        self._save(snapshot_run, state)
         return await self.get(case_id)
-
-
-

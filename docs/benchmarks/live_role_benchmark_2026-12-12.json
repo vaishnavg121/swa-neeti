@@ -1,0 +1,1582 @@
+{
+  "date": "2026-12-12T14:12:20.039831+00:00",
+  "reps": 2,
+  "summary": {
+    "nemotron_3_5_super_vl": {
+      "fact_extraction_tenancy": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          6.2,
+          6.6
+        ]
+      },
+      "fact_extraction_loan": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          6.7
+        ]
+      },
+      "fact_extraction_consumer": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          9.8
+        ]
+      },
+      "missing_information": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          3.5,
+          3.0
+        ]
+      },
+      "issue_identification": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          2.0,
+          1.7
+        ]
+      },
+      "research_planning": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          6.8,
+          6.6
+        ]
+      },
+      "issue_analysis_grounded": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          7.0,
+          8.3
+        ]
+      },
+      "preliminary_synthesis": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          2.1,
+          3.6
+        ]
+      },
+      "follow_up_answer": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          3.6,
+          3.9
+        ]
+      }
+    },
+    "nemotron_3_5_lightning": {
+      "fact_extraction_tenancy": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          9.3,
+          15.9
+        ]
+      },
+      "fact_extraction_loan": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          9.5
+        ]
+      },
+      "fact_extraction_consumer": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          12.2
+        ]
+      },
+      "missing_information": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          3.6,
+          3.9
+        ]
+      },
+      "issue_identification": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          4.1,
+          5.6
+        ]
+      },
+      "research_planning": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          6.5,
+          13.6
+        ]
+      },
+      "issue_analysis_grounded": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          15.3,
+          9.2
+        ]
+      },
+      "preliminary_synthesis": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          4.0,
+          2.9
+        ]
+      },
+      "follow_up_answer": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          5.8,
+          5.3
+        ]
+      }
+    },
+    "nemotron_3_ultra": {
+      "fact_extraction_tenancy": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          22.5,
+          16.2
+        ]
+      },
+      "fact_extraction_loan": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          19.9
+        ]
+      },
+      "fact_extraction_consumer": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          34.8
+        ]
+      },
+      "missing_information": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          16.7,
+          21.4
+        ]
+      },
+      "issue_identification": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          10.2,
+          10.6
+        ]
+      },
+      "research_planning": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          79.8,
+          47.9
+        ]
+      },
+      "issue_analysis_grounded": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          49.3,
+          36.1
+        ]
+      },
+      "preliminary_synthesis": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          5.9,
+          15.0
+        ]
+      },
+      "follow_up_answer": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          10.8,
+          18.5
+        ]
+      }
+    },
+    "minimax_m3_1_flash": {
+      "fact_extraction_tenancy": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          14.3,
+          10.6
+        ]
+      },
+      "fact_extraction_loan": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          10.2
+        ]
+      },
+      "fact_extraction_consumer": {
+        "valid": 1,
+        "runs": 1,
+        "seconds": [
+          17.9
+        ]
+      },
+      "missing_information": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          17.1,
+          8.2
+        ]
+      },
+      "issue_identification": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          10.9,
+          8.4
+        ]
+      },
+      "research_planning": {
+        "valid": 1,
+        "runs": 2,
+        "seconds": [
+          27.0,
+          2.1
+        ]
+      },
+      "issue_analysis_grounded": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          22.5,
+          19.9
+        ]
+      },
+      "preliminary_synthesis": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          6.2,
+          6.2
+        ]
+      },
+      "follow_up_answer": {
+        "valid": 2,
+        "runs": 2,
+        "seconds": [
+          7.9,
+          4.9
+        ]
+      }
+    }
+  },
+  "results": {
+    "nemotron_3_5_super_vl": [
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=8 evidence=3 disputed=2",
+        "seconds": 6.2,
+        "finish_reason": "stop",
+        "output_tokens": 1085,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6238,
+            "output_tokens": 1085,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_loan",
+        "status": "VALID",
+        "detail": "facts=9",
+        "seconds": 6.7,
+        "finish_reason": "stop",
+        "output_tokens": 1316,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6654,
+            "output_tokens": 1316,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_consumer",
+        "status": "VALID",
+        "detail": "facts=9",
+        "seconds": 9.8,
+        "finish_reason": "stop",
+        "output_tokens": 1302,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 9800,
+            "output_tokens": 1302,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=3",
+        "seconds": 3.5,
+        "finish_reason": "stop",
+        "output_tokens": 343,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3459,
+            "output_tokens": 343,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=3",
+        "seconds": 2.0,
+        "finish_reason": "stop",
+        "output_tokens": 267,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 1966,
+            "output_tokens": 267,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 6.8,
+        "finish_reason": "stop",
+        "output_tokens": 843,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6791,
+            "output_tokens": 843,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=3",
+        "seconds": 7.0,
+        "finish_reason": "stop",
+        "output_tokens": 1108,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6994,
+            "output_tokens": 1108,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=176 overstatement=0",
+        "seconds": 2.1,
+        "finish_reason": "stop",
+        "output_tokens": 293,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 2096,
+            "output_tokens": 293,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=176 ids=0",
+        "seconds": 3.6,
+        "finish_reason": "stop",
+        "output_tokens": 437,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3609,
+            "output_tokens": 437,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=8 evidence=3 disputed=2",
+        "seconds": 6.6,
+        "finish_reason": "stop",
+        "output_tokens": 1063,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6640,
+            "output_tokens": 1063,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=4",
+        "seconds": 3.0,
+        "finish_reason": "stop",
+        "output_tokens": 428,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 2975,
+            "output_tokens": 428,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=3",
+        "seconds": 1.7,
+        "finish_reason": "stop",
+        "output_tokens": 263,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 1711,
+            "output_tokens": 263,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 6.6,
+        "finish_reason": "stop",
+        "output_tokens": 865,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6580,
+            "output_tokens": 865,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=3",
+        "seconds": 8.3,
+        "finish_reason": "stop",
+        "output_tokens": 1055,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 8321,
+            "output_tokens": 1055,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=167 overstatement=0",
+        "seconds": 3.6,
+        "finish_reason": "stop",
+        "output_tokens": 282,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3555,
+            "output_tokens": 282,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=149 ids=2",
+        "seconds": 3.9,
+        "finish_reason": "stop",
+        "output_tokens": 347,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3866,
+            "output_tokens": 347,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      }
+    ],
+    "nemotron_3_5_lightning": [
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=6 evidence=3 disputed=2",
+        "seconds": 9.3,
+        "finish_reason": "stop",
+        "output_tokens": 1107,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 9279,
+            "output_tokens": 1107,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_loan",
+        "status": "VALID",
+        "detail": "facts=8",
+        "seconds": 9.5,
+        "finish_reason": "stop",
+        "output_tokens": 1288,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 9501,
+            "output_tokens": 1288,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_consumer",
+        "status": "VALID",
+        "detail": "facts=7",
+        "seconds": 12.2,
+        "finish_reason": "stop",
+        "output_tokens": 1468,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 12224,
+            "output_tokens": 1468,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=3",
+        "seconds": 3.6,
+        "finish_reason": "stop",
+        "output_tokens": 372,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3632,
+            "output_tokens": 372,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=3",
+        "seconds": 4.1,
+        "finish_reason": "stop",
+        "output_tokens": 354,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 4061,
+            "output_tokens": 354,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=3",
+        "seconds": 6.5,
+        "finish_reason": "stop",
+        "output_tokens": 580,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6505,
+            "output_tokens": 580,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=4",
+        "seconds": 15.3,
+        "finish_reason": "stop",
+        "output_tokens": 1460,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 15278,
+            "output_tokens": 1460,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=160 overstatement=0",
+        "seconds": 4.0,
+        "finish_reason": "stop",
+        "output_tokens": 263,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3976,
+            "output_tokens": 263,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=155 ids=2",
+        "seconds": 5.8,
+        "finish_reason": "stop",
+        "output_tokens": 360,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 5805,
+            "output_tokens": 360,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=5 evidence=3 disputed=0",
+        "seconds": 15.9,
+        "finish_reason": "stop",
+        "output_tokens": 1153,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 15926,
+            "output_tokens": 1153,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=3",
+        "seconds": 3.9,
+        "finish_reason": "stop",
+        "output_tokens": 390,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 3924,
+            "output_tokens": 390,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=3",
+        "seconds": 5.6,
+        "finish_reason": "stop",
+        "output_tokens": 334,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 5565,
+            "output_tokens": 334,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 13.6,
+        "finish_reason": "stop",
+        "output_tokens": 984,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 13579,
+            "output_tokens": 984,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=2",
+        "seconds": 9.2,
+        "finish_reason": "stop",
+        "output_tokens": 1056,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 9153,
+            "output_tokens": 1056,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=198 overstatement=0",
+        "seconds": 2.9,
+        "finish_reason": "stop",
+        "output_tokens": 319,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 2917,
+            "output_tokens": 319,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=183 ids=3",
+        "seconds": 5.3,
+        "finish_reason": "stop",
+        "output_tokens": 514,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 5274,
+            "output_tokens": 514,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      }
+    ],
+    "nemotron_3_ultra": [
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=6 evidence=3 disputed=2",
+        "seconds": 22.5,
+        "finish_reason": "stop",
+        "output_tokens": 1108,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 22455,
+            "output_tokens": 1108,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_loan",
+        "status": "VALID",
+        "detail": "facts=7",
+        "seconds": 19.9,
+        "finish_reason": "stop",
+        "output_tokens": 1402,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 19924,
+            "output_tokens": 1402,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_consumer",
+        "status": "VALID",
+        "detail": "facts=7",
+        "seconds": 34.8,
+        "finish_reason": "stop",
+        "output_tokens": 1615,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 34809,
+            "output_tokens": 1615,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 16.7,
+        "finish_reason": "stop",
+        "output_tokens": 620,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 16689,
+            "output_tokens": 620,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=4",
+        "seconds": 10.2,
+        "finish_reason": "stop",
+        "output_tokens": 337,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10233,
+            "output_tokens": 337,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=8",
+        "seconds": 79.8,
+        "finish_reason": "stop",
+        "output_tokens": 1355,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 79794,
+            "output_tokens": 1355,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=2",
+        "seconds": 49.3,
+        "finish_reason": "stop",
+        "output_tokens": 1034,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 49337,
+            "output_tokens": 1034,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=182 overstatement=0",
+        "seconds": 5.9,
+        "finish_reason": "stop",
+        "output_tokens": 317,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 5865,
+            "output_tokens": 317,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=213 ids=3",
+        "seconds": 10.8,
+        "finish_reason": "stop",
+        "output_tokens": 408,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10804,
+            "output_tokens": 408,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=6 evidence=3 disputed=2",
+        "seconds": 16.2,
+        "finish_reason": "stop",
+        "output_tokens": 1100,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 16220,
+            "output_tokens": 1100,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 21.4,
+        "finish_reason": "stop",
+        "output_tokens": 651,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 21403,
+            "output_tokens": 651,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=5",
+        "seconds": 10.6,
+        "finish_reason": "stop",
+        "output_tokens": 379,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10613,
+            "output_tokens": 379,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=7",
+        "seconds": 47.9,
+        "finish_reason": "stop",
+        "output_tokens": 1369,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 47829,
+            "output_tokens": 1369,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=3",
+        "seconds": 36.1,
+        "finish_reason": "stop",
+        "output_tokens": 1228,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 36063,
+            "output_tokens": 1228,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=179 overstatement=0",
+        "seconds": 15.0,
+        "finish_reason": "stop",
+        "output_tokens": 308,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 14943,
+            "output_tokens": 308,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=236 ids=3",
+        "seconds": 18.5,
+        "finish_reason": "stop",
+        "output_tokens": 423,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 18438,
+            "output_tokens": 423,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      }
+    ],
+    "minimax_m3_1_flash": [
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=10 evidence=3 disputed=2",
+        "seconds": 14.3,
+        "finish_reason": "stop",
+        "output_tokens": 1441,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 14316,
+            "output_tokens": 1441,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_loan",
+        "status": "VALID",
+        "detail": "facts=8",
+        "seconds": 10.2,
+        "finish_reason": "stop",
+        "output_tokens": 1622,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10236,
+            "output_tokens": 1622,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_consumer",
+        "status": "VALID",
+        "detail": "facts=9",
+        "seconds": 17.9,
+        "finish_reason": "stop",
+        "output_tokens": 1849,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 17923,
+            "output_tokens": 1849,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=6",
+        "seconds": 17.1,
+        "finish_reason": "stop",
+        "output_tokens": 672,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 17119,
+            "output_tokens": 672,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=6",
+        "seconds": 10.9,
+        "finish_reason": "stop",
+        "output_tokens": 640,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10897,
+            "output_tokens": 640,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "research_planning",
+        "status": "VALID",
+        "detail": "questions=7",
+        "seconds": 27.0,
+        "finish_reason": "stop",
+        "output_tokens": 1345,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 26993,
+            "output_tokens": 1345,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=3",
+        "seconds": 22.5,
+        "finish_reason": "stop",
+        "output_tokens": 1533,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 22510,
+            "output_tokens": 1533,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=205 overstatement=0",
+        "seconds": 6.2,
+        "finish_reason": "stop",
+        "output_tokens": 284,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6162,
+            "output_tokens": 284,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=219 ids=2",
+        "seconds": 7.9,
+        "finish_reason": "stop",
+        "output_tokens": 351,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 7939,
+            "output_tokens": 351,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 1
+      },
+      {
+        "workload": "fact_extraction_tenancy",
+        "status": "VALID",
+        "detail": "facts=10 evidence=3 disputed=2",
+        "seconds": 10.6,
+        "finish_reason": "stop",
+        "output_tokens": 1458,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 10591,
+            "output_tokens": 1458,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "missing_information",
+        "status": "VALID",
+        "detail": "questions=5",
+        "seconds": 8.2,
+        "finish_reason": "stop",
+        "output_tokens": 524,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 8230,
+            "output_tokens": 524,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_identification",
+        "status": "VALID",
+        "detail": "issues=6",
+        "seconds": 8.4,
+        "finish_reason": "stop",
+        "output_tokens": 643,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 8378,
+            "output_tokens": 643,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "research_planning",
+        "status": "FAILED:RATE_LIMIT",
+        "detail": "",
+        "seconds": 2.1,
+        "finish_reason": null,
+        "output_tokens": null,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "result": "RATE_LIMIT",
+            "latency_ms": 60,
+            "http_status": 429
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "issue_analysis_grounded",
+        "status": "VALID",
+        "detail": "fabricated_ids=0 supports=3",
+        "seconds": 19.9,
+        "finish_reason": "stop",
+        "output_tokens": 1592,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 19916,
+            "output_tokens": 1592,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "preliminary_synthesis",
+        "status": "VALID",
+        "detail": "words=227 overstatement=0",
+        "seconds": 6.2,
+        "finish_reason": "stop",
+        "output_tokens": 315,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 6247,
+            "output_tokens": 315,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      },
+      {
+        "workload": "follow_up_answer",
+        "status": "VALID",
+        "detail": "words=168 ids=5",
+        "seconds": 4.9,
+        "finish_reason": "stop",
+        "output_tokens": 346,
+        "attempts": [
+          {
+            "attempt": 1,
+            "fallback": false,
+            "http_status": 200,
+            "finish_reason": "stop",
+            "latency_ms": 4904,
+            "output_tokens": 346,
+            "result": "SUCCESS"
+          }
+        ],
+        "rep": 2
+      }
+    ]
+  }
+}

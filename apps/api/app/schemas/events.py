@@ -55,6 +55,9 @@ class StreamEventType(str, Enum):
     PRELIMINARY_SYNTHESIS_STARTED = "preliminary_synthesis_started"
     SYNTHESIS_STARTED = "synthesis_started"
     ANALYSIS_COMPLETED = "analysis_completed"
+    STAGE_STATUS = "stage_status"
+    RUN_STARTED = "run_started"
+    ANALYSIS_FAILED = "analysis_failed"
     ERROR = "error"
 
 

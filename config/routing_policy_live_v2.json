@@ -1,0 +1,134 @@
+{
+  "_meta": {
+    "version": "routing_policy_live_v2",
+    "date": "2026-12-12",
+    "evidence": "docs/benchmarks/live_role_benchmark_2026-12-12.json",
+    "notes": "All profiles run with reasoning disabled. Super VL was 16/16 valid with the lowest latency (1.7-9.8s); Lightning 16/16 (2.9-15.9s); MiniMax M3.1 Flash 15/16 (one HTTP 429); Ultra 16/16 but 6-80s per call, so it is not in the default chain. Ultra remains vetoed for PRELIMINARY_SYNTHESIS (historical epistemic-overstatement veto, not revalidated). Small samples (2 reps): treat as operational evidence, not statistical proof."
+  },
+  "FACT_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "ISSUE_SPOTTING": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "REQUIREMENT_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "STATUTE_RELEVANCE": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "PRECEDENT_RELEVANCE": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "LEGAL_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "EVIDENCE_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "EVIDENCE_RELATION_CLASSIFICATION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "FACTUAL_RECONCILIATION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "PRIMARY_ARGUMENT_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "COUNTERARGUMENT_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "REBUTTAL_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "PRELIMINARY_SYNTHESIS": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  },
+  "FOLLOW_UP_RESPONSE": {
+    "status": "SELECTED",
+    "profile_id": "nemotron_3_5_super_vl",
+    "fallback_profile_ids": [
+      "nemotron_3_5_lightning",
+      "minimax_m3_1_flash"
+    ],
+    "reason": "Fastest fully valid profile in the live role benchmark; Lightning and MiniMax are independently validated free fallbacks."
+  }
+}

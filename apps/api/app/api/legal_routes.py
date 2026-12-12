@@ -12,9 +12,19 @@ from app.legal.case_repositories import InMemoryCaseLawRepository, SqliteCaseLaw
 from app.legal.case_retrieval import CaseLawRetrievalService
 
 router = APIRouter(prefix="/api/legal", tags=["legal-debug"])
-_database_path = Path("data/legal/corpus.sqlite3")
-repository = SqliteLegalCorpusRepository(_database_path) if _database_path.exists() else InMemoryLegalCorpusRepository()
-case_repository = SqliteCaseLawRepository(_database_path) if _database_path.exists() else InMemoryCaseLawRepository()
+from app.runtime import get_runtime
+
+
+class _Lazy:
+    """Resolve the shared runtime repository on first use (keeps import cheap)."""
+    def __init__(self, getter):
+        self._getter = getter
+    def __getattr__(self, name):
+        return getattr(self._getter(), name)
+
+
+repository = _Lazy(lambda: get_runtime().legal_repository())
+case_repository = _Lazy(lambda: get_runtime().case_law_repository())
 
 
 @router.get("/documents")
@@ -38,7 +48,7 @@ async def chunk(chunk_id: UUID) -> dict[str, object]:
 
 @router.post("/search", response_model=LegalRetrievalPacket)
 async def search(query: LegalSearchQuery) -> LegalRetrievalPacket:
-    return await LegalRetrievalService(repository, create_embedding_provider(get_settings())).search(query)
+    return await LegalRetrievalService(get_runtime().legal_repository(), get_runtime().embedding_provider()).search(query)
 
 
 @router.get("/judgments")
@@ -56,4 +66,4 @@ async def judgment(judgment_id: str) -> dict[str, object]:
 
 @router.post("/case-law/search", response_model=CaseLawRetrievalPacket)
 async def search_case_law(query: CaseLawSearchQuery) -> CaseLawRetrievalPacket:
-    return await CaseLawRetrievalService(case_repository, create_embedding_provider(get_settings())).search(query)
+    return await CaseLawRetrievalService(get_runtime().case_law_repository(), get_runtime().embedding_provider()).search(query)

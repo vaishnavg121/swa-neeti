@@ -66,13 +66,22 @@ async def test_analysis_run_and_stale_tracking():
         create_resp = await ac.post("/api/cases", json={"intake": "Second test case for analysis."})
         case_id = create_resp.json()["case_id"]
 
-        # Fake the graph behavior or just use the current mock pipeline which probably works
+        # Analysis now runs as a background job: the endpoint answers 202 immediately.
         analyze_resp = await ac.post(f"/api/cases/{case_id}/analyze")
-        assert analyze_resp.status_code == 200
-        detail = analyze_resp.json()
-        
-        # After analysis, status should be analyzing or analyzed depending on the mock provider
-        assert detail["case"]["status"].lower() in ("analyzed", "analyzing", "failed", "draft")
+        assert analyze_resp.status_code == 202
+        assert analyze_resp.json()["case"]["status"].lower() in ("analyzing", "analyzed", "needs_clarification")
+
+        import asyncio
+        terminal = {"analyzed", "needs_clarification", "partial", "failed", "interrupted"}
+        status = ""
+        for _ in range(200):
+            detail = (await ac.get(f"/api/cases/{case_id}")).json()
+            status = detail["case"]["status"].lower()
+            if status in terminal:
+                break
+            await asyncio.sleep(0.05)
+        assert status in ("analyzed", "needs_clarification"), status
+        assert detail["case"]["run"]["status"].lower() == "completed"
 
         list_resp = await ac.get("/api/cases")
-        assert list_resp.json()[0]["status"].lower() in ("analyzed", "analyzing", "failed", "draft")
+        assert list_resp.json()[0]["status"].lower() == status

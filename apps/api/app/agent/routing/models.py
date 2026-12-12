@@ -17,6 +17,7 @@ class ModelRole(str, Enum):
     COUNTERARGUMENT_GENERATION = "COUNTERARGUMENT_GENERATION"
     REBUTTAL_GENERATION = "REBUTTAL_GENERATION"
     PRELIMINARY_SYNTHESIS = "PRELIMINARY_SYNTHESIS"
+    FOLLOW_UP_RESPONSE = "FOLLOW_UP_RESPONSE"
 
 class StructuredOutputMode(str, Enum):
     STRICT_SCHEMA = "STRICT_SCHEMA"
@@ -62,6 +63,13 @@ class FailureType(str, Enum):
     SCHEMA_VALIDATION_FAILURE = "SCHEMA_VALIDATION_FAILURE"
     CONTEXT_TOO_LARGE = "CONTEXT_TOO_LARGE"
     PROVIDER_ERROR = "PROVIDER_ERROR"
+    MODEL_UNAVAILABLE = "MODEL_UNAVAILABLE"
+    INVALID_REQUEST = "INVALID_REQUEST"
+    TRUNCATED = "TRUNCATED"
+    DEADLINE_EXCEEDED = "DEADLINE_EXCEEDED"
+
+# Failures that will not succeed by repeating the identical request on the same model.
+PERMANENT_FAILURES = {"AUTHENTICATION", "MODEL_UNAVAILABLE", "INVALID_REQUEST", "CONTEXT_TOO_LARGE"}
 
 class StructuredOutputRepairPolicy(BaseModel):
     repair_attempted: bool = False
@@ -87,6 +95,9 @@ class ModelCallRecord(BaseModel):
     repair_policy: Optional[StructuredOutputRepairPolicy] = None
     timeout_seconds: Optional[float] = None
     failure_reason: Optional[str] = None
+    failure_type: Optional[str] = None
+    http_status: Optional[int] = None
+    attempt_log: List[Dict[str, Any]] = Field(default_factory=list)
 
 class ProviderResponse(BaseModel):
     raw_content: str
@@ -99,3 +110,4 @@ class ProviderResponse(BaseModel):
     model_id: str
     finish_reason: Optional[str] = None
     truncated: bool = False
+    http_status: Optional[int] = None

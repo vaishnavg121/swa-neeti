@@ -30,3 +30,6 @@ e2e_data/
 playwright-report/
 test-results/
 *.log
+
+# Runtime case data (local only)
+.swaneeti_data/

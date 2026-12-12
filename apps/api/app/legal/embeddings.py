@@ -99,7 +99,9 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         if input_type not in {"passage", "query"}:
             raise ValueError("input_type must be 'passage' or 'query'.")
 
-        self._ensure_loaded()
+        # Model loading and inference are CPU/GPU bound; keep them off the event loop.
+        import asyncio
+        await asyncio.to_thread(self._ensure_loaded)
         all_vectors: list[list[float]] = []
 
         for i in range(0, len(texts), self.batch_size):
@@ -110,6 +112,10 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         return all_vectors
 
     async def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        import asyncio
+        return await asyncio.to_thread(self._embed_batch_sync, texts)
+
+    def _embed_batch_sync(self, texts: list[str]) -> list[list[float]]:
         import torch
         import torch.nn.functional as F
 
@@ -128,7 +134,7 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
                 old_batch_size = self.batch_size
                 self.batch_size = max(1, self.batch_size // 2)
                 try:
-                    return await self._embed_batch(texts)
+                    return self._embed_batch_sync(texts)
                 finally:
                     self.batch_size = old_batch_size
             raise LLMProviderError(f"CUDA OOM during BGE-M3 embedding: {e}") from e
@@ -148,7 +154,26 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         )
 
 
-def create_embedding_provider(settings: Settings) -> EmbeddingProvider:
+def local_bge_m3_available() -> bool:
+    """True when the local BGE-M3 runtime (torch + transformers) is importable."""
+    try:
+        import importlib.util
+        return importlib.util.find_spec("torch") is not None and importlib.util.find_spec("transformers") is not None
+    except Exception:
+        return False
+
+
+def create_embedding_provider(settings: Settings) -> EmbeddingProvider | None:
+    """Resolve the configured embedding profile.
+
+    ``auto`` selects local BGE-M3 (the profile the shipped corpus is indexed with) when its
+    runtime is installed, and otherwise returns ``None`` so retrieval runs lexical-only and
+    reports that dense retrieval is unavailable instead of silently mixing vector spaces.
+    """
+    if settings.legal_embedding_profile == "auto":
+        return BGEM3EmbeddingProvider() if local_bge_m3_available() else None
+    if settings.legal_embedding_profile == "none":
+        return None
     if settings.legal_embedding_profile == "nvidia":
         return NvidiaEmbeddingProvider(settings)
     if settings.legal_embedding_profile == "deterministic":

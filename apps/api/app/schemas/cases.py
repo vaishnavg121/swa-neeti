@@ -34,6 +34,7 @@ class ClarifyRequest(BaseModel):
 from enum import Enum
 
 class UserIntent(str, Enum):
+    auto = "auto"
     clarification_answer = "clarification_answer"
     add_fact = "add_fact"
     correct_fact = "correct_fact"
@@ -47,7 +48,7 @@ class UserIntent(str, Enum):
 class FollowUpRequest(BaseModel):
     """A bounded follow-up question or instruction inside an existing case workspace."""
 
-    intent: UserIntent = Field(default=UserIntent.case_assessment)
+    intent: UserIntent = Field(default=UserIntent.auto)
     text: str = Field(min_length=4, max_length=2_000)
 
     @field_validator("text")
@@ -56,6 +57,10 @@ class FollowUpRequest(BaseModel):
         if not value.strip():
             raise ValueError("Follow-up text cannot be empty.")
         return value.strip()
+
+
+class ClarifyBatchRequest(BaseModel):
+    answers: list[ClarifyRequest] = Field(min_length=1, max_length=20)
 
 
 class CaseResponse(BaseModel):

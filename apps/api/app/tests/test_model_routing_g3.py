@@ -76,7 +76,7 @@ def test_policy_validator_rejects_random_free_router():
 
 def test_g3_manifest_conversion():
     import os
-    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "role_model_selection_g2.json")
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "config", "history_role_model_selection_g2.json")
     config = load_g3_policy(manifest_path)
     assert config.version == "routing_policy_g3_v1"
     assert config.policies[ModelRole.ISSUE_SPOTTING].primary_profile_id == "qwen3_235b_instruct"
@@ -89,7 +89,24 @@ def test_g3_manifest_conversion():
 
 def test_role_coverage_audit():
     import os
-    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "role_model_selection_g2.json")
+    manifest_path = os.path.join(os.path.dirname(__file__), "..", "..", "..", "..", "config", "history_role_model_selection_g2.json")
     config = load_g3_policy(manifest_path)
+    # The historical G2 manifest predates the follow-up role; the live policy must cover every role.
     for role in ModelRole:
+        if role is ModelRole.FOLLOW_UP_RESPONSE:
+            continue
         assert role in config.policies
+
+
+def test_live_routing_policy_covers_every_role_without_ultra_synthesis():
+    from app.agent.routing.g4_policy_builder import load_g4_policy
+    from app.providers.factory import build_profiles, policy_path
+    config = load_g4_policy(policy_path())
+    profiles = build_profiles()
+    for role in ModelRole:
+        policy = config.policies[role]
+        assert policy.primary_profile_id in profiles
+        for fallback in policy.fallback_profile_ids:
+            assert fallback in profiles
+    synthesis = config.policies[ModelRole.PRELIMINARY_SYNTHESIS]
+    assert "nemotron_3_ultra" not in [synthesis.primary_profile_id, *synthesis.fallback_profile_ids]

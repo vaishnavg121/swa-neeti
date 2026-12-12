@@ -28,35 +28,45 @@ from uuid import uuid4
 from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle, ProvenanceRef
 
 router = APIRouter(prefix="/api/cases", tags=["cases"])
-from app.legal.corpus import LegalCorpusLocation
-_database_path = LegalCorpusLocation.get_absolute_path()
-evidence_repository = SqliteEvidenceRepository(_database_path) if _database_path.exists() else InMemoryEvidenceRepository()
-case_law_repository = SqliteCaseLawRepository(_database_path) if _database_path.exists() else InMemoryCaseLawRepository()
 
-
-from app.services.cases_v2 import CaseApplicationService
+from app.runtime import get_runtime
+from app.services.cases_v2 import CaseApplicationService, AnalysisInProgressError
 from app.domain.db_v2 import get_v2_connection, apply_migrations
-from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+from app.domain.repositories_v2 import SqliteCanonicalCaseRepository, IdempotencyRepository
+from app.schemas.cases import ClarifyBatchRequest
 
-from app.domain.repositories_v2 import IdempotencyRepository
+
 def get_idempotency_repository() -> IdempotencyRepository:
     conn = get_v2_connection()
     apply_migrations(conn)
     return IdempotencyRepository(conn)
+
 
 def get_v2_repository() -> SqliteCanonicalCaseRepository:
     conn = get_v2_connection()
     apply_migrations(conn)
     return SqliteCanonicalCaseRepository(conn)
 
+
+def _evidence_repository():
+    return get_runtime().evidence_repository()
+
+
 def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)) -> CaseApplicationService:
-    database = Path("data/legal/corpus.sqlite3")
-    corpus = SqliteLegalCorpusRepository(database) if database.exists() else InMemoryLegalCorpusRepository()
-    embedding_provider = create_embedding_provider(get_settings())
+    runtime = get_runtime()
+    corpus = runtime.legal_repository()
+    case_law = runtime.case_law_repository()
+    evidence = runtime.evidence_repository()
+    embedding_provider = runtime.embedding_provider()
     retrieval = LegalRetrievalService(corpus, embedding_provider)
-    case_retrieval = CaseLawRetrievalService(case_law_repository, embedding_provider)
-    graph_builder = CaseReasoningGraphBuilder(evidence_repository, corpus, case_law_repository)
-    return CaseApplicationService(repository=v2_repo, provider=create_provider(get_settings()), retrieval_tool=RestrictedLegalRetrievalTool(retrieval, case_retrieval), adversarial_service=AdversarialReasoningService(), reasoning_graph_builder=graph_builder, graph_validator=CaseReasoningGraphValidator(), fact_reconciler=DocumentFactReconciler())
+    case_retrieval = CaseLawRetrievalService(case_law, embedding_provider)
+    graph_builder = CaseReasoningGraphBuilder(evidence, corpus, case_law)
+    return CaseApplicationService(
+        repository=v2_repo, provider=runtime.provider(), retrieval_tool=RestrictedLegalRetrievalTool(retrieval, case_retrieval),
+        adversarial_service=AdversarialReasoningService(), reasoning_graph_builder=graph_builder, graph_validator=CaseReasoningGraphValidator(),
+        fact_reconciler=DocumentFactReconciler(), analysis_deadline_seconds=get_settings().analysis_deadline_seconds,
+    )
+
 
 async def _case_or_404(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)):
     try:
@@ -71,11 +81,12 @@ async def list_cases(repo: SqliteCanonicalCaseRepository = Depends(get_v2_reposi
 
 
 def _build_validated_graph(state):
-    corpus = SqliteLegalCorpusRepository(_database_path) if _database_path.exists() else InMemoryLegalCorpusRepository()
-    builder = CaseReasoningGraphBuilder(evidence_repository, corpus, case_law_repository)
-    reconciliations = DocumentFactReconciler().reconcile(state, evidence_repository)
+    runtime = get_runtime()
+    corpus, case_law, evidence = runtime.legal_repository(), runtime.case_law_repository(), runtime.evidence_repository()
+    builder = CaseReasoningGraphBuilder(evidence, corpus, case_law)
+    reconciliations = DocumentFactReconciler().reconcile(state, evidence)
     graph = builder.build(state, reconciliations)
-    validation = CaseReasoningGraphValidator().validate(graph, evidence_repository, corpus, case_law_repository)
+    validation = CaseReasoningGraphValidator().validate(graph, evidence, corpus, case_law)
     if not validation.valid:
         raise HTTPException(status_code=409, detail={"message": "Reasoning graph validation failed.", "issues": [issue.model_dump(mode="json") for issue in validation.issues]})
     return graph, validation, reconciliations
@@ -123,14 +134,12 @@ async def upload_document(case_id: UUID, request: Request, service: CaseApplicat
     content = await request.body()
     filename = unquote(request.headers.get("x-filename", "document"))
     media_type = request.headers.get("content-type", "application/octet-stream").split(";", 1)[0].strip().lower()
+    evidence_repository = _evidence_repository()
+    allowed_types = {"text/plain", "text/markdown", "application/pdf"}
+    if media_type not in allowed_types and not filename.lower().endswith((".txt", ".md", ".pdf")):
+        raise HTTPException(status_code=415, detail="Only PDF, plain-text and Markdown documents are supported. Scanned images need OCR, which is not available.")
     try:
-        embedding_provider = None
-        try:
-            import torch  # noqa: F401
-            import transformers  # noqa: F401
-            embedding_provider = BGEM3EmbeddingProvider()
-        except ImportError:
-            pass
+        embedding_provider = get_runtime().embedding_provider()
         ingestion = DocumentIngestionService(evidence_repository, embedding_provider=embedding_provider)
         response = await ingestion.upload_document(DocumentUploadRequest(case_id=case_id, file_content=content, original_filename=filename, media_type=media_type))
         if not any("identical content" in warning for warning in response.warnings):
@@ -164,6 +173,7 @@ async def upload_document(case_id: UUID, request: Request, service: CaseApplicat
 @router.get("/{case_id}/documents", response_model=DocumentListResponse)
 async def list_documents(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     await _case_or_404(case_id, service)
+    evidence_repository = _evidence_repository()
     documents = sorted(evidence_repository.list_documents(case_id), key=lambda item: item.uploaded_at, reverse=True)
     return {"documents": [item.model_dump(mode="json", exclude={"provenance"}) for item in documents]}
 
@@ -171,6 +181,7 @@ async def list_documents(case_id: UUID, service: CaseApplicationService = Depend
 @router.get("/{case_id}/documents/{document_id}/source", response_model=DocumentSourceResponse)
 async def document_source(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     await _case_or_404(case_id, service)
+    evidence_repository = _evidence_repository()
     document = evidence_repository.get_document(document_id)
     if not document or document.case_id != case_id: raise HTTPException(status_code=404, detail="Document not found.")
     chunks = sorted(evidence_repository.list_chunks(case_id, document_id), key=lambda item: item.sequence)
@@ -183,7 +194,7 @@ async def delete_document(case_id: UUID, document_id: UUID, service: CaseApplica
     if not canonical_case:
         raise HTTPException(status_code=404, detail="Case not found.")
         
-    if not evidence_repository.delete_document(case_id, document_id): 
+    if not _evidence_repository().delete_document(case_id, document_id):
         raise HTTPException(status_code=404, detail="Document not found.")
         
     service.repository.append_assertion(
@@ -196,6 +207,7 @@ async def delete_document(case_id: UUID, document_id: UUID, service: CaseApplica
 @router.get("/{case_id}/evidence", response_model=EvidenceCardsResponse)
 async def evidence_cards(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     state = await _case_or_404(case_id, service)
+    evidence_repository = _evidence_repository()
     documents = {item.document_id: item for item in evidence_repository.list_documents(case_id)}
     links_by_chunk: dict[UUID, list[str]] = {}
     for link in evidence_repository.list_fact_evidence_links(case_id):
@@ -261,7 +273,20 @@ async def clarify_case(case_id: UUID, request: Request, payload: ClarifyRequest,
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     except ClarificationQuestionNotFoundError as exc:
         raise HTTPException(status_code=404, detail="That clarification question is not open for this case.") from exc
-    except CaseNotReadyError as exc:
+    except (CaseNotReadyError, AnalysisInProgressError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/{case_id}/clarify/batch", response_model=CaseResponse)
+async def clarify_case_batch(case_id: UUID, payload: ClarifyBatchRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
+    """Submit several clarification answers atomically; unknown or declined answers never become facts."""
+    try:
+        return CaseResponse(case=await service.answer_clarifications(case_id, [(item.question_id, item.answer) for item in payload.answers]))
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+    except ClarificationQuestionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="One of the questions is no longer open for this case.") from exc
+    except (CaseNotReadyError, AnalysisInProgressError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
@@ -284,36 +309,74 @@ async def follow_up_case(case_id: UUID, request: Request, payload: FollowUpReque
             raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "Concurrent operation in progress"})
 
     try:
-        resp = CaseResponse(case=await service.answer_followup(case_id, payload.text, payload.intent))
+        resp = CaseResponse(case=await service.answer_followup(case_id, payload.text, payload.intent.value))
         if key:
             idem_repo.complete_record(key, 200, resp.model_dump_json())
         return resp
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
-    except CaseNotReadyError as exc:
+    except (CaseNotReadyError, AnalysisInProgressError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except LLMProviderError as exc:
-        raise HTTPException(status_code=503, detail="The language-model provider could not answer this follow-up. Please try again.") from exc
 
 
-@router.post("/{case_id}/analyze", response_model=CaseResponse)
+@router.post("/{case_id}/analyze", response_model=CaseResponse, status_code=202)
 async def analyze_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
+    """Start (or attach to) the background analysis and return immediately."""
     try:
-        return CaseResponse(case=await service.analyze(case_id))
+        await service.start_analysis(case_id)
+        return CaseResponse(case=await service.get(case_id))
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
 
 
 def encode_sse(event_name: str, payload: dict[str, object]) -> str:
-    return f"event: {event_name}\ndata: {json.dumps(payload, default=str)}\n\n"
+    sequence = payload.get("sequence")
+    prefix = f"id: {sequence}\n" if sequence is not None else ""
+    return f"{prefix}event: {event_name}\ndata: {json.dumps(payload, default=str)}\n\n"
+
+
+def _sse_response(source) -> StreamingResponse:
+    async def stream() -> AsyncIterator[str]:
+        try:
+            async for payload in source:
+                if hasattr(payload, "model_dump"):
+                    payload = payload.model_dump(mode="json")
+                if payload.get("type") == "heartbeat":
+                    yield ": keep-alive\n\n"
+                    continue
+                yield encode_sse(str(payload.get("type", "message")), payload)
+        except CaseNotFoundError:
+            yield encode_sse("error", {"type": "error", "title": "Case not found", "summary": "Create a case before starting analysis."})
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.post("/{case_id}/analyze/stream")
-async def analyze_case_stream(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
-    async def stream() -> AsyncIterator[str]:
+async def analyze_case_stream(case_id: UUID, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
+    """Start or attach to the case's analysis and stream progress. Closing the stream does not stop the analysis."""
+    require = getattr(service, "_require_case", None)
+    if require is not None:
         try:
-            async for stream_event in service.analyze_stream(case_id):
-                yield encode_sse(stream_event.type.value, stream_event.model_dump(mode="json"))
-        except CaseNotFoundError:
-            yield encode_sse("error", {"title": "Case not found", "summary": "Create a case before starting analysis."})
-    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+            require(case_id)
+        except CaseNotFoundError as exc:
+            raise HTTPException(status_code=404, detail="Case not found.") from exc
+        return _sse_response(service.analyze_stream(case_id, after=after))
+    return _sse_response(service.analyze_stream(case_id))
+
+
+@router.get("/{case_id}/analysis/events")
+async def analysis_events(case_id: UUID, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
+    """Re-attach to a running analysis (e.g. after a page refresh). Ends immediately if none is active."""
+    try:
+        service._require_case(case_id)
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+    return _sse_response(service.follow_stream(case_id, after=after))
+
+
+@router.get("/{case_id}/analysis/diagnostics")
+async def analysis_diagnostics(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    """Developer diagnostics for the latest run: stage timeline and model-call manifest (no prompts or outputs)."""
+    try:
+        return service.run_diagnostics(case_id)
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc

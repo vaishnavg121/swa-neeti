@@ -12,7 +12,10 @@ from app.domain.db_v2 import StaleCaseRevisionError
 
 
 class AnalysisRunMetadata:
-    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None):
+    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None):
+        self.failure_detail = failure_detail
+        self.events_json = events_json
+        self.diagnostics_json = diagnostics_json
         self.analysis_run_id = analysis_run_id
         self.case_id = case_id
         self.input_case_revision = input_case_revision
@@ -39,6 +42,16 @@ class CanonicalCaseRepository(Protocol):
     def begin_analysis_run(self, run: AnalysisRunMetadata) -> None: ...
     def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None) -> None: ...
     def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]: ...
+
+
+def _library_status(run_status: Optional[str], snapshot: dict) -> str:
+    """Same mapping the case detail uses, so the library never disagrees with the workspace."""
+    if not run_status:
+        return "draft"
+    if run_status == "COMPLETED":
+        missing = [f for f in snapshot.get("missing_facts") or [] if str(f.get("status", "")).lower() == "missing"]
+        return "needs_clarification" if missing else "analyzed"
+    return {"RUNNING": "analyzing", "FAILED": "failed", "PARTIAL": "partial", "INTERRUPTED": "interrupted"}.get(run_status, "draft")
 
 
 class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
@@ -102,19 +115,52 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
         return case
 
     def list_cases(self) -> List[dict]:
-        # Lightweight summary
-        cursor = self.conn.cursor()
-        cursor.execute("SELECT case_id, title, lifecycle_status, case_revision, created_at FROM cases ORDER BY created_at DESC")
-        return [
-            {"case_id": row[0], "title": row[1], "status": row[2], "revision": row[3], "created_at": row[4]}
-            for row in cursor.fetchall()
-        ]
+        """Case library rows: title, short description, latest run status, counts from current results."""
+        rows = self.conn.execute("""
+            SELECT c.case_id, c.title, c.lifecycle_status, c.case_revision, c.created_at, c.updated_at, c.summary,
+                   (SELECT status FROM analysis_runs r WHERE r.case_id = c.case_id ORDER BY rowid DESC LIMIT 1) AS run_status,
+                   (SELECT result_snapshot FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1) AS snapshot,
+                   (SELECT input_case_revision FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1) AS snapshot_revision,
+                   (SELECT provenance_json FROM assertions a WHERE a.case_id = c.case_id AND a.source = 'USER' ORDER BY rowid ASC LIMIT 1) AS intake
+            FROM cases c ORDER BY COALESCE(c.updated_at, c.created_at) DESC, c.rowid DESC
+        """).fetchall()
+        result = []
+        for row in rows:
+            snapshot = {}
+            if row[8]:
+                try:
+                    snapshot = json.loads(row[8])
+                except ValueError:
+                    snapshot = {}
+            intake = ""
+            if row[10]:
+                try:
+                    intake = (json.loads(row[10]) or [{}])[0].get("exact_text") or ""
+                except (ValueError, IndexError, AttributeError):
+                    intake = ""
+            result.append({
+                "case_id": row[0],
+                "title": row[1] if row[1] and row[1] != "New Case" else None,
+                "status": _library_status(row[7], snapshot),
+                "revision": row[3],
+                "created_at": row[4],
+                "updated_at": row[5],
+                "summary": row[6] or snapshot.get("case_summary"),
+                "run_status": row[7],
+                "intake_snippet": intake[:240],
+                "open_questions": len(snapshot.get("missing_facts") or []),
+                "issue_count": len(snapshot.get("legal_issues") or []),
+                "authority_count": len(snapshot.get("retrieved_authorities") or []),
+                "follow_up_count": len(snapshot.get("follow_ups") or []),
+                "stale": bool(row[9] is not None and row[9] < row[3]),
+            })
+        return result
 
     def append_assertion(self, case_id: UUID, assertion: Assertion, expected_revision: int) -> None:
         with self.conn:
             cursor = self.conn.cursor()
             self._increment_revision(cursor, case_id, expected_revision)
-            
+            cursor.execute("UPDATE cases SET updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (str(case_id),))
             cursor.execute("""
                 INSERT INTO assertions (assertion_id, case_id, source, lifecycle, provenance_json, created_at)
                 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
@@ -197,42 +243,71 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """, (str(run.analysis_run_id), str(run.case_id), run.input_case_revision, run.status, run.provider, run.model, run.failure_type, run.research_status))
 
-    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None) -> None:
+    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None, failure_type: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, research_status: str = None) -> None:
+        """Move a run to a terminal (or updated) status. Optional fields are only written when given."""
+        sets = ["status = ?", "completed_at = CURRENT_TIMESTAMP"]
+        params: list = [status]
+        for column, value in (("result_snapshot", result_snapshot), ("failure_type", failure_type), ("failure_detail", failure_detail),
+                              ("events_json", events_json), ("diagnostics_json", diagnostics_json), ("research_status", research_status)):
+            if value is not None:
+                sets.append(f"{column} = ?")
+                params.append(value)
+        params.append(str(run_id))
         with self.conn:
-            cursor = self.conn.cursor()
-            if result_snapshot:
-                cursor.execute("""
-                    UPDATE analysis_runs SET status = ?, completed_at = CURRENT_TIMESTAMP, result_snapshot = ? WHERE analysis_run_id = ?
-                """, (status, result_snapshot, str(run_id)))
+            self.conn.execute(f"UPDATE analysis_runs SET {', '.join(sets)} WHERE analysis_run_id = ?", params)
+
+    def checkpoint_analysis_run(self, run_id: UUID, result_snapshot: str, events_json: str | None = None) -> None:
+        """Persist validated partial results of a still-running analysis."""
+        with self.conn:
+            if events_json is None:
+                self.conn.execute("UPDATE analysis_runs SET result_snapshot = ? WHERE analysis_run_id = ? AND status = 'RUNNING'", (result_snapshot, str(run_id)))
             else:
-                cursor.execute("""
-                    UPDATE analysis_runs SET status = ?, completed_at = CURRENT_TIMESTAMP WHERE analysis_run_id = ?
-                """, (status, str(run_id)))
+                self.conn.execute("UPDATE analysis_runs SET result_snapshot = ?, events_json = ? WHERE analysis_run_id = ? AND status = 'RUNNING'", (result_snapshot, events_json, str(run_id)))
+
+    def update_run_snapshot(self, run_id: UUID, result_snapshot: str) -> None:
+        """Workspace updates (follow-ups, clarifications) on the run that owns the current results."""
+        with self.conn:
+            self.conn.execute("UPDATE analysis_runs SET result_snapshot = ? WHERE analysis_run_id = ?", (result_snapshot, str(run_id)))
+
+    def interrupt_orphaned_runs(self) -> int:
+        """At process start no analysis task exists, so RUNNING/PENDING rows are orphans."""
+        with self.conn:
+            cursor = self.conn.execute("UPDATE analysis_runs SET status = 'INTERRUPTED', failure_type = COALESCE(failure_type, 'PROCESS_RESTART'), completed_at = CURRENT_TIMESTAMP WHERE status IN ('RUNNING', 'PENDING', 'PLANNED')")
+            return cursor.rowcount
+
+    _RUN_COLUMNS = "analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot, failure_detail, events_json, diagnostics_json"
+
+    def _run_from_row(self, case_id: UUID, row) -> AnalysisRunMetadata:
+        return AnalysisRunMetadata(
+            analysis_run_id=UUID(row[0]), case_id=case_id, input_case_revision=row[1], status=row[2], provider=row[3], model=row[4],
+            failure_type=row[5], research_status=row[6], started_at=row[7], completed_at=row[8], result_snapshot=row[9],
+            failure_detail=row[10], events_json=row[11], diagnostics_json=row[12],
+        )
 
     def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
-        cursor = self.conn.cursor()
-        cursor.execute("""
-            SELECT analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot
-            FROM analysis_runs
-            WHERE case_id = ?
-            ORDER BY started_at DESC, rowid DESC LIMIT 1
-        """, (str(case_id),))
-        row = cursor.fetchone()
-        if not row:
-            return None
-        return AnalysisRunMetadata(
-            analysis_run_id=UUID(row[0]),
-            case_id=case_id,
-            input_case_revision=row[1],
-            status=row[2],
-            provider=row[3],
-            model=row[4],
-            failure_type=row[5],
-            research_status=row[6],
-            started_at=row[7],
-            completed_at=row[8],
-            result_snapshot=row[9]
-        )
+        # rowid is monotonic insertion order; timestamps have one-second resolution and
+        # previously let a failed run shadow a retry created in the same second.
+        row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
+        return self._run_from_row(case_id, row) if row else None
+
+    def get_analysis_run(self, case_id: UUID, run_id: UUID) -> Optional[AnalysisRunMetadata]:
+        row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND analysis_run_id = ?", (str(case_id), str(run_id))).fetchone()
+        return self._run_from_row(case_id, row) if row else None
+
+    def get_latest_snapshot_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
+        row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
+        return self._run_from_row(case_id, row) if row else None
+
+    def set_case_summary(self, case_id: UUID, summary: str | None, title: str | None = None) -> None:
+        with self.conn:
+            if title:
+                self.conn.execute("UPDATE cases SET summary = ?, title = ?, updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (summary, title, str(case_id)))
+            else:
+                self.conn.execute("UPDATE cases SET summary = ?, updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (summary, str(case_id)))
+
+    def touch_case(self, case_id: UUID) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE cases SET updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (str(case_id),))
 
 
 class IdempotencyRepository:
