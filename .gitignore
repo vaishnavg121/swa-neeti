@@ -33,3 +33,7 @@ test-results/
 
 # Runtime case data (local only)
 .swaneeti_data/
+
+# Large local research databases (rebuild with the ingestion scripts)
+artifacts/*.db
+e2e_data/
