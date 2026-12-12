@@ -1,116 +1,100 @@
-import { useState } from "react";
-import type { CaseState } from "@/lib/types";
-import type { components } from "@/lib/api/generated";
+import type { CaseState, MaterialFact } from "@/lib/api";
 
-type MaterialFact = components["schemas"]["MaterialFact"];
-type FactVersion = components["schemas"]["FactVersion"];
+type Fact = MaterialFact;
+
+const ORIGIN_LABELS: Record<string, string> = {
+  intake: "From your description",
+  clarification: "Your answer to a question",
+  follow_up: "Added in conversation",
+  correction: "Your correction",
+};
+
+const BADGES = {
+  stated: { label: "User stated", className: "border-border-default text-text-secondary" },
+  disputed: { label: "Disputed", className: "border-semantic-error/50 text-[#E08A7A]" },
+  unknown: { label: "Unknown", className: "border-semantic-warning/40 text-semantic-warning" },
+  open: { label: "Open question", className: "border-semantic-warning/40 text-semantic-warning" },
+  superseded: { label: "Superseded", className: "border-border-subtle text-text-muted" },
+};
+
+function Badge({ kind }: { kind: keyof typeof BADGES }) {
+  const badge = BADGES[kind];
+  return <span className={`shrink-0 rounded-sm border px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest ${badge.className}`}>{badge.label}</span>;
+}
 
 export function Facts({ caseState }: { caseState: CaseState }) {
-  const [expandedFacts, setExpandedFacts] = useState<Set<string>>(new Set());
-
-  const toggleExpand = (id: string) => {
-    setExpandedFacts(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const getPresentationState = (fact: MaterialFact | FactVersion, isHistorical: boolean) => {
-    if (isHistorical) return { label: "SUPERSEDED", color: "bg-border-subtle text-text-muted" };
-    if ("status" in fact && fact.status === "disputed") return { label: "DISPUTED", color: "bg-semantic-error/10 text-semantic-error" };
-    if ("status" in fact && fact.status === "missing") return { label: "UNKNOWN", color: "bg-semantic-warning/10 text-semantic-warning" };
-    
-    // Check if source looks like user intake or evidence
-    const sourceLower = ("source_type" in fact ? fact.source_type : fact.source_text).toLowerCase();
-    if (sourceLower.includes("intake") || sourceLower.includes("clarification") || sourceLower.includes("user")) {
-      return { label: "USER_STATED", color: "bg-surface-raised text-text-secondary border border-border-subtle" };
-    }
-    
-    return { label: "EVIDENCE_SUPPORTED", color: "bg-semantic-success/10 text-semantic-success" };
-  };
-
-  const facts = [
-    ...(caseState.established_facts || []),
-    ...(caseState.disputed_facts || []),
-  ];
-
-  // Also show missing facts as UNKNOWN
-  const missing = caseState.missing_facts || [];
+  const all = caseState.established_facts ?? [];
+  const byId = new Map(all.map((f) => [f.id, f]));
+  const current = all.filter((f) => f.status !== "superseded");
+  const superseded = all.filter((f) => f.status === "superseded");
+  const disputed = caseState.disputed_facts ?? [];
+  const questions = caseState.missing_facts ?? [];
 
   return (
-    <div className="p-6 max-w-4xl mx-auto pb-32">
-      <h2 className="font-display text-xl font-medium mb-6">Factual Matrix</h2>
-      
-      <div className="flex flex-col gap-4">
-        {facts.map(fact => {
-          const versions = (caseState.fact_versions || []).filter(v => v.fact_id === fact.id);
-          const isExpanded = expandedFacts.has(fact.id);
-          const state = getPresentationState(fact, false);
-          
-          return (
-            <div key={fact.id} className="border border-border-subtle rounded-lg bg-surface-base overflow-hidden">
-              <div className="p-4 flex gap-4 items-start">
-                <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${state.color}`}>
-                  {state.label}
-                </span>
-                <div className="flex-1">
-                  <p className="text-[14px] font-medium text-text-primary mb-1">{fact.statement}</p>
-                  <p className="text-[13px] text-text-muted">Source: {fact.source_text}</p>
-                </div>
-                {versions.length > 0 && (
-                  <button 
-                    onClick={() => toggleExpand(fact.id)}
-                    className="text-xs text-accent-brass hover:underline shrink-0"
-                  >
-                    {isExpanded ? "Hide History" : `${versions.length} Previous Version${versions.length > 1 ? 's' : ''}`}
-                  </button>
-                )}
-              </div>
-              
-              {isExpanded && versions.length > 0 && (
-                <div className="bg-shell-secondary-alt border-t border-border-subtle p-4 flex flex-col gap-3">
-                  <h4 className="text-xs font-semibold text-text-secondary uppercase tracking-wider mb-2">Revision History</h4>
-                  {versions.map((v, idx) => (
-                    <div key={v.version_id || idx} className="flex gap-4 items-start opacity-70">
-                      <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${getPresentationState(v, true).color}`}>
-                        SUPERSEDED
-                      </span>
-                      <div>
-                        <p className="text-sm text-text-secondary strike-through mb-1 line-through">{v.statement}</p>
-                        <p className="text-[13px] text-text-muted">Source: {v.source_type}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
+    <div className="mx-auto flex max-w-4xl flex-col gap-8 px-4 pb-32 pt-6 md:px-6">
+      <div>
+        <h2 className="font-display text-xl font-medium text-text-primary">Facts</h2>
+        <p className="mt-1 text-[13px] text-text-muted">Everything here is your account unless a document supports it. A statement is not verified evidence, and a missing document is not proof against you.</p>
+      </div>
 
-        {missing.map(fact => {
-          const state = { label: "UNKNOWN", color: "bg-semantic-warning/10 text-semantic-warning" };
-          return (
-            <div key={fact.id} className="border border-border-subtle border-dashed rounded-lg bg-surface-base/50 p-4 flex gap-4 items-start">
-              <span className={`px-2 py-1 rounded text-[11px] font-bold tracking-widest shrink-0 ${state.color}`}>
-                {state.label}
-              </span>
-              <div className="flex-1">
-                <p className="text-[14px] font-medium text-text-primary mb-1">
-                  {fact.question}
-                </p>
-                <p className="text-[13px] text-text-muted">Reason: {fact.reason}</p>
-              </div>
-            </div>
-          );
-        })}
+      <section aria-labelledby="current-facts" className="flex flex-col gap-3">
+        <h3 id="current-facts" className="font-mono text-[11px] uppercase tracking-widest text-text-muted">Current ({current.length})</h3>
+        {current.map((fact) => <FactRow key={fact.id} fact={fact} replaces={fact.supersedes_fact_id ? byId.get(fact.supersedes_fact_id) : undefined} />)}
+        {current.length === 0 && <p className="rounded-lg border border-dashed border-border-subtle p-6 text-center text-sm text-text-muted">No facts yet. They appear after the analysis reads your description.</p>}
+      </section>
 
-        {facts.length === 0 && missing.length === 0 && (
-          <div className="p-12 text-center text-text-muted border border-border-subtle rounded-lg">
-            <p>No facts have been established or identified as missing yet.</p>
-          </div>
-        )}
+      {disputed.length > 0 && (
+        <section aria-labelledby="disputed-facts" className="flex flex-col gap-3">
+          <h3 id="disputed-facts" className="font-mono text-[11px] uppercase tracking-widest text-text-muted">Disputed ({disputed.length})</h3>
+          {disputed.map((fact) => (
+            <div key={fact.id} className="flex items-start gap-3 rounded-lg border border-semantic-error/30 bg-surface-base p-4" data-testid="fact-row">
+              <Badge kind="disputed" />
+              <div><p className="text-[14px] text-text-primary">{fact.statement}</p>{fact.source_text && <p className="mt-1 text-[12px] text-text-muted">“{fact.source_text}”</p>}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {questions.length > 0 && (
+        <section aria-labelledby="open-facts" className="flex flex-col gap-3">
+          <h3 id="open-facts" className="font-mono text-[11px] uppercase tracking-widest text-text-muted">Not yet known ({questions.length})</h3>
+          {questions.map((q) => (
+            <div key={q.id} className="flex items-start gap-3 rounded-lg border border-dashed border-border-subtle p-4">
+              <Badge kind={q.status === "unknown" ? "unknown" : "open"} />
+              <div><p className="text-[14px] text-text-primary">{q.question}</p>{q.reason && <p className="mt-1 text-[12px] text-text-muted">{q.reason}</p>}</div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {superseded.length > 0 && (
+        <section aria-labelledby="history-facts" className="flex flex-col gap-3">
+          <h3 id="history-facts" className="font-mono text-[11px] uppercase tracking-widest text-text-muted">Correction history ({superseded.length})</h3>
+          {superseded.map((fact) => {
+            const replacement = fact.superseded_by_fact_id ? byId.get(fact.superseded_by_fact_id) : undefined;
+            return (
+              <div key={fact.id} className="flex items-start gap-3 rounded-lg border border-border-subtle bg-shell-secondary-alt/50 p-4 opacity-80" data-testid="superseded-fact">
+                <Badge kind="superseded" />
+                <div>
+                  <p className="text-[14px] text-text-muted line-through">{fact.statement}</p>
+                  {replacement && <p className="mt-1 text-[12px] text-text-secondary">Replaced by: {replacement.statement}</p>}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function FactRow({ fact, replaces }: { fact: Fact; replaces?: Fact }) {
+  return (
+    <div className="flex items-start gap-3 rounded-lg border border-border-subtle bg-surface-base p-4" data-testid="fact-row">
+      <Badge kind={fact.status === "disputed" ? "disputed" : fact.status === "unknown" ? "unknown" : "stated"} />
+      <div className="min-w-0">
+        <p className="text-[14px] text-text-primary">{fact.statement}</p>
+        <p className="mt-1 text-[12px] text-text-muted">{ORIGIN_LABELS[fact.origin ?? "intake"] ?? "Your statement"}{replaces ? ` · replaces “${replaces.statement}”` : ""}</p>
       </div>
     </div>
   );

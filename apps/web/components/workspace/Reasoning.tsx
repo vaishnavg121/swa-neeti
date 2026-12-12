@@ -1,10 +1,16 @@
 import type { CaseState } from "@/lib/types";
 import { TreeStructure, ArrowRight, BookOpen, CheckCircle, WarningCircle } from "@phosphor-icons/react";
-import { useSourceInspector } from "./SourceInspector";
+import { useSourceInspector, authorityToSource } from "./SourceInspector";
 
 export function Reasoning({ caseState }: { caseState: CaseState }) {
   const issues = caseState.issue_analyses || [];
   const { inspectSource } = useSourceInspector();
+  const authorityById = new Map((caseState.retrieved_authorities ?? []).map((a) => [a.id, a]));
+  const openSupport = (auth: { chunk_ids: string[]; citation_labels: string[]; proposition: string }) => {
+    const authority = auth.chunk_ids.map((id) => authorityById.get(id)).find(Boolean);
+    if (authority) inspectSource(authorityToSource(authority));
+    else inspectSource({ type: "legal", id: auth.citation_labels.join(", "), title: auth.citation_labels.join(", "), snippet: null });
+  };
 
   return (
     <div className="p-6 max-w-5xl mx-auto pb-32">
@@ -69,7 +75,7 @@ export function Reasoning({ caseState }: { caseState: CaseState }) {
                        <h4 className="text-xs font-bold text-text-muted uppercase tracking-wider">Applied Precedents</h4>
                        <div className="grid grid-cols-1 gap-3">
                           {issue.authority_support?.map((auth, i) => (
-                             <button key={`auth-${i}`} onClick={() => inspectSource({ type: "legal", id: auth.citation_labels.join(', '), title: auth.citation_labels.join(', '), snippet: auth.proposition })} className="text-left bg-surface-raised border border-border-subtle p-3 rounded hover:border-accent-brass transition-colors flex items-center justify-between">
+                             <button key={`auth-${i}`} onClick={() => openSupport(auth)} className="text-left bg-surface-raised border border-border-subtle p-3 rounded hover:border-accent-brass transition-colors flex items-center justify-between">
                                <div className="flex items-start gap-2">
                                   <BookOpen className="text-accent-brass mt-0.5 shrink-0" />
                                   <div>

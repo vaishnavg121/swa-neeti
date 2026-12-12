@@ -324,3 +324,56 @@ async def test_router_role_deadline_is_bounded():
     result, record = await router.execute_structured(ModelRole.ISSUE_SPOTTING, "p", Answer)
     assert asyncio.get_running_loop().time() - started < 2
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_rerun_in_progress_keeps_showing_last_completed_results(service):
+    state = await analysed(service)
+    completed_run = state.run.run_id
+    # Simulate a re-run that has checkpointed a half-built snapshot.
+    from uuid import uuid4 as _uuid
+    run_id = _uuid()
+    service.repository.begin_analysis_run(AnalysisRunMetadata(analysis_run_id=run_id, case_id=state.case_id, input_case_revision=state.case_revision, status="RUNNING"))
+    service.repository.checkpoint_analysis_run(run_id, '{"established_facts": []}', "[]")
+    service.repository.interrupt_orphaned_runs()
+    shown = await service.get(state.case_id)
+    assert shown.status.value == "interrupted"
+    assert shown.run.results_from_run_id == completed_run
+    assert len(shown.established_facts) == len(state.established_facts)
+
+
+@pytest.mark.asyncio
+async def test_unknown_answer_survives_rerun_without_duplicate(service):
+    state = await analysed(service)
+    question = state.missing_facts[0]
+    await service.answer_clarification(state.case_id, question.id, "I don't know")
+    state = await service.analyze(state.case_id)
+    same = [q for q in state.missing_facts if q.question == question.question]
+    assert len(same) == 1 and same[0].status == FactStatus.UNKNOWN
+    assert len({q.id for q in state.missing_facts}) == len(state.missing_facts)
+
+
+def test_evidence_repository_accepts_writes_from_another_thread(tmp_path):
+    import threading
+    from uuid import uuid4 as _uuid
+    from app.legal.evidence import CaseDocument
+    from app.legal.evidence_repositories import SqliteEvidenceRepository
+
+    repository = SqliteEvidenceRepository(tmp_path / "evidence.sqlite3")
+    errors: list[BaseException] = []
+    fields = CaseDocument.model_fields
+
+    def write() -> None:
+        try:
+            values = {"document_id": _uuid(), "case_id": _uuid(), "original_filename": "a.txt", "media_type": "text/plain"}
+            for name, field in fields.items():
+                if name not in values and field.is_required():
+                    values[name] = _uuid() if "id" in name else ("x" if field.annotation is str else 1)
+            repository.save_document(CaseDocument(**values))
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    thread = threading.Thread(target=write)
+    thread.start()
+    thread.join()
+    assert errors == []

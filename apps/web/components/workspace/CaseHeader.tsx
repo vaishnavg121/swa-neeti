@@ -1,52 +1,45 @@
-import type { CaseState } from "@/lib/types";
+import { ArrowClockwise } from "@phosphor-icons/react";
+import type { CaseState } from "@/lib/api";
+import { describeStatus, toneClasses } from "@/lib/status";
 
-export function CaseHeader({ caseState, analyzing }: { caseState: CaseState, analyzing: boolean }) {
-  // If we are actively analyzing, we should show "Analyzing..." instead of just the static state.
-  // We can look at the raw state.status but also override it visually if analyzing=true.
-  const isNeedsClarification = caseState.status === "needs_clarification" || caseState.research_status === "incomplete";
-  
-  let badgeText = "Analysis Ready";
-  let badgeClasses = "bg-semantic-success/10 text-semantic-success border-semantic-success/20";
-  
-  if (analyzing) {
-    badgeText = "Analyzing...";
-    badgeClasses = "bg-accent-brass/10 text-accent-brass border-accent-brass/20 animate-pulse";
-  } else if (caseState.status === "failed") {
-    badgeText = "Analysis Failed";
-    badgeClasses = "bg-semantic-error/10 text-semantic-error border-semantic-error/20";
-  } else if (caseState.status === "draft") {
-    badgeText = "Draft";
-    badgeClasses = "bg-border-subtle/50 text-text-muted border-border-subtle";
-  } else if (isNeedsClarification) {
-    badgeText = "Needs Information";
-    badgeClasses = "bg-semantic-warning/10 text-semantic-warning border-semantic-warning/20";
-  }
+export function CaseHeader({ caseState, onRerun }: { caseState: CaseState; onRerun: () => void }) {
+  const status = describeStatus(caseState.status);
+  const analyzing = caseState.status === "analyzing";
+  const canRerun = !analyzing && caseState.status !== "draft";
+  const updated = caseState.updated_at ? new Date(caseState.updated_at) : null;
+  const facts = (caseState.established_facts ?? []).filter((f) => f.status !== "superseded").length;
 
   return (
-    <header className="flex items-center justify-between px-6 py-4 border-b border-border-subtle bg-shell-bg/90 backdrop-blur-md sticky top-0 z-20">
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center gap-3">
-          <h1 className="font-display text-2xl font-medium tracking-tight">Case Workspace</h1>
-          <span className={`text-[11px] font-semibold uppercase tracking-widest px-2.5 py-1 rounded-full border ${badgeClasses}`}>
-            {badgeText}
-          </span>
+    <header className="sticky top-0 z-20 border-b border-border-subtle bg-shell-bg/90 px-4 py-4 backdrop-blur-md md:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="truncate font-display text-2xl font-medium tracking-tight text-text-primary" title={caseState.title ?? undefined}>
+              {caseState.title || "Case workspace"}
+            </h1>
+            <span data-testid="case-status" data-status={caseState.status}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest ${toneClasses[status.tone]} ${analyzing ? "animate-pulse" : ""}`}>
+              {status.label}
+            </span>
+            {caseState.analysis_stale && !analyzing && (
+              <span className="rounded-full border border-semantic-warning/30 px-2.5 py-1 text-[11px] font-medium text-semantic-warning">Updated since last analysis</span>
+            )}
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
+            <span>{facts} facts</span>
+            <span aria-hidden>·</span>
+            <span>{caseState.legal_issues?.length ?? 0} issues</span>
+            <span aria-hidden>·</span>
+            <span>{caseState.retrieved_authorities?.length ?? 0} sources</span>
+            {updated && (<><span aria-hidden>·</span><span>Updated {updated.toLocaleString()}</span></>)}
+          </p>
         </div>
-        <div className="text-xs text-text-muted flex items-center gap-2">
-          <span>{caseState.established_facts?.length || 0} Facts</span>
-          <span className="w-1 h-1 rounded-full bg-border-default"></span>
-          <span>{caseState.evidence?.length || 0} Documents</span>
-          <span className="w-1 h-1 rounded-full bg-border-default"></span>
-          <span>Last Updated {new Date().toLocaleTimeString()}</span>
-        </div>
-      </div>
-      
-      <div className="flex items-center gap-3">
-        <button className="text-sm font-medium text-text-secondary hover:text-text-primary px-3 py-1.5 transition-colors">
-          Share
-        </button>
-        <button className="text-sm font-medium bg-surface-raised border border-border-subtle text-text-primary px-4 py-1.5 rounded-base hover:border-accent-brass transition-colors">
-          Export Report
-        </button>
+        {canRerun && (
+          <button type="button" onClick={onRerun} data-testid="rerun-analysis"
+            className={`inline-flex items-center gap-2 rounded-base border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible-ring ${caseState.analysis_stale || ["failed", "interrupted", "partial"].includes(caseState.status) ? "border-accent-brass bg-accent-brass text-shell-bg hover:bg-accent-brass-light" : "border-border-default text-text-secondary hover:border-accent-brass hover:text-text-primary"}`}>
+            <ArrowClockwise size={15} aria-hidden /> {caseState.status === "failed" || caseState.status === "interrupted" ? "Retry analysis" : "Re-run analysis"}
+          </button>
+        )}
       </div>
     </header>
   );

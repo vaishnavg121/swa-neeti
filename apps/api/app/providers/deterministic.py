@@ -41,9 +41,6 @@ class DeterministicProvider:
                     self.failed_prompts.add(timeout_id)
                     class ReadTimeout(Exception):
                         pass
-                    print(f"THROWING TIMEOUT FOR {timeout_id}", flush=True)
-                    with open("C:\\Users\\gvnag\\Documents\\ChatGPT\\Swa.Neeti\\error.txt", "a") as f:
-                        f.write(f"TIMEOUT FOR {timeout_id} SIZE {len(self.failed_prompts)}\n")
                     raise ReadTimeout("Mock deterministic timeout")
             
         if schema is IntakeExtraction:

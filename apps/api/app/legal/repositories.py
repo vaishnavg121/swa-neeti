@@ -272,7 +272,7 @@ CREATE INDEX IF NOT EXISTS ix_legal_records_type ON legal_records(record_type);
 class SqliteLegalCorpusRepository(InMemoryLegalCorpusRepository):
     """Durable development adapter; PostgreSQL production DDL lives in migrations/001_legal_corpus.sql."""
     def __init__(self, path: Path):
-        super().__init__(); path.parent.mkdir(parents=True, exist_ok=True); self.connection = sqlite3.connect(path); self.connection.executescript(SQLITE_SCHEMA); self._load()
+        super().__init__(); path.parent.mkdir(parents=True, exist_ok=True); self.connection = sqlite3.connect(path, check_same_thread=False); self.connection.executescript(SQLITE_SCHEMA); self._load()
     def _load(self) -> None:
         models = {"source": LegalSource, "document": LegalDocument, "version": LegalDocumentVersion, "node": LegalNode, "chunk": LegalChunk, "run": IngestionRun}
         for kind, payload in self.connection.execute("SELECT record_type, payload FROM legal_records"):

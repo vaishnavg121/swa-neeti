@@ -179,6 +179,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/clarify/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Clarify Case Batch
+         * @description Submit several clarification answers atomically; unknown or declined answers never become facts.
+         */
+        post: operations["clarify_case_batch_api_cases__case_id__clarify_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/followup": {
         parameters: {
             query?: never;
@@ -208,7 +228,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Analyze Case */
+        /**
+         * Analyze Case
+         * @description Start (or attach to) the background analysis and return immediately.
+         */
         post: operations["analyze_case_api_cases__case_id__analyze_post"];
         delete?: never;
         options?: never;
@@ -225,8 +248,51 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Analyze Case Stream */
+        /**
+         * Analyze Case Stream
+         * @description Start or attach to the case's analysis and stream progress. Closing the stream does not stop the analysis.
+         */
         post: operations["analyze_case_stream_api_cases__case_id__analyze_stream_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/analysis/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analysis Events
+         * @description Re-attach to a running analysis (e.g. after a page refresh). Ends immediately if none is active.
+         */
+        get: operations["analysis_events_api_cases__case_id__analysis_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/analysis/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analysis Diagnostics
+         * @description Developer diagnostics for the latest run: stage timeline and model-call manifest (no prompts or outputs).
+         */
+        get: operations["analysis_diagnostics_api_cases__case_id__analysis_diagnostics_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -369,10 +435,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/health/runtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Runtime Health
+         * @description Configuration readiness without secrets: provider mode, corpus coverage, retrieval mode.
+         */
+        get: operations["runtime_health_health_runtime_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AnalysisRunInfo
+         * @description The canonical run that determines the case's displayed status.
+         */
+        AnalysisRunInfo: {
+            /** Run Id */
+            run_id: string;
+            /** Status */
+            status: string;
+            /** Input Revision */
+            input_revision: number;
+            /** Current Revision */
+            current_revision: number;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Failure Type */
+            failure_type?: string | null;
+            /** Failure Message */
+            failure_message?: string | null;
+            /** Results From Run Id */
+            results_from_run_id?: string | null;
+        };
         /** Argument */
         Argument: {
             /** Id */
@@ -664,6 +774,20 @@ export interface components {
             research_warnings?: string[];
             /** @default not_started */
             research_status: components["schemas"]["ResearchStatus"];
+            /** Preliminary Synthesis */
+            preliminary_synthesis?: string | null;
+            /**
+             * Synthesis Status
+             * @default not_started
+             */
+            synthesis_status: string;
+            /** Degraded Stages */
+            degraded_stages?: string[];
+            /** Analysis Failure */
+            analysis_failure?: string | null;
+            /** Title */
+            title?: string | null;
+            run?: components["schemas"]["AnalysisRunInfo"] | null;
             /** Reasoning Graph Summary */
             reasoning_graph_summary?: {
                 [key: string]: unknown;
@@ -696,7 +820,7 @@ export interface components {
          * CaseStatus
          * @enum {string}
          */
-        CaseStatus: "draft" | "analyzing" | "needs_clarification" | "analyzed" | "failed";
+        CaseStatus: "draft" | "analyzing" | "needs_clarification" | "analyzed" | "failed" | "partial" | "interrupted";
         /** CaseTurnScenario */
         CaseTurnScenario: {
             /** Id */
@@ -757,6 +881,11 @@ export interface components {
              * Format: date-time
              */
             answered_at?: string;
+        };
+        /** ClarifyBatchRequest */
+        ClarifyBatchRequest: {
+            /** Answers */
+            answers: components["schemas"]["ClarifyRequest"][];
         };
         /**
          * ClarifyRequest
@@ -970,7 +1099,7 @@ export interface components {
          * FactStatus
          * @enum {string}
          */
-        FactStatus: "established" | "disputed" | "missing";
+        FactStatus: "established" | "disputed" | "missing" | "unknown" | "superseded";
         /** FactVersion */
         FactVersion: {
             /**
@@ -1017,13 +1146,35 @@ export interface components {
              * Format: date-time
              */
             asked_at?: string;
+            /**
+             * Intent
+             * @default case_assessment
+             */
+            intent: string;
+            /**
+             * Status
+             * @default answered
+             */
+            status: string;
+            /**
+             * Case Updated
+             * @default false
+             */
+            case_updated: boolean;
+            /**
+             * Reanalysis Recommended
+             * @default false
+             */
+            reanalysis_recommended: boolean;
+            /** Affected Fact Ids */
+            affected_fact_ids?: string[];
         };
         /**
          * FollowUpRequest
          * @description A bounded follow-up question or instruction inside an existing case workspace.
          */
         FollowUpRequest: {
-            /** @default case_assessment */
+            /** @default auto */
             intent: components["schemas"]["UserIntent"];
             /** Text */
             text: string;
@@ -1348,6 +1499,15 @@ export interface components {
             status: components["schemas"]["FactStatus"];
             /** Source Text */
             source_text: string;
+            /**
+             * Origin
+             * @default intake
+             */
+            origin: string;
+            /** Supersedes Fact Id */
+            supersedes_fact_id?: string | null;
+            /** Superseded By Fact Id */
+            superseded_by_fact_id?: string | null;
         };
         /** MaterialFactAnalysis */
         MaterialFactAnalysis: {
@@ -1761,7 +1921,7 @@ export interface components {
          * UserIntent
          * @enum {string}
          */
-        UserIntent: "clarification_answer" | "add_fact" | "correct_fact" | "evidence_question" | "statute_question" | "precedent_question" | "case_assessment" | "missing_information" | "hypothetical";
+        UserIntent: "auto" | "clarification_answer" | "add_fact" | "correct_fact" | "evidence_question" | "statute_question" | "precedent_question" | "case_assessment" | "missing_information" | "hypothetical";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -2155,6 +2315,41 @@ export interface operations {
             };
         };
     };
+    clarify_case_batch_api_cases__case_id__clarify_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClarifyBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     follow_up_case_api_cases__case_id__followup_post: {
         parameters: {
             query?: never;
@@ -2202,7 +2397,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2223,7 +2418,9 @@ export interface operations {
     };
     analyze_case_stream_api_cases__case_id__analyze_stream_post: {
         parameters: {
-            query?: never;
+            query?: {
+                after?: number;
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -2239,6 +2436,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analysis_events_api_cases__case_id__analysis_events_get: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analysis_diagnostics_api_cases__case_id__analysis_diagnostics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -2478,6 +2741,28 @@ export interface operations {
                 content: {
                     "application/json": {
                         [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    runtime_health_health_runtime_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
                     };
                 };
             };

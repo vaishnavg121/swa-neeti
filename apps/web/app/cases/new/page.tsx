@@ -65,6 +65,7 @@ export default function NewCase() {
               idempotencyKeyRef.current = null;
               if (error) setError(null);
             }}
+            aria-label="Describe what happened"
             placeholder="Describe what happened..."
             className="w-full h-64 bg-transparent resize-none p-4 text-lg outline-none placeholder:text-text-muted"
             disabled={loading}

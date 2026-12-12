@@ -184,7 +184,7 @@ class CaseApplicationService:
     async def get(self, case_id: UUID) -> CaseState:
         canonical_case = self._require_case(case_id)
         latest = self.repository.get_latest_analysis_run(case_id)
-        snapshot_run = latest if latest and latest.result_snapshot else self.repository.get_latest_snapshot_run(case_id)
+        snapshot_run = self.repository.get_latest_snapshot_run(case_id)
         state = self._state_from(canonical_case, snapshot_run)
         state.case_revision = canonical_case.revision
         title_row = self.repository.conn.execute("SELECT title FROM cases WHERE case_id = ?", (str(case_id),)).fetchone()

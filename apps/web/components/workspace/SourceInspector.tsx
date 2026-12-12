@@ -1,7 +1,10 @@
-import { createContext, useContext, useState, useEffect } from "react";
-import { X, BookOpen, FileText } from "@phosphor-icons/react";
+"use client";
 
-export type SourceType = "legal" | "factual" | "issue" | "fact" | "requirement" | "argument" | "gap";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { X, BookOpen, FileText, Gavel, ArrowSquareOut } from "@phosphor-icons/react";
+import type { LegalAuthority } from "@/lib/api";
+
+export type SourceType = "legal" | "case_law" | "factual" | "issue" | "fact" | "requirement" | "argument" | "gap";
 
 export interface SourceData {
   type: SourceType;
@@ -10,7 +13,23 @@ export interface SourceData {
   citation?: string | null;
   snippet?: string | null;
   url?: string | null;
-  metadata?: Record<string, unknown>;
+  metadata?: Record<string, string | null | undefined>;
+}
+
+type Authority = LegalAuthority;
+
+/** The inspector always shows the stored exact text, never a URL or a model paraphrase. */
+export function authorityToSource(authority: Authority): SourceData {
+  const isCase = authority.source_type === "case_law";
+  return {
+    type: isCase ? "case_law" : "legal",
+    id: authority.id,
+    title: isCase ? authority.title : authority.citation || authority.title,
+    citation: isCase ? authority.citation : null,
+    snippet: authority.exact_text ?? null,
+    url: /^https?:\/\//.test(authority.provenance || "") ? authority.provenance : null,
+    metadata: isCase ? { Court: authority.court, Decided: authority.decision_date, "Binding status": authority.binding_status?.replace(/_/g, " ") } : { Source: "Bare act text from the curated corpus" },
+  };
 }
 
 interface SourceInspectorContextType {
@@ -27,10 +46,8 @@ export const SourceInspectorContext = createContext<SourceInspectorContextType>(
 
 export function SourceInspectorProvider({ children }: { children: React.ReactNode }) {
   const [selectedSource, setSelectedSource] = useState<SourceData | null>(null);
-
-  const inspectSource = (source: SourceData) => setSelectedSource(source);
-  const closeInspector = () => setSelectedSource(null);
-
+  const inspectSource = useCallback((source: SourceData) => setSelectedSource(source), []);
+  const closeInspector = useCallback(() => setSelectedSource(null), []);
   return (
     <SourceInspectorContext.Provider value={{ selectedSource, inspectSource, closeInspector }}>
       {children}
@@ -44,83 +61,69 @@ export function useSourceInspector() {
 
 export function SourceInspector() {
   const { selectedSource, closeInspector } = useSourceInspector();
-  const [isOpen, setIsOpen] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const open = !!selectedSource;
 
   useEffect(() => {
-    setIsOpen(!!selectedSource);
-  }, [selectedSource]);
+    if (!open) return;
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeInspector(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, closeInspector]);
 
-  const handleClose = () => {
-    setIsOpen(false);
-    setTimeout(closeInspector, 300); // let animation finish
-  };
+  if (!selectedSource) return null;
+  const Icon = selectedSource.type === "case_law" ? Gavel : selectedSource.type === "legal" ? BookOpen : FileText;
+  const metadata = Object.entries(selectedSource.metadata ?? {}).filter(([, v]) => v);
 
   return (
     <>
-      {/* Mobile/Tablet Backdrop */}
-      {isOpen && (
-        <div 
-          className="fixed inset-0 bg-shell-base/80 backdrop-blur-sm z-40 lg:hidden"
-          onClick={handleClose}
-        />
-      )}
-
-      {/* Inspector Panel */}
-      <aside 
-        className={`fixed z-50 flex flex-col bg-surface-base border-border-subtle transition-transform duration-300
-          bottom-0 left-0 w-full h-[80vh] rounded-t-2xl border-t lg:border-t-0 lg:rounded-none
-          lg:relative lg:top-auto lg:right-auto lg:bottom-auto lg:left-auto lg:w-80 lg:h-full lg:border-l
-          ${
-            isOpen 
-              ? "translate-y-0 lg:translate-y-0 lg:translate-x-0" 
-              : "translate-y-full lg:translate-y-0 lg:hidden"
-          }
-        `}
-      >
-        <div className="p-4 border-b border-border-subtle flex justify-between items-center bg-surface-raised shrink-0 rounded-t-2xl lg:rounded-none">
-          <h2 className="font-display text-md font-medium text-text-primary">Source Inspector</h2>
-          <button onClick={handleClose} className="text-text-muted hover:text-text-primary p-1 rounded-md hover:bg-shell-secondary-alt transition-colors">
+      <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm xl:hidden" onClick={closeInspector} aria-hidden />
+      <aside role="dialog" aria-modal="true" aria-labelledby="inspector-title" data-testid="source-inspector"
+        className="fixed bottom-0 left-0 z-50 flex h-[82vh] w-full flex-col rounded-t-2xl border-t border-border-default bg-surface-raised shadow-level-3
+          xl:static xl:h-full xl:w-[26rem] xl:shrink-0 xl:rounded-none xl:border-l xl:border-t-0 xl:shadow-none">
+        <div className="flex shrink-0 items-center justify-between border-b border-border-subtle px-5 py-4">
+          <h2 className="font-mono text-[11px] uppercase tracking-widest text-text-muted">Source</h2>
+          <button ref={closeRef} onClick={closeInspector} aria-label="Close source" className="rounded-md p-1.5 text-text-muted transition-colors hover:bg-shell-secondary-alt hover:text-text-primary focus-visible-ring">
             <X size={16} />
           </button>
         </div>
-
-        <div className="p-4 flex-1 overflow-y-auto">
-          {!selectedSource ? (
-            <div className="p-6 bg-shell-secondary-alt border border-border-subtle border-dashed rounded-lg text-sm text-text-muted text-center mt-4">
-              Select a citation or evidence link to inspect the source material.
+        <div className="flex-1 overflow-y-auto px-5 py-5">
+          <div className="flex items-start gap-3">
+            <Icon size={22} className="mt-0.5 shrink-0 text-accent-brass" aria-hidden />
+            <div className="min-w-0">
+              <h3 id="inspector-title" className="font-display text-lg leading-snug text-text-primary">{selectedSource.title}</h3>
+              {selectedSource.citation && <p className="mt-1 font-mono text-xs text-text-muted">{selectedSource.citation}</p>}
             </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              <div className="flex items-start gap-3">
-                <div className="mt-1">
-                  {selectedSource.type === "legal" ? (
-                    <BookOpen className="text-accent-brass" size={20} />
-                  ) : (
-                    <FileText className="text-accent-brass" size={20} />
-                  )}
+          </div>
+          {metadata.length > 0 && (
+            <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+              {metadata.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt className="text-text-muted">{k}</dt>
+                  <dd className="text-text-secondary">{v}</dd>
                 </div>
-                <div>
-                  <h3 className="text-sm font-medium text-text-primary">{selectedSource.title}</h3>
-                  {selectedSource.citation && (
-                    <p className="text-xs text-text-muted mt-1 font-mono">{selectedSource.citation}</p>
-                  )}
-                </div>
-              </div>
-
-              {selectedSource.snippet ? (
-                <div className="bg-shell-secondary-alt border border-border-subtle rounded-lg p-3 relative mt-2">
-                  <div className="absolute top-0 left-0 w-1 h-full bg-accent-brass rounded-l-lg"></div>
-                  <p className="text-sm text-text-secondary italic leading-relaxed pl-2">
-                    &quot;{selectedSource.snippet}&quot;
-                  </p>
-                </div>
-              ) : (
-                <div className="bg-semantic-error/10 border border-semantic-error/20 rounded-lg p-3 mt-2 text-semantic-error text-sm text-center">
-                  SOURCE_UNAVAILABLE
-                </div>
-              )}
-            </div>
+              ))}
+            </dl>
           )}
+          {selectedSource.snippet ? (
+            <figure className="mt-5">
+              <figcaption className="mb-2 font-mono text-[10px] uppercase tracking-widest text-text-muted">Exact text</figcaption>
+              <blockquote className="whitespace-pre-wrap rounded-base bg-surface-document px-4 py-3.5 font-display text-[15px] leading-relaxed text-text-on-document" data-testid="source-exact-text">
+                {selectedSource.snippet}
+              </blockquote>
+            </figure>
+          ) : (
+            <p className="mt-5 rounded-base border border-semantic-warning/30 bg-semantic-warning/5 px-4 py-3 text-[13px] text-text-secondary">
+              The exact text for this source is not stored, so it cannot be shown.
+            </p>
+          )}
+          {selectedSource.url && (
+            <a href={selectedSource.url} target="_blank" rel="noreferrer noopener" className="mt-4 inline-flex items-center gap-1.5 text-[13px] text-accent-brass hover:underline">
+              Official source <ArrowSquareOut size={14} aria-hidden />
+            </a>
+          )}
+          <p className="mt-6 text-[12px] leading-relaxed text-text-muted">Check the official text before relying on it. This is preliminary research support, not legal advice.</p>
         </div>
       </aside>
     </>

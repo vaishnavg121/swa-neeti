@@ -1,91 +1,80 @@
 param (
-    [switch]$Live
+    [switch]$Live,
+    [int]$Runs = 2,
+    [switch]$SkipBuild
 )
+
+# Browser acceptance suite. Each run starts from an empty data directory.
+# Deterministic mode (default) uses no network inference. -Live uses the configured
+# NVIDIA key from apps/api/.env and is slower; it is a smoke check, not the CI gate.
 
 $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot"
+$python = if (Test-Path "$PSScriptRoot\.venv\Scripts\python.exe") { "$PSScriptRoot\.venv\Scripts\python.exe" } else { "python" }
+$dataDir = "$PSScriptRoot\e2e_data"
 
 if ($Live) {
-    Write-Host "Running in LIVE NVIDIA SMOKE mode..."
+    Write-Host "Mode: LIVE (NVIDIA Build, free endpoints)"
+    Remove-Item Env:SWANEETI_E2E_MODE -ErrorAction SilentlyContinue
 } else {
-    Write-Host "Running in DETERMINISTIC ACCEPTANCE mode..."
+    Write-Host "Mode: DETERMINISTIC (no network inference)"
     $env:SWANEETI_E2E_MODE = "deterministic"
+    # Deterministic vectors ship in the corpus; avoids loading BGE-M3 for a test run.
+    $env:LEGAL_EMBEDDING_PROFILE = "deterministic"
 }
+$env:SWANEETI_DATA_DIR = $dataDir
+$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000"
 
-# Clean up any lingering listeners on ports 8000 / 3001
-Get-NetTCPConnection -LocalPort 8000, 3001 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-    Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
-}
-Start-Sleep -Seconds 1
-
-Write-Host "Starting Backend..."
-$env:SWANEETI_DATA_DIR = "$PSScriptRoot\e2e_data"
-$pythonPath = if (Test-Path "$PSScriptRoot\.venv\Scripts\python.exe") { "$PSScriptRoot\.venv\Scripts\python.exe" } else { "python" }
-$backendProcess = Start-Process -FilePath $pythonPath -ArgumentList "-m uvicorn app.main:app --port 8000" -WorkingDirectory "apps\api" -RedirectStandardOutput "$PSScriptRoot\backend_e2e.log" -RedirectStandardError "$PSScriptRoot\backend_e2e_err.log" -PassThru -WindowStyle Hidden
-
-Write-Host "Waiting for backend health..."
-$backendReady = $false
-for ($i = 0; $i -lt 30; $i++) {
-    try {
-        $resp = Invoke-WebRequest -Uri "http://127.0.0.1:8000/health" -UseBasicParsing -ErrorAction SilentlyContinue
-        if ($resp.StatusCode -eq 200) {
-            $backendReady = $true
-            break
-        }
-    } catch {}
-    Start-Sleep -Seconds 1
-}
-
-if (-not $backendReady) {
-    Write-Error "Backend failed to start."
-    if ($backendProcess) { Stop-Process -Id $backendProcess.Id -Force -ErrorAction SilentlyContinue }
-    exit 1
-}
-
-Write-Host "Starting Frontend..."
-$env:PORT = "3001"
-$frontendProcess = Start-Process -FilePath "pnpm.cmd" -ArgumentList "start" -WorkingDirectory "apps\web" -PassThru -WindowStyle Hidden
-
-Write-Host "Waiting for frontend health..."
-$frontendReady = $false
-for ($i = 0; $i -lt 30; $i++) {
-    try {
-        $resp = Invoke-WebRequest -Uri "http://127.0.0.1:3001/" -UseBasicParsing -ErrorAction SilentlyContinue
-        if ($resp.StatusCode -eq 200) {
-            $frontendReady = $true
-            break
-        }
-    } catch {}
-    Start-Sleep -Seconds 1
-}
-
-if (-not $frontendReady) {
-    Write-Error "Frontend failed to start."
-    if ($backendProcess) { Stop-Process -Id $backendProcess.Id -Force -ErrorAction SilentlyContinue }
-    if ($frontendProcess) { Stop-Process -Id $frontendProcess.Id -Force -ErrorAction SilentlyContinue }
-    exit 1
-}
-
-try {
-    Write-Host "Running Playwright Tests (Run 1)..."
-    Set-Location "tests\e2e"
-    npx playwright test
-    $run1Code = $LASTEXITCODE
-
-    Write-Host "Running Playwright Tests (Run 2)..."
-    npx playwright test
-    $run2Code = $LASTEXITCODE
-} finally {
-    Write-Host "Cleaning up..."
-    Set-Location "$PSScriptRoot"
-    if ($backendProcess) { Stop-Process -Id $backendProcess.Id -Force -ErrorAction SilentlyContinue }
-    if ($frontendProcess) { Stop-Process -Id $frontendProcess.Id -Force -ErrorAction SilentlyContinue }
+function Stop-Listeners {
     Get-NetTCPConnection -LocalPort 8000, 3001 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
         Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
     }
+    Start-Sleep -Seconds 1
 }
 
-if ($run1Code -ne 0 -or $run2Code -ne 0) {
-    exit 1
+function Wait-Url([string]$url, [int]$seconds) {
+    for ($i = 0; $i -lt $seconds; $i++) {
+        try {
+            $resp = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2 -ErrorAction SilentlyContinue
+            if ($resp.StatusCode -eq 200) { return $true }
+        } catch {}
+        Start-Sleep -Seconds 1
+    }
+    return $false
 }
+
+if (-not $SkipBuild) {
+    Write-Host "Building frontend..."
+    Push-Location "apps\web"
+    pnpm build
+    if ($LASTEXITCODE -ne 0) { Pop-Location; Write-Error "Frontend build failed." }
+    Pop-Location
+}
+
+$failed = 0
+for ($run = 1; $run -le $Runs; $run++) {
+    Write-Host "=== Run $run of $Runs (clean data) ==="
+    Stop-Listeners
+    if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
+
+    $backend = Start-Process -FilePath $python -ArgumentList "-m uvicorn app.main:app --port 8000" -WorkingDirectory "apps\api" `
+        -RedirectStandardOutput "$PSScriptRoot\backend_e2e.log" -RedirectStandardError "$PSScriptRoot\backend_e2e_err.log" -PassThru -WindowStyle Hidden
+    $env:PORT = "3001"
+    $frontend = Start-Process -FilePath "pnpm.cmd" -ArgumentList "start" -WorkingDirectory "apps\web" -PassThru -WindowStyle Hidden
+    try {
+        if (-not (Wait-Url "http://127.0.0.1:8000/health" 60)) { throw "Backend did not start (see backend_e2e_err.log)." }
+        if (-not (Wait-Url "http://127.0.0.1:3001/" 60)) { throw "Frontend did not start." }
+        Push-Location "tests\e2e"
+        npx playwright test --trace retain-on-failure
+        if ($LASTEXITCODE -ne 0) { $failed++ }
+        Pop-Location
+    } finally {
+        if ($backend) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
+        if ($frontend) { Stop-Process -Id $frontend.Id -Force -ErrorAction SilentlyContinue }
+        Stop-Listeners
+    }
+}
+
+if ($failed -gt 0) { Write-Host "$failed of $Runs run(s) failed."; exit 1 }
+Write-Host "All $Runs run(s) passed."
 exit 0

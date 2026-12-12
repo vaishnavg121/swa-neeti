@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Swa Neeti API",
-    "version": "0.1.0"
+    "version": "0.2.0"
   },
   "paths": {
     "/api/cases": {
@@ -540,6 +540,60 @@
         }
       }
     },
+    "/api/cases/{case_id}/clarify/batch": {
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Clarify Case Batch",
+        "description": "Submit several clarification answers atomically; unknown or declined answers never become facts.",
+        "operationId": "clarify_case_batch_api_cases__case_id__clarify_batch_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClarifyBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cases/{case_id}/followup": {
       "post": {
         "tags": [
@@ -600,6 +654,7 @@
           "cases"
         ],
         "summary": "Analyze Case",
+        "description": "Start (or attach to) the background analysis and return immediately.",
         "operationId": "analyze_case_api_cases__case_id__analyze_post",
         "parameters": [
           {
@@ -614,7 +669,7 @@
           }
         ],
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -643,7 +698,112 @@
           "cases"
         ],
         "summary": "Analyze Case Stream",
+        "description": "Start or attach to the case's analysis and stream progress. Closing the stream does not stop the analysis.",
         "operationId": "analyze_case_stream_api_cases__case_id__analyze_stream_post",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": -1,
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/analysis/events": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Analysis Events",
+        "description": "Re-attach to a running analysis (e.g. after a page refresh). Ends immediately if none is active.",
+        "operationId": "analysis_events_api_cases__case_id__analysis_events_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": -1,
+              "title": "After"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/analysis/diagnostics": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Analysis Diagnostics",
+        "description": "Developer diagnostics for the latest run: stage timeline and model-call manifest (no prompts or outputs).",
+        "operationId": "analysis_diagnostics_api_cases__case_id__analysis_diagnostics_get",
         "parameters": [
           {
             "name": "case_id",
@@ -661,7 +821,11 @@
             "description": "Successful Response",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Analysis Diagnostics Api Cases  Case Id  Analysis Diagnostics Get"
+                }
               }
             }
           },
@@ -966,10 +1130,115 @@
           }
         }
       }
+    },
+    "/health/runtime": {
+      "get": {
+        "summary": "Runtime Health",
+        "description": "Configuration readiness without secrets: provider mode, corpus coverage, retrieval mode.",
+        "operationId": "runtime_health_health_runtime_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Runtime Health Health Runtime Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AnalysisRunInfo": {
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "input_revision": {
+            "type": "integer",
+            "title": "Input Revision"
+          },
+          "current_revision": {
+            "type": "integer",
+            "title": "Current Revision"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "failure_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Type"
+          },
+          "failure_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Message"
+          },
+          "results_from_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Results From Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "input_revision",
+          "current_revision"
+        ],
+        "title": "AnalysisRunInfo",
+        "description": "The canonical run that determines the case's displayed status."
+      },
       "Argument": {
         "properties": {
           "id": {
@@ -1835,6 +2104,61 @@
             "$ref": "#/components/schemas/ResearchStatus",
             "default": "not_started"
           },
+          "preliminary_synthesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preliminary Synthesis"
+          },
+          "synthesis_status": {
+            "type": "string",
+            "title": "Synthesis Status",
+            "default": "not_started"
+          },
+          "degraded_stages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Degraded Stages"
+          },
+          "analysis_failure": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analysis Failure"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalysisRunInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reasoning_graph_summary": {
             "additionalProperties": true,
             "type": "object",
@@ -1888,7 +2212,9 @@
           "analyzing",
           "needs_clarification",
           "analyzed",
-          "failed"
+          "failed",
+          "partial",
+          "interrupted"
         ],
         "title": "CaseStatus"
       },
@@ -2022,6 +2348,24 @@
         ],
         "title": "ClarificationRecord",
         "description": "A user-provided answer to a specific clarification question.\n\nProvenance is explicit: the answer is tied to the question it resolves,\nnever inferred from free text by string matching."
+      },
+      "ClarifyBatchRequest": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/ClarifyRequest"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Answers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "answers"
+        ],
+        "title": "ClarifyBatchRequest"
       },
       "ClarifyRequest": {
         "properties": {
@@ -2571,7 +2915,9 @@
         "enum": [
           "established",
           "disputed",
-          "missing"
+          "missing",
+          "unknown",
+          "superseded"
         ],
         "title": "FactStatus"
       },
@@ -2663,6 +3009,33 @@
             "type": "string",
             "format": "date-time",
             "title": "Asked At"
+          },
+          "intent": {
+            "type": "string",
+            "title": "Intent",
+            "default": "case_assessment"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "answered"
+          },
+          "case_updated": {
+            "type": "boolean",
+            "title": "Case Updated",
+            "default": false
+          },
+          "reanalysis_recommended": {
+            "type": "boolean",
+            "title": "Reanalysis Recommended",
+            "default": false
+          },
+          "affected_fact_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Affected Fact Ids"
           }
         },
         "type": "object",
@@ -2678,7 +3051,7 @@
         "properties": {
           "intent": {
             "$ref": "#/components/schemas/UserIntent",
-            "default": "case_assessment"
+            "default": "auto"
           },
           "text": {
             "type": "string",
@@ -3526,6 +3899,33 @@
           "source_text": {
             "type": "string",
             "title": "Source Text"
+          },
+          "origin": {
+            "type": "string",
+            "title": "Origin",
+            "default": "intake"
+          },
+          "supersedes_fact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Fact Id"
+          },
+          "superseded_by_fact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Fact Id"
           }
         },
         "type": "object",
@@ -4611,6 +5011,7 @@
       "UserIntent": {
         "type": "string",
         "enum": [
+          "auto",
           "clarification_answer",
           "add_fact",
           "correct_fact",

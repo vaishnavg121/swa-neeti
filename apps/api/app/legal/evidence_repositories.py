@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Protocol
 from uuid import UUID
@@ -136,7 +137,9 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
     def __init__(self, path: Path):
         super().__init__()
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(path)
+        # Uploads arrive on request threads; reads and writes are serialised by a lock.
+        self.connection = sqlite3.connect(path, check_same_thread=False)
+        self._lock = threading.RLock()
         self.connection.executescript(EVIDENCE_SCHEMA)
         self._load()
 
@@ -194,12 +197,12 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
         }[kind]
 
     def _write(self, kind: str, value: object, record_id: object) -> None:
-        import json
-        self.connection.execute(
-            "INSERT OR REPLACE INTO evidence_records VALUES (?, ?, ?)",
-            (kind, str(record_id), value.model_dump_json()),
-        )
-        self.connection.commit()
+        with self._lock:
+            self.connection.execute(
+                "INSERT OR REPLACE INTO evidence_records VALUES (?, ?, ?)",
+                (kind, str(record_id), value.model_dump_json()),
+            )
+            self.connection.commit()
 
     def save_document(self, document: object) -> None:
         super().save_document(document)
@@ -237,6 +240,7 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
         link_ids = {key for key, link in self.fact_evidence_links.items() if link.case_id == case_id and (link.evidence_derived_proposition_id in fact_ids or any(chunk_id in chunk_ids for chunk_id in link.evidence_source_chunk_ids))}
         removed = super().delete_document(case_id, document_id)
         targets = [("document", document_id), *[("version", key) for key in version_ids], *[("chunk", key) for key in chunk_ids], *[("candidate_fact", key) for key in fact_ids], *[("fact_evidence_link", key) for key in link_ids]]
-        self.connection.executemany("DELETE FROM evidence_records WHERE record_type = ? AND record_id = ?", [(kind, str(key)) for kind, key in targets])
-        self.connection.commit()
+        with self._lock:
+            self.connection.executemany("DELETE FROM evidence_records WHERE record_type = ? AND record_id = ?", [(kind, str(key)) for kind, key in targets])
+            self.connection.commit()
         return removed

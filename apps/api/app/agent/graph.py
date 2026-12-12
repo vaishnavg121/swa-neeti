@@ -67,6 +67,7 @@ async def execute_analysis(
     started = time.monotonic()
     yield event(StreamEventType.CASE_INTAKE_STARTED, "case_intake", "Organising the case description", "Separating the parties, events, amounts and documents you described.")
     try:
+        prior_missing = list(state.missing_facts)
         intake = await run_case_intake(provider, state.raw_intake)
     except _PROVIDER_ERRORS as exc:
         raise IntakeFailedError(exc) from exc
@@ -100,7 +101,17 @@ async def execute_analysis(
         state.research_warnings.append("Open questions could not be identified because the inference provider was unavailable.")
         yield _stage_marker("missing_fact_analysis", "degraded", started)
     else:
-        state.missing_facts = [item for item in missing_result.missing_facts if item.id not in answered]
+        # Questions the user already answered "I don't know" stay recorded as unknown across
+        # re-runs instead of silently disappearing or being asked again as new.
+        previous_unknown = [item for item in prior_missing if item.status.value == "unknown"]
+        known_questions = {item.question.strip().lower() for item in previous_unknown}
+        fresh = [item for item in missing_result.missing_facts if item.id not in answered and item.question.strip().lower() not in known_questions]
+        taken_ids = {item.id for item in previous_unknown}
+        for item in fresh:
+            if item.id in taken_ids:
+                item.id = f"{item.id}-r{len(taken_ids)}"
+            taken_ids.add(item.id)
+        state.missing_facts = fresh + previous_unknown
         for item in state.missing_facts:
             yield event(StreamEventType.MISSING_FACT_IDENTIFIED, "missing_fact_analysis", "Open question identified", item.question, missing_fact_id=item.id, materiality=item.materiality.value)
         yield _stage_marker("missing_fact_analysis", "completed", started)
@@ -151,7 +162,9 @@ async def execute_analysis(
         async for activity in run_research_loop(state, provider, retrieval_tool):
             stage = "requirement_analysis" if activity.kind in ("analysis_started", "issue_analysis", "sufficiency_started", "sufficiency") else "legal_research"
             yield event(event_types.get(activity.kind, StreamEventType.RESEARCH_GAP_DETECTED), stage, activity.title, activity.summary, **activity.metadata)
-        if state.legal_issues and len(state.issue_analyses) < len(state.legal_issues):
+        # A research pause for a material clarification is a deliberate outcome (the case then
+        # needs the user's input), not a degraded stage.
+        if state.legal_issues and len(state.issue_analyses) < len(state.legal_issues) and state.research_status != ResearchStatus.BLOCKED:
             state.degraded_stages.append("requirement_analysis")
         unsupported = validate_authority_support(state)
         if unsupported:

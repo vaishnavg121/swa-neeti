@@ -1,10 +1,16 @@
 import type { CaseState } from "@/lib/types";
 import { Scales, ShieldCheck, WarningCircle, CheckCircle } from "@phosphor-icons/react";
-import { useSourceInspector } from "./SourceInspector";
+import { useSourceInspector, authorityToSource } from "./SourceInspector";
 
 export function Issues({ caseState }: { caseState: CaseState }) {
   const issues = caseState.issue_analyses || [];
   const { inspectSource } = useSourceInspector();
+  const authorityById = new Map((caseState.retrieved_authorities ?? []).map((a) => [a.id, a]));
+  const openSupport = (auth: { chunk_ids: string[]; citation_labels: string[]; proposition: string }) => {
+    const authority = auth.chunk_ids.map((id) => authorityById.get(id)).find(Boolean);
+    if (authority) inspectSource(authorityToSource(authority));
+    else inspectSource({ type: "legal", id: auth.citation_labels.join(", "), title: auth.citation_labels.join(", "), snippet: null });
+  };
 
   return (
     <div className="p-6 max-w-5xl mx-auto pb-32">
@@ -82,7 +88,7 @@ export function Issues({ caseState }: { caseState: CaseState }) {
                     {issue.authority_support?.map((auth, idx) => (
                       <li key={idx} className="text-sm">
                         <button 
-                          onClick={() => inspectSource({ type: "legal", id: auth.citation_labels.join(', '), title: auth.citation_labels.join(', '), snippet: auth.proposition })}
+                          onClick={() => openSupport(auth)}
                           className="text-left hover:bg-surface-raised p-1 -ml-1 rounded transition-colors w-full group"
                         >
                           <div className="font-medium text-text-primary group-hover:text-accent-brass transition-colors">{auth.citation_labels.join(', ')}</div>

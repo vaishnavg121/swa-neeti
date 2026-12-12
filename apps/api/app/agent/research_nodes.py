@@ -243,7 +243,11 @@ class LLMBasedPreliminarySynthesis:
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
         matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if state.support_matrices else "No validated support matrix is available."
 
+        current_facts = "\n".join(f"- {fact.statement}" for fact in state.established_facts if fact.status != FactStatus.SUPERSEDED) or "None."
         user_prompt = f"""CASE SUMMARY: {state.case_summary}
+
+CURRENT FACTS (these include the user's later corrections and prevail over the summary wherever they differ):
+{current_facts}
 
 ISSUE ANALYSES:
 {analyses_text}

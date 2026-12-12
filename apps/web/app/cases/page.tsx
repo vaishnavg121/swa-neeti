@@ -5,20 +5,32 @@ import Link from "next/link";
 import { BalanceScales, DocumentStack } from "@/components/visuals/justice-vectors";
 import { Plus, ArrowRight } from "@phosphor-icons/react";
 import { listCases } from "@/lib/api";
+import type { CaseSummary } from "@/lib/api";
+import { describeStatus, toneClasses } from "@/lib/status";
 
-type CaseSummary = { case_id: string; revision: number; intake_snippet: string; status: string };
+function relativeTime(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value.includes("T") || value.endsWith("Z") ? value : `${value.replace(" ", "T")}Z`);
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return date.toLocaleDateString();
+}
 
 export default function CasesDashboard() {
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadCases() {
       try {
         const loadedCases = await listCases();
         setCases(loadedCases);
-      } catch (err) {
-        console.error("Failed to load cases", err);
+      } catch {
+        setError("Your cases could not be loaded. Check that the backend is running, then refresh.");
       } finally {
         setLoading(false);
       }
@@ -78,6 +90,8 @@ export default function CasesDashboard() {
             <div className="flex h-32 items-center justify-center">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent-brass border-t-transparent" />
             </div>
+          ) : error ? (
+            <div role="alert" className="rounded-base border border-semantic-error/40 bg-semantic-error/10 p-6 text-sm text-text-primary">{error}</div>
           ) : cases.length === 0 ? (
             <div className="rounded-base border border-dashed border-border-subtle p-12 text-center bg-shell-secondary-alt">
               <DocumentStack className="mx-auto h-12 w-12 text-border-default opacity-50" />
@@ -91,42 +105,31 @@ export default function CasesDashboard() {
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-              {cases.map((c) => (
-                <Link key={c.case_id} href={`/cases/${c.case_id}`} className="group relative block border-b border-border-subtle pb-6 last:border-0 hover:bg-shell-secondary/30 transition-colors p-4 -mx-4 rounded-lg">
-                  <div className="flex items-start justify-between">
-                    <div className="max-w-2xl">
-                      <div className="flex items-center gap-3 mb-2">
-                        <span className={`text-[11px] uppercase tracking-widest font-semibold px-2 py-0.5 rounded-full border ${c.status === 'needs_clarification' ? 'bg-semantic-warning/10 border-semantic-warning/20 text-semantic-warning' : 'bg-semantic-success/10 border-semantic-success/20 text-semantic-success'}`}>
-                          {c.status === 'needs_clarification' ? 'Needs Information' : 'Research Complete'}
-                        </span>
-                        <span className="text-xs text-text-muted font-mono">Rev {c.revision}</span>
+              {cases.map((c) => {
+                const status = describeStatus(c.status);
+                return (
+                <Link key={c.case_id} href={`/cases/${c.case_id}`} data-testid="case-card" className="group relative -mx-4 block rounded-lg border-b border-border-subtle p-4 pb-6 transition-colors last:border-0 hover:bg-shell-secondary/30 focus-visible-ring">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 max-w-2xl">
+                      <div className="mb-2 flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-widest ${toneClasses[status.tone]}`}>{status.label}</span>
+                        {c.stale && <span className="text-[11px] text-semantic-warning">Updated since last analysis</span>}
                       </div>
-                      <h2 className="font-display text-xl font-medium text-text-primary group-hover:text-accent-brass transition-colors">
-                        Untitled Matter
-                      </h2>
-                      <p className="mt-2 text-sm text-text-secondary line-clamp-2 leading-relaxed">
-                        {c.intake_snippet}
-                      </p>
-                      
-                      <div className="mt-4 flex items-center gap-6 text-xs text-text-muted">
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-border-default"></span>
-                          Last updated recently
-                        </div>
-                        {c.status === 'needs_clarification' && (
-                          <div className="flex items-center gap-1.5 text-semantic-warning">
-                            <span className="w-1.5 h-1.5 rounded-full bg-semantic-warning"></span>
-                            Action required
-                          </div>
-                        )}
+                      <h2 className="font-display text-xl font-medium text-text-primary transition-colors group-hover:text-accent-brass">{c.title || "Untitled case"}</h2>
+                      <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-text-secondary">{c.summary || c.intake_snippet}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-text-muted">
+                        {c.issue_count > 0 && <span>{c.issue_count} issue{c.issue_count === 1 ? "" : "s"}</span>}
+                        {c.authority_count > 0 && <span>{c.authority_count} sources</span>}
+                        {c.follow_up_count > 0 && <span>{c.follow_up_count} message{c.follow_up_count === 1 ? "" : "s"}</span>}
+                        {c.status === "needs_clarification" && c.open_questions > 0 && <span className="text-semantic-warning">{c.open_questions} open question{c.open_questions === 1 ? "" : "s"}</span>}
+                        {c.updated_at && <span>Updated {relativeTime(c.updated_at)}</span>}
                       </div>
                     </div>
-                    <div className="pt-2 text-text-muted group-hover:text-accent-brass group-hover:translate-x-1 transition-all">
-                      <ArrowRight className="h-5 w-5" />
-                    </div>
+                    <ArrowRight className="mt-2 h-5 w-5 shrink-0 text-text-muted transition-all group-hover:translate-x-1 group-hover:text-accent-brass" aria-hidden />
                   </div>
                 </Link>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

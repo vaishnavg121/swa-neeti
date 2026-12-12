@@ -1,114 +1,96 @@
 import { useEffect, useState } from "react";
-import type { CaseState } from "@/lib/types";
-import { BookOpen, Scales, FileText } from "@phosphor-icons/react";
+import { BookOpen, Gavel, FileText } from "@phosphor-icons/react";
 import { listCaseDocuments } from "@/lib/api";
-import type { CaseDocumentView } from "@/lib/api";
-import { useSourceInspector } from "./SourceInspector";
+import type { CaseDocumentView, CaseState, LegalAuthority } from "@/lib/api";
+import { useSourceInspector, authorityToSource } from "./SourceInspector";
+
+type Authority = LegalAuthority;
 
 export function Sources({ caseState }: { caseState: CaseState }) {
   const { inspectSource } = useSourceInspector();
   const [documents, setDocuments] = useState<CaseDocumentView[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
-    async function load() {
-      if (caseState.case_id) {
-        try {
-          const docs = await listCaseDocuments(caseState.case_id);
-          setDocuments(docs);
-        } catch (err) {
-          console.error(err);
-        }
-      }
-      setLoading(false);
-    }
-    load();
+    if (!caseState.case_id) return;
+    listCaseDocuments(caseState.case_id).then(setDocuments).catch(() => setDocuments([]));
   }, [caseState.case_id]);
 
-  const authorities = caseState.retrieved_authorities || [];
-  const statutes = authorities.filter(a => a.source_type === "statute" || !a.judgment_id);
-  const judgments = authorities.filter(a => a.judgment_id);
+  const authorities = caseState.retrieved_authorities ?? [];
+  const relied = new Set<string>();
+  for (const analysis of caseState.issue_analyses ?? []) for (const s of analysis.authority_support ?? []) s.chunk_ids.forEach((id) => relied.add(id));
+  for (const exchange of caseState.follow_ups ?? []) (exchange.authority_ids ?? []).forEach((id) => relied.add(id));
+  const used = authorities.filter((a) => relied.has(a.id));
+  const other = authorities.filter((a) => !relied.has(a.id));
 
   return (
-    <div className="p-6 max-w-5xl mx-auto pb-32">
-      <h2 className="font-display text-xl font-medium mb-6">Source Compendium</h2>
-
-      <div className="flex flex-col gap-10">
-        <section>
-          <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
-            <BookOpen className="text-accent-brass" size={20} /> Statutes & Provisions
-          </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
-            {statutes.length === 0 ? (
-              <div className="p-6 text-sm text-text-muted">No statutory sources identified.</div>
-            ) : (
-              statutes.map(auth => (
-                <button 
-                  key={auth.id} 
-                  className="w-full text-left p-5 hover:bg-surface-raised transition-colors focus:outline-none focus:bg-surface-raised"
-                  onClick={() => inspectSource({ type: "legal", id: auth.id, title: auth.title, citation: auth.citation, snippet: auth.provenance })}
-                >
-                  <div className="font-medium text-sm text-text-primary mb-1">{auth.citation || auth.title}</div>
-                  <div className="text-sm text-text-secondary">{auth.title !== auth.citation ? auth.title : ""}</div>
-                  <div className="text-xs text-text-muted mt-2">Provenance: {auth.provenance}</div>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section>
-          <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
-            <Scales className="text-accent-brass" size={20} /> Precedents & Judgments
-          </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
-            {judgments.length === 0 ? (
-              <div className="p-6 text-sm text-text-muted">No case precedents identified.</div>
-            ) : (
-              judgments.map(auth => (
-                <button 
-                  key={auth.id} 
-                  className="w-full text-left p-5 hover:bg-surface-raised transition-colors focus:outline-none focus:bg-surface-raised"
-                  onClick={() => inspectSource({ type: "legal", id: auth.id, title: auth.title, citation: auth.citation, snippet: auth.provenance })}
-                >
-                  <div className="font-medium text-sm text-text-primary mb-1">{auth.title}</div>
-                  <div className="text-xs font-mono text-text-muted mb-2">
-                    {auth.court || "Unknown Court"} {'\u2022'} {auth.decision_date || "Unknown Date"}
-                  </div>
-                  <div className="text-sm text-text-secondary">{auth.citation}</div>
-                  <div className="text-xs text-text-muted mt-2">Provenance: {auth.provenance}</div>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section>
-          <h3 className="flex items-center gap-2 text-md font-bold text-text-primary uppercase tracking-widest mb-4">
-            <FileText className="text-accent-brass" size={20} /> Factual Evidence
-          </h3>
-          <div className="divide-y divide-border-subtle border border-border-subtle rounded-lg bg-surface-base">
-            {loading ? (
-              <div className="p-6 text-sm text-text-muted">Loading evidence...</div>
-            ) : documents.length === 0 ? (
-              <div className="p-6 text-sm text-text-muted">No factual evidence documents provided.</div>
-            ) : (
-              documents.map(doc => (
-                <button 
-                  key={doc.document_id} 
-                  className="w-full text-left p-5 hover:bg-surface-raised transition-colors focus:outline-none focus:bg-surface-raised"
-                  onClick={() => inspectSource({ type: "factual", id: doc.document_id, title: doc.original_filename, snippet: `Document Size: ${(doc.size_bytes / 1024).toFixed(1)} KB\nStatus: ${doc.extraction_status}` })}
-                >
-                  <div className="font-medium text-sm text-text-primary mb-1">{doc.original_filename}</div>
-                  <div className="text-xs text-text-muted uppercase tracking-wider">
-                    {doc.extraction_status} {'\u2022'} {(doc.size_bytes / 1024).toFixed(1)} KB
-                  </div>
-                </button>
-              ))
-            )}
-          </div>
-        </section>
+    <div className="mx-auto flex max-w-5xl flex-col gap-10 px-4 pb-32 pt-6 md:px-6">
+      <div>
+        <h2 className="font-display text-xl font-medium text-text-primary">Sources</h2>
+        <p className="mt-1 text-[13px] text-text-muted">Open any source to read its exact stored text. Retrieval also surfaces provisions that turned out not to matter; those are listed separately.</p>
       </div>
+
+      <AuthorityGroup title="Relied on in the analysis" items={used} onOpen={(a) => inspectSource(authorityToSource(a))} empty="No source was cited by the analysis yet." />
+
+      {other.length > 0 && (
+        <section>
+          <button type="button" onClick={() => setShowAll((v) => !v)} className="text-sm font-medium text-accent-brass hover:underline focus-visible-ring" aria-expanded={showAll}>
+            {showAll ? "Hide" : "Show"} {other.length} other retrieved source{other.length === 1 ? "" : "s"} (not relied on)
+          </button>
+          {showAll && <div className="mt-4"><AuthorityGroup title="Also retrieved" items={other} onOpen={(a) => inspectSource(authorityToSource(a))} empty="" muted /></div>}
+        </section>
+      )}
+
+      <section aria-labelledby="docs-heading">
+        <h3 id="docs-heading" className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-text-muted"><FileText size={16} className="text-accent-brass" aria-hidden /> Your documents</h3>
+        {documents.length ? (
+          <ul className="flex flex-col gap-2">
+            {documents.map((doc) => (
+              <li key={doc.document_id} className="flex items-center justify-between rounded-lg border border-border-subtle px-4 py-3 text-[14px]">
+                <span className="text-text-primary">{doc.original_filename}</span>
+                <span className="font-mono text-[11px] text-text-muted">{doc.extraction_status} · {(doc.size_bytes / 1024).toFixed(1)} KB</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="text-[14px] text-text-muted">No documents uploaded. Add them in the Evidence tab.</p>}
+      </section>
     </div>
+  );
+}
+
+function AuthorityGroup({ title, items, onOpen, empty, muted }: { title: string; items: Authority[]; onOpen: (a: Authority) => void; empty: string; muted?: boolean }) {
+  const statutes = items.filter((a) => a.source_type !== "case_law");
+  const judgments = items.filter((a) => a.source_type === "case_law");
+  return (
+    <section className={muted ? "opacity-80" : ""}>
+      <h3 className="mb-4 font-display text-lg font-medium text-text-primary">{title}</h3>
+      {!items.length && empty && <p className="text-[14px] text-text-muted">{empty}</p>}
+      {statutes.length > 0 && (
+        <div className="mb-6">
+          <h4 className="mb-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-text-muted"><BookOpen size={15} className="text-accent-brass" aria-hidden /> Statutes</h4>
+          <div className="grid gap-2 md:grid-cols-2">
+            {statutes.map((a) => (
+              <button key={a.id} type="button" onClick={() => onOpen(a)} data-testid="source-item" className="group rounded-lg border border-border-subtle p-3 text-left hover:border-accent-brass/50 hover:bg-surface-raised focus-visible-ring">
+                <span className="block text-[14px] font-medium text-text-primary group-hover:text-accent-brass">{a.citation || a.title}</span>
+                {a.exact_text && <span className="mt-1 line-clamp-2 block text-[13px] text-text-muted">{a.exact_text}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {judgments.length > 0 && (
+        <div>
+          <h4 className="mb-2 flex items-center gap-2 font-mono text-[11px] uppercase tracking-widest text-text-muted"><Gavel size={15} className="text-accent-brass" aria-hidden /> Judgments</h4>
+          <div className="grid gap-2 md:grid-cols-2">
+            {judgments.map((a) => (
+              <button key={a.id} type="button" onClick={() => onOpen(a)} data-testid="source-item" className="group rounded-lg border border-border-subtle p-3 text-left hover:border-accent-brass/50 hover:bg-surface-raised focus-visible-ring">
+                <span className="block text-[14px] font-medium leading-snug text-text-primary group-hover:text-accent-brass">{a.title}</span>
+                <span className="mt-1 block font-mono text-[11px] text-text-muted">{[a.court, a.decision_date, a.citation].filter(Boolean).join(" · ")}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }

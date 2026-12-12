@@ -119,8 +119,8 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
         rows = self.conn.execute("""
             SELECT c.case_id, c.title, c.lifecycle_status, c.case_revision, c.created_at, c.updated_at, c.summary,
                    (SELECT status FROM analysis_runs r WHERE r.case_id = c.case_id ORDER BY rowid DESC LIMIT 1) AS run_status,
-                   (SELECT result_snapshot FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1) AS snapshot,
-                   (SELECT input_case_revision FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1) AS snapshot_revision,
+                   (SELECT result_snapshot FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY (status IN ('COMPLETED', 'PARTIAL')) DESC, rowid DESC LIMIT 1) AS snapshot,
+                   (SELECT input_case_revision FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY (status IN ('COMPLETED', 'PARTIAL')) DESC, rowid DESC LIMIT 1) AS snapshot_revision,
                    (SELECT provenance_json FROM assertions a WHERE a.case_id = c.case_id AND a.source = 'USER' ORDER BY rowid ASC LIMIT 1) AS intake
             FROM cases c ORDER BY COALESCE(c.updated_at, c.created_at) DESC, c.rowid DESC
         """).fetchall()
@@ -295,7 +295,15 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
         return self._run_from_row(case_id, row) if row else None
 
     def get_latest_snapshot_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
-        row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
+        """The run whose results the workspace shows.
+
+        Prefer the newest run that finished (COMPLETED or PARTIAL): a re-run in progress, or one
+        interrupted part-way, must not replace the last complete results with a half-built
+        checkpoint. Only when no run ever finished is the newest checkpoint used.
+        """
+        row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND result_snapshot IS NOT NULL AND status IN ('COMPLETED', 'PARTIAL') ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
+        if row is None:
+            row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
         return self._run_from_row(case_id, row) if row else None
 
     def set_case_summary(self, case_id: UUID, summary: str | None, title: str | None = None) -> None:

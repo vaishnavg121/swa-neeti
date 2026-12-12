@@ -79,7 +79,7 @@ class SqliteCaseLawRepository(InMemoryCaseLawRepository):
     def __init__(self, path: Path):
         super().__init__()
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.connection = sqlite3.connect(path)
+        self.connection = sqlite3.connect(path, check_same_thread=False)
         self.connection.executescript(CASE_RECORD_SCHEMA)
         self._load()
 
