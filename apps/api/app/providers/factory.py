@@ -59,9 +59,9 @@ def build_profiles() -> Dict[str, ModelProfile]:
                   free_endpoint_verified=True, free_endpoint_verified_at="2026-12-12", timeout_connect=10.0, timeout_write=20.0, timeout_pool=10.0)
     return {
         "nemotron_3_5_super_vl": ModelProfile(profile_id="nemotron_3_5_super_vl", model_id="nvidia/nemotron-3.5-super-vl-120b-a12b",
-                                              timeout_read=75.0, max_attempts=2, max_output_tokens=6144, metadata={"thinking": False}, **common),
+                                              timeout_read=75.0, max_attempts=2, max_output_tokens=4096, metadata={"thinking": False}, **common),
         "nemotron_3_5_lightning": ModelProfile(profile_id="nemotron_3_5_lightning", model_id="nvidia/nemotron-3.5-lightning-30b-a3b",
-                                               timeout_read=60.0, max_attempts=1, max_output_tokens=6144, metadata={"thinking": False}, **common),
+                                               timeout_read=60.0, max_attempts=1, max_output_tokens=4096, metadata={"thinking": False}, **common),
         "nemotron_3_ultra": ModelProfile(profile_id="nemotron_3_ultra", model_id="nvidia/nemotron-3-ultra-550b-a55b",
                                          timeout_read=120.0, max_attempts=1, max_output_tokens=6144, metadata={"thinking": False}, **common),
         "minimax_m3_1_flash": ModelProfile(profile_id="minimax_m3_1_flash", model_id="minimaxai/minimax-m3.1-flash",

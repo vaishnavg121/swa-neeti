@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
+    FactStatus,
     AuthoritySupport,
     CaseState,
     IssueAnalysis,
@@ -281,20 +282,46 @@ class LLMBasedFollowUpAnswerer:
     async def answer(self, state: CaseState, text: str, intent: str, fresh_authorities: list[LegalAuthority]) -> FollowUpAnswerOutput:
         from app.agent.prompts import follow_up
 
-        facts_text = "\n".join(f"- {fact.statement}" for fact in state.established_facts) or "No established facts."
-        missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
+        active_facts = [fact for fact in state.established_facts if fact.status != FactStatus.SUPERSEDED]
+        facts_text = "\n".join(f"- {fact.statement}" for fact in active_facts) or "No established facts."
+        superseded = [fact for fact in state.established_facts if fact.status == FactStatus.SUPERSEDED]
+        superseded_text = "\n".join(f"- (replaced) {fact.statement}" for fact in superseded) or "None."
+        missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts if fact.status == FactStatus.MISSING) or "None."
         issues_text = "\n".join(f"- {issue.category}: {issue.explanation}" for issue in state.legal_issues) or "No preliminary issues."
-        known_authorities = {item.id: item for item in state.retrieved_authorities}
-        for authority in fresh_authorities:
-            known_authorities.setdefault(authority.id, authority)
-        authorities_text = "\n".join(
-            f"- [{item.id}] {item.citation or item.title} ({item.provenance})" for item in known_authorities.values()
-        ) or "No authorities retrieved."
+
+        # Most relevant first: fresh retrieval for this message, then authorities the analysis
+        # relied on, then the rest. One excerpt per judgment; bounded prompt size.
+        relied = {chunk for analysis in state.issue_analyses for support in analysis.authority_support for chunk in support.chunk_ids}
+        ordered: list[LegalAuthority] = list(fresh_authorities)
+        ordered += [a for a in state.retrieved_authorities if a.id in relied]
+        ordered += [a for a in state.retrieved_authorities if a.id not in relied]
+        known_authorities: dict[str, LegalAuthority] = {}
+        seen_judgments: set[str] = set()
+        for authority in ordered:
+            if authority.id in known_authorities:
+                continue
+            judgment = getattr(authority, "judgment_id", None)
+            if judgment:
+                if str(judgment) in seen_judgments:
+                    continue
+                seen_judgments.add(str(judgment))
+            known_authorities[authority.id] = authority
+            if len(known_authorities) >= 14:
+                break
+        def excerpt(item: LegalAuthority) -> str:
+            body = " ".join((item.exact_text or "").split())[:420]
+            kind = "Judgment" if item.source_type == "case_law" else "Statute"
+            return f"- [{item.id}] {kind}: {item.citation or item.title}\n  Excerpt: {body or '(no excerpt)'}"
+        authorities_text = "\n".join(excerpt(item) for item in known_authorities.values()) or "No authorities retrieved."
+        instruction = follow_up.INTENT_INSTRUCTIONS.get(intent, follow_up.INTENT_INSTRUCTIONS["case_assessment"])
 
         user_prompt = f"""CASE SUMMARY: {state.case_summary or state.raw_intake[:500]}
 
-ESTABLISHED FACTS:
+CURRENT FACTS (user statements unless marked otherwise):
 {facts_text}
+
+REPLACED BY LATER CORRECTIONS (history only, do not rely on):
+{superseded_text}
 
 PRELIMINARY ISSUES:
 {issues_text}
@@ -302,16 +329,12 @@ PRELIMINARY ISSUES:
 UNRESOLVED QUESTIONS:
 {missing_text}
 
-RETRIEVED AUTHORITIES (only these may be cited, by ID in [brackets]):
+AUTHORITIES (only these may be cited, by the id in [brackets]):
 {authorities_text}
 
-USER INTENT: {intent}
-USER TEXT: {text}
+USER MESSAGE ({intent}): {text}
 
-Process the user text according to their intent.
-If the intent is hypothetical, treat the scenario as conditional and do not treat it as established fact.
-If the intent is a correction or add_fact, update the analysis based on it.
-Use only the authorities listed above; put their IDs in authority_ids. If the material needed is not available, say so plainly."""
+INSTRUCTION: {instruction}"""
 
         result = await self.provider.structured(
             system_prompt=follow_up.SYSTEM_PROMPT,
@@ -574,7 +597,7 @@ async def run_research_loop(
         iteration_gaps: list[ResearchGap] = []
 
         for question in active_questions:
-            question.status = "in_progress"
+            question.status = ResearchQuestionStatus("in_progress")
             question_states[question.id] = ResearchQuestionStatus.IN_PROGRESS
             if not question.search_queries:
                 question.search_queries = await generate_search_queries(provider, question, max_queries_per_question)
@@ -647,31 +670,31 @@ async def run_research_loop(
             # Determine question status based on gaps
             question_gap_list = question_gaps[question.id]
             if any(g.gap_type == ResearchGapType.CORPUS_COVERAGE_GAP for g in question_gap_list):
-                question.status = "blocked_by_corpus"
+                question.status = ResearchQuestionStatus("blocked_by_corpus")
                 question_states[question.id] = ResearchQuestionStatus.BLOCKED_BY_CORPUS
                 yield ResearchActivity("research_gap", "Research branch blocked by corpus coverage", f"Question {question.id} terminated: required corpus unavailable.", {
                     "question_id": question.id,
                     "status": "blocked_by_corpus",
                 })
             elif any(g.gap_type == ResearchGapType.FACT_GAP for g in question_gap_list):
-                question.status = "blocked_by_fact"
+                question.status = ResearchQuestionStatus("blocked_by_fact")
                 question_states[question.id] = ResearchQuestionStatus.BLOCKED_BY_FACT
                 yield ResearchActivity("research_gap", "Research branch blocked by missing fact", f"Question {question.id} requires factual clarification.", {
                     "question_id": question.id,
                     "status": "blocked_by_fact",
                 })
             elif question_retrieved_any and not any(g.gap_type in {ResearchGapType.SUPPORT_GAP, ResearchGapType.RETRIEVAL_GAP} for g in question_gap_list):
-                question.status = "sufficient"
+                question.status = ResearchQuestionStatus("sufficient")
                 question_states[question.id] = ResearchQuestionStatus.SUFFICIENT
                 yield ResearchActivity("question", "Research question complete", f"Question {question.id} has sufficient authority.", {
                     "question_id": question.id,
                     "status": "sufficient",
                 })
             elif any(g.gap_type == ResearchGapType.SUPPORT_GAP for g in question_gap_list):
-                question.status = "partial"
+                question.status = ResearchQuestionStatus("partial")
                 question_states[question.id] = ResearchQuestionStatus.PARTIAL
             else:
-                question.status = "exhausted"
+                question.status = ResearchQuestionStatus("exhausted")
                 question_states[question.id] = ResearchQuestionStatus.EXHAUSTED
 
         case_law_authorities = [item for item in state.retrieved_authorities if item.source_type == "case_law"]

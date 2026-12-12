@@ -1,3 +1,5 @@
+import asyncio
+import time
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -24,8 +26,42 @@ async def lifespan(_: FastAPI):
     if orphaned:
         logger.warning("[STARTUP] marked %s orphaned analysis run(s) as INTERRUPTED", orphaned)
     conn.close()
+    warmup = asyncio.create_task(_warm_retrieval()) if _should_warm() else None
     yield
+    if warmup and not warmup.done():
+        warmup.cancel()
     await get_job_manager().shutdown()
+
+
+def _should_warm() -> bool:
+    if os.getenv("PYTEST_CURRENT_TEST") or os.getenv("SWANEETI_WARMUP", "1") == "0":
+        return False
+    return os.getenv("SWANEETI_E2E_MODE", "").lower() not in ("1", "true", "deterministic")
+
+
+async def _warm_retrieval() -> None:
+    """Load the corpus, the local embedding model and the vector indexes before the first analysis.
+
+    Without this the first analysis after a restart spent 30-60 s loading BGE-M3 inside the
+    legal-research stage.
+    """
+    from app.legal.case_law import CaseLawSearchQuery
+    from app.legal.case_retrieval import CaseLawRetrievalService
+    from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery
+    from app.runtime import get_runtime
+    started = time.monotonic()
+    try:
+        runtime = get_runtime()
+        corpus = await asyncio.to_thread(runtime.legal_repository)
+        case_law = await asyncio.to_thread(runtime.case_law_repository)
+        embeddings = await asyncio.to_thread(runtime.embedding_provider)
+        await LegalRetrievalService(corpus, embeddings).search(LegalSearchQuery(query_text="refund of security deposit under a contract", limit=1))
+        await CaseLawRetrievalService(case_law, embeddings).search(CaseLawSearchQuery(query_text="breach of contract compensation", limit=1))
+        logger.info("[STARTUP] retrieval warm in %.1fs", time.monotonic() - started)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        logger.warning("[STARTUP] retrieval warm-up failed; the first analysis will load it instead", exc_info=True)
 
 
 def _allowed_origins() -> list[str]:

@@ -10,6 +10,7 @@ from app.legal.case_law import (
 )
 from app.legal.case_repositories import CaseLawRepository
 from app.legal.embeddings import EmbeddingProvider
+from app.legal.vector_index import vector_index
 from app.legal.models import StoredEmbedding
 
 
@@ -72,6 +73,12 @@ class CaseLawRetrievalService:
             profile = self.embedding_provider.profile_id
             if any(profile in chunk.embeddings for chunk in chunks):
                 query_vector = (await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0]
+        dense_scores: dict | None = None
+        if query_vector is not None and profile:
+            all_chunks = self.repository.list_chunks()
+            embedded = [c for c in all_chunks if profile in c.embeddings]
+            index = vector_index(self.repository, profile, len(query_vector), lambda: ((c.chunk_id, c.embeddings[profile].vector) for c in embedded), len(embedded))
+            dense_scores = index.scores(query_vector)
         scored: list[tuple[float, JudgmentChunk, dict[str, float]]] = []
         for chunk in chunks:
             name_identity = _normalise_identity(chunk.case_name)
@@ -80,8 +87,8 @@ class CaseLawRetrievalService:
             document_tokens = _tokens(f"{chunk.case_name} {chunk.citation_label} {chunk.retrieval_context} {' '.join(chunk.statute_references)}")
             lexical = len(query_tokens & document_tokens) / max(len(query_tokens), 1)
             dense = 0.0
-            if query_vector is not None and profile and profile in chunk.embeddings:
-                dense = max(0.0, cosine_similarity(query_vector, chunk.embeddings[profile].vector))
+            if dense_scores is not None:
+                dense = max(0.0, dense_scores.get(chunk.chunk_id, 0.0))
             relevance = max(exact, 0.58 * lexical + 0.42 * dense)
             statutory_overlap = 1.0 if query.statute_refs and any(any(ref.casefold() in candidate.casefold() for candidate in chunk.statute_references) for ref in query.statute_refs) else 0.0
             court_signal = {CourtLevel.SUPREME_COURT: 1.0, CourtLevel.HIGH_COURT: 0.7, CourtLevel.TRIBUNAL: 0.45, CourtLevel.DISTRICT_COURT: 0.25, CourtLevel.OTHER: 0.1}[chunk.court_level]

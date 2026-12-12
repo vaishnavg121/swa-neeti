@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class CaseStatus(str, Enum):
@@ -153,6 +153,40 @@ class ResearchQuestion(BaseModel):
     status: ResearchQuestionStatus = ResearchQuestionStatus.PENDING
     search_queries: list[str] = Field(default_factory=list)
     authority_needs: list[ResearchAuthorityNeed] = Field(default_factory=list)
+
+    # Models vary their enum spelling ("High", "precedent", "statutes"); normalise instead of
+    # rejecting an otherwise sound research plan.
+    @field_validator("priority", mode="before")
+    @classmethod
+    def _priority(cls, value):
+        text = str(value or "").strip().lower()
+        return {"critical": "high", "urgent": "high", "normal": "medium", "moderate": "medium"}.get(text, text if text in {"high", "medium", "low"} else "medium")
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _status(cls, value):
+        text = str(getattr(value, "value", value) or "").strip().lower()
+        return text if text in {s.value for s in ResearchQuestionStatus} else "pending"
+
+    @field_validator("authority_needs", mode="before")
+    @classmethod
+    def _needs(cls, value):
+        aliases = {"statutes": "statute", "statutory": "statute", "legislation": "statute", "act": "statute", "precedent": "case_law", "precedents": "case_law",
+                   "case law": "case_law", "caselaw": "case_law", "judgment": "case_law", "judgments": "case_law", "constitutional": "constitution", "procedural": "procedure", "rules": "procedure"}
+        out = []
+        for item in value or []:
+            text = str(getattr(item, "value", item)).strip().lower()
+            text = aliases.get(text, text)
+            if text in {n.value for n in ResearchAuthorityNeed} and text not in out:
+                out.append(text)
+        return out
+
+    @field_validator("search_queries", mode="before")
+    @classmethod
+    def _queries(cls, value):
+        if isinstance(value, str):
+            value = [value]
+        return [str(q) for q in (value or []) if str(q).strip()][:6]
 
 
 class LegalAuthority(BaseModel):

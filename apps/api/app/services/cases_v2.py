@@ -433,8 +433,9 @@ class CaseApplicationService:
 
         # 1. Canonical mutation first, so a provider failure can never lose the user's update.
         if intent == "correct_fact":
+            text = re.sub(r"^\s*(correction|correct|update)\s*[:\-]\s*", "", text, flags=re.I) or text
             target = find_correction_target(text, state.established_facts)
-            new_fact = MaterialFact(id=f"fact-{uuid4().hex[:8]}", statement=f"Correction: {text}", source_text=text, origin="correction")
+            new_fact = MaterialFact(id=f"fact-{uuid4().hex[:8]}", statement=text, source_text=text, origin="correction")
             if target:
                 target.status = FactStatus.SUPERSEDED
                 target.superseded_by_fact_id = new_fact.id

@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from app.legal.embeddings import EmbeddingProvider
+from app.legal.vector_index import vector_index
 from app.legal.models import AuthorityClass, DocumentType, LegalChunk, StoredEmbedding
 from app.legal.repositories import CorpusCoverageService, LegalCorpusRepository
 
@@ -243,12 +244,21 @@ class LegalRetrievalService:
         embedded = [candidate for candidate in candidates.values() if getattr(self.repository, "chunks", {}).get(candidate.chunk_id, None) and self._stored_embedding(self.repository.chunks[candidate.chunk_id])]
         if self.embedding_provider and embedded:
             vector = (await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0]
+            profile_id = self.embedding_provider.profile_id
+            all_chunks = self.repository.chunks
+
+            def stored_vectors():
+                for chunk_id, chunk in all_chunks.items():
+                    stored = self._stored_embedding(chunk)
+                    if stored and stored.space.profile_id == profile_id and stored.space.dimension == len(vector):
+                        yield chunk_id, stored.vector
+
+            count = sum(1 for chunk in all_chunks.values() if profile_id in chunk.embeddings or chunk.embedding)
+            index = vector_index(self.repository, profile_id, len(vector), stored_vectors, count)
+            scores = index.scores(vector)
             for candidate in embedded:
-                stored = self._stored_embedding(self.repository.chunks[candidate.chunk_id])
-                if not stored or stored.space.profile_id != self.embedding_provider.profile_id or stored.space.dimension != len(vector):
-                    continue
-                score = _cosine(vector, stored.vector)
-                if score > 0: candidate.dense_score = score; dense.append((candidate.chunk_id, score))
+                score = scores.get(candidate.chunk_id)
+                if score is not None and score > 0: candidate.dense_score = score; dense.append((candidate.chunk_id, score))
         lexical.sort(key=lambda item: item[1], reverse=True); dense.sort(key=lambda item: item[1], reverse=True)
         rrf = self.fusion.fuse([exact_ids, [item[0] for item in lexical], [item[0] for item in dense]])
         selected = [candidate for candidate in candidates.values() if candidate.chunk_id in rrf]
@@ -279,7 +289,12 @@ class LegalRetrievalService:
             if not provenance: continue
             node = provenance.node; parent = getattr(self.repository, "nodes", {}).get(node.parent_node_id) if node.parent_node_id else None
             context = f"{parent.label}: {parent.heading}\n" if parent else ""
-            citation = f"{provenance.document.short_title}, {'Article' if node.node_type.value == 'article' else 'Section'} {next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), node.ordinal or '') .split('-', 1)[-1]}"
+            unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
+            is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
+            citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {(unit or str(node.ordinal or '')).split('-', 1)[-1]}"
+            clause = re.match(r"\((\d+[A-Z]?)\)", candidate.exact_text.strip())
+            if clause and f"({clause.group(1)})" not in citation:
+                citation += f"({clause.group(1)})"
             item_warnings = ["Historical coverage is not complete for this version."] if provenance.version.historical_coverage.value in {"unknown", "current_only"} else []
             results.append(LegalRetrievalResult(rank=rank, citation_label=citation, document_id=candidate.document_id, legal_path=candidate.legal_path, exact_text=candidate.exact_text, context_text=context + candidate.retrieval_context, authority_class=candidate.authority_class, authority_rank=candidate.authority_rank, temporal_status=candidate.temporal_status, source_url=provenance.version.source_url, provenance={"source_id": provenance.source.source_id, "document_id": provenance.document.document_id, "version_id": str(provenance.version.version_id), "node_id": str(provenance.node.node_id), "chunk_id": str(provenance.chunk.chunk_id)}, relevance_features=candidate.ranking_features, warnings=item_warnings))
         return LegalRetrievalPacket(query=query, interpreted_query=interpreted, filters_applied=filters, candidates_considered=len(candidates), results=results, warnings=warnings, diagnostics=RetrievalDiagnostics(classification=interpreted.category, exact_references=interpreted.exact_references, filters_applied=filters, lexical_candidate_count=len(lexical), dense_candidate_count=len(dense), fusion_candidate_count=len(selected), latency_ms=round((time.perf_counter() - started) * 1000, 2)))

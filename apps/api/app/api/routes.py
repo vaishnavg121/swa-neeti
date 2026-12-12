@@ -313,10 +313,14 @@ async def follow_up_case(case_id: UUID, request: Request, payload: FollowUpReque
         if key:
             idem_repo.complete_record(key, 200, resp.model_dump_json())
         return resp
-    except CaseNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="Case not found.") from exc
-    except (CaseNotReadyError, AnalysisInProgressError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BaseException as exc:
+        if key:
+            idem_repo.release(key)
+        if isinstance(exc, CaseNotFoundError):
+            raise HTTPException(status_code=404, detail="Case not found.") from exc
+        if isinstance(exc, (CaseNotReadyError, AnalysisInProgressError)):
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise
 
 
 @router.post("/{case_id}/analyze", response_model=CaseResponse, status_code=202)

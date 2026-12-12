@@ -330,6 +330,11 @@ class IdempotencyRepository:
         except sqlite3.IntegrityError:
             return False
             
+    def release(self, key: str) -> None:
+        """Forget an unfinished key so the client can retry after a failed request."""
+        self.conn.execute("DELETE FROM idempotency_records WHERE key = ? AND response_payload IS NULL", (key,))
+        self.conn.commit()
+
     def complete_record(self, key: str, status: int, payload: str) -> None:
         self.conn.execute(
             "UPDATE idempotency_records SET response_status = ?, response_payload = ?, completed_at = CURRENT_TIMESTAMP WHERE key = ?",

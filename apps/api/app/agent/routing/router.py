@@ -130,7 +130,9 @@ class ModelRouter:
                     except ValidationError as ve:
                         record.validation_status = "SCHEMA_FAILURE"
                         record.repair_policy = StructuredOutputRepairPolicy(repair_attempted=False, repair_succeeded=False)
-                        raise ProviderException(FailureType.SCHEMA_VALIDATION_FAILURE, f"{ve.error_count()} schema error(s)")
+                        # Field paths and error kinds only: never the model's content.
+                        where = "; ".join(f"{'.'.join(str(p) for p in err['loc'])}:{err['type']}" for err in ve.errors()[:4])
+                        raise ProviderException(FailureType.SCHEMA_VALIDATION_FAILURE, f"{ve.error_count()} schema error(s) [{where}]")
 
                     record.status = "SUCCESS"
                     record.validation_status = "VALID"
@@ -151,9 +153,11 @@ class ModelRouter:
 
                 failure = last_failure.failure_type
                 entry.update(result=failure.value, latency_ms=entry.get("latency_ms") or int((time.monotonic() - attempt_started) * 1000), http_status=entry.get("http_status") or getattr(last_failure, "http_status", None))
+                if failure == FailureType.SCHEMA_VALIDATION_FAILURE:
+                    entry["detail"] = str(last_failure)[:300]
                 record.attempt_log.append(entry)
                 breaker.record_failure()
-                logger.warning(f"[MODEL_FAILURE] role={role.value} model={profile.model_id} attempt={attempts} failure_type={failure.value} http={entry.get('http_status')} ms={entry.get('latency_ms')}")
+                logger.warning(f"[MODEL_FAILURE] role={role.value} model={profile.model_id} attempt={attempts} failure_type={failure.value} http={entry.get('http_status')} ms={entry.get('latency_ms')} {entry.get('detail', '')}")
 
                 if failure.value in PERMANENT_FAILURES or failure in (FailureType.TRUNCATED, FailureType.DEADLINE_EXCEEDED):
                     # Same request on the same model cannot succeed: go to the fallback.
