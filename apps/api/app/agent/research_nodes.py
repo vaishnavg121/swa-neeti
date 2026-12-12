@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.agent.nodes import documents_section
+import re
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -346,9 +347,13 @@ INSTRUCTION: {instruction}"""
             user_prompt=user_prompt,
             schema=FollowUpAnswerOutput,
         )
-        # Validation: drop any authority IDs the model produced that were never retrieved.
-        valid_ids = set(known_authorities)
-        result.authority_ids = [authority_id for authority_id in result.authority_ids if authority_id in valid_ids]
+        # Validation: keep only authorities that were in the prompt. Models often echo the id
+        # with its brackets, or give the citation instead; when they return none, link the
+        # supplied authorities the answer names explicitly, so the user can open the text.
+        inline = [token for token in _INLINE_ID.findall(result.answer or "") if token in known_authorities]
+        result.authority_ids = resolve_cited_authorities(list(result.authority_ids) + inline, result.answer, known_authorities)
+        # Internal ids are never shown to the user; the cited sources appear as chips instead.
+        result.answer = _INLINE_ID_SPAN.sub("", result.answer or "").replace(" .", ".").replace(" ,", ",").strip()
         return result
 
 
@@ -807,3 +812,49 @@ async def run_research_loop(
         # If no authorities were retrieved at all, the status MUST be INCOMPLETE
         if not state.retrieved_authorities:
             state.research_status = ResearchStatus.INCOMPLETE
+
+
+_INLINE_ID = re.compile(r"\[([0-9a-fA-F-]{8,}|[A-Za-z0-9_.:-]{3,})\]")
+_INLINE_ID_SPAN = re.compile(r"\s*\[(?:[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}|[0-9a-fA-F-]{8,})(?:\s*,\s*[0-9a-fA-F-]{8,})*\]")
+_SECTION_REF = re.compile(r"\b(section|article)\s+(\d+[a-z]?)(\(\d+[a-z]?\))?", re.IGNORECASE)
+
+
+def _act_key(citation: str) -> str:
+    """'Consumer Protection Act, 2019, Section 39' -> 'consumer protection'."""
+    name = citation.split(",")[0].lower()
+    for suffix in (" act", " sanhita", " adhiniyam", " code"):
+        if suffix in name:
+            name = name.split(suffix)[0]
+            break
+    return name.replace("the ", "").strip()
+
+
+def resolve_cited_authorities(raw_ids: list[str], answer: str, known: dict[str, "LegalAuthority"]) -> list[str]:
+    by_citation = {(a.citation or a.title or "").strip().lower(): key for key, a in known.items()}
+    resolved: list[str] = []
+    for raw in raw_ids or []:
+        token = str(raw).strip().strip("[]").strip()
+        key = token if token in known else by_citation.get(token.lower())
+        if key and key not in resolved:
+            resolved.append(key)
+    if resolved:
+        return resolved
+    text = (answer or "").lower()
+    mentioned = {(m.group(1).lower(), m.group(2).lower(), (m.group(3) or "").lower()) for m in _SECTION_REF.finditer(text)}
+    mentioned_units = {(kind, number) for kind, number, _ in mentioned}
+    for key, authority in known.items():
+        citation = authority.citation or authority.title or ""
+        if authority.source_type == "case_law":
+            party = citation.split(" v")[0].split(" vs")[0].strip().lower()
+            if len(party) > 4 and party in text:
+                resolved.append(key)
+            continue
+        ref = _SECTION_REF.search(citation)
+        act = _act_key(citation)
+        if not (ref and act and act in text):
+            continue
+        unit = (ref.group(1).lower(), ref.group(2).lower())
+        clause = (ref.group(3) or "").lower()
+        if (clause and (*unit, clause) in mentioned) or (not clause and unit in mentioned_units):
+            resolved.append(key)
+    return resolved[:8]

@@ -421,3 +421,40 @@ def test_document_context_is_bounded():
         list_chunks=lambda cid: [SimpleNamespace(document_id=doc_id, sequence=i, exact_text="x" * 1000) for i in range(50)],
     )
     assert len(case_documents_text(repo, _uuid(), budget=3000)) <= 3100
+
+
+def test_follow_up_citations_are_resolved_only_to_supplied_authorities():
+    from app.agent.research_nodes import resolve_cited_authorities
+    from app.domain.models import LegalAuthority
+
+    known = {
+        "c39": LegalAuthority(id="c39", title="s39", citation="Consumer Protection Act, 2019, Section 39", provenance="x", exact_text="..."),
+        "c210": LegalAuthority(id="c210", title="s2", citation="Consumer Protection Act, 2019, Section 2(10)", provenance="x", exact_text="..."),
+        "c234": LegalAuthority(id="c234", title="s2", citation="Consumer Protection Act, 2019, Section 2(34)", provenance="x", exact_text="..."),
+        "k73": LegalAuthority(id="k73", title="s73", citation="Indian Contract Act, 1872, Section 73", provenance="x", exact_text="..."),
+    }
+    # Bracketed ids and citations are accepted; unknown ids are dropped.
+    assert resolve_cited_authorities(["[c39]", "Indian Contract Act, 1872, Section 73", "made-up"], "", known) == ["c39", "k73"]
+    # No ids returned: authorities the answer names explicitly are linked, clause-exact.
+    answer = "Section 39 of the Consumer Protection Act, 2019 lets the Commission order removal of defects; Section 2(10) defines defect."
+    assert set(resolve_cited_authorities([], answer, known)) == {"c39", "c210"}
+    # A section number from another Act is not linked.
+    assert resolve_cited_authorities([], "Section 73 of the Consumer Protection Act", known) == []
+
+
+@pytest.mark.asyncio
+async def test_inline_bracketed_ids_become_citations_and_are_hidden():
+    from app.agent.research_nodes import FollowUpAnswerOutput, LLMBasedFollowUpAnswerer
+    from app.domain.models import CaseState, LegalAuthority
+
+    uid = "59a98183-ccc3-5c31-bdfc-439fdcd8c96a"
+
+    class Provider:
+        async def structured(self, *, system_prompt, user_prompt, schema):
+            return FollowUpAnswerOutput(answer=f"Under Section 3 a late suit is dismissed [{uid}]. Unknown [aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee].", authority_ids=[])
+
+    state = CaseState(raw_intake="loan")
+    state.retrieved_authorities = [LegalAuthority(id=uid, title="s3", citation="Limitation Act, 1963, Section 3", provenance="x", exact_text="...")]
+    result = await LLMBasedFollowUpAnswerer(Provider()).answer(state, "limitation?", "statute_question", [])
+    assert result.authority_ids == [uid]
+    assert uid not in result.answer and "[" not in result.answer
