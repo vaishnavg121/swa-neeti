@@ -1,7 +1,9 @@
 from uuid import UUID
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.core.auth import current_user
 
 from app.legal.repositories import InMemoryLegalCorpusRepository, SqliteLegalCorpusRepository
 from app.legal.retrieval import LegalRetrievalService, LegalSearchQuery, LegalRetrievalPacket
@@ -11,7 +13,7 @@ from app.legal.case_law import CaseLawRetrievalPacket, CaseLawSearchQuery
 from app.legal.case_repositories import InMemoryCaseLawRepository, SqliteCaseLawRepository
 from app.legal.case_retrieval import CaseLawRetrievalService
 
-router = APIRouter(prefix="/api/legal", tags=["legal-debug"])
+router = APIRouter(prefix="/api/legal", tags=["legal-debug"], dependencies=[Depends(current_user)])
 from app.runtime import get_runtime
 
 

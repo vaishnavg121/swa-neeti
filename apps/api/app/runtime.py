@@ -40,6 +40,8 @@ class Runtime:
         self._embedding_provider = None
         self._embedding_resolved = False
         self._provider = None
+        self._pool = None
+        self._documents = None
 
     # ---- paths ---------------------------------------------------------------------
     @property
@@ -71,7 +73,33 @@ class Runtime:
                 self._case_law_repository = SqliteCaseLawRepository(self.corpus_path) if self.corpus_path.exists() else InMemoryCaseLawRepository()
             return self._case_law_repository
 
-    def evidence_repository(self):
+    def database(self):
+        """The hosted database, or None when case data lives in local SQLite files."""
+        if not self.settings.database_url:
+            return None
+        from app.domain.postgres import PostgresDatabase, migrate, open_pool
+        with self._lock:
+            if self._pool is None:
+                pool = open_pool(self.settings.database_url.get_secret_value())
+                migrate(pool)
+                self._pool = pool
+            return PostgresDatabase(self._pool)
+
+    def document_storage(self):
+        from app.services.supabase import create_document_storage
+        with self._lock:
+            if self._documents is None:
+                self._documents = create_document_storage(self.settings)
+            return self._documents
+
+    def evidence_repository(self, owner_id: str | None = None):
+        """Documents and passages. On the hosted database the view is limited to one owner."""
+        database = self.database()
+        if database is not None:
+            from app.legal.evidence_repositories import PostgresEvidenceRepository
+            if owner_id is None:
+                raise RuntimeError("An owner is required to read documents.")
+            return PostgresEvidenceRepository(database.for_user(owner_id))
         with self._lock:
             if self._evidence_repository is None:
                 from app.legal.evidence_repositories import SqliteEvidenceRepository
@@ -131,6 +159,10 @@ class Runtime:
             self._embedding_provider = None
             self._embedding_resolved = False
             self._provider = None
+            self._documents = None
+            if self._pool is not None:
+                self._pool.close()
+                self._pool = None
 
 
 _runtime: Runtime | None = None

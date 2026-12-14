@@ -33,6 +33,7 @@ class AnalysisJob:
     subscribers: list[asyncio.Queue] = field(default_factory=list)
     task: asyncio.Task | None = None
     done: bool = False
+    receipt: str | None = None  # usage count to give back if the run produces nothing
     # Read-only conversation that happened while this run was working; merged into its results.
     side_exchanges: list = field(default_factory=list)
     side_authorities: list = field(default_factory=list)
@@ -60,6 +61,9 @@ class AnalysisJobManager:
     def active(self, case_id: UUID) -> AnalysisJob | None:
         job = self._jobs.get(case_id)
         return job if job and not job.done else None
+
+    def running(self) -> int:
+        return sum(not job.done for job in self._jobs.values())
 
     def get(self, case_id: UUID) -> AnalysisJob | None:
         return self._jobs.get(case_id)

@@ -9,6 +9,17 @@ on:
 jobs:
   backend-test:
     runs-on: ubuntu-latest
+    # The account and ownership tests also run on PostgreSQL, where row level security applies.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: swaneeti_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      SWANEETI_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/swaneeti_test
     steps:
       - uses: actions/checkout@v4
       

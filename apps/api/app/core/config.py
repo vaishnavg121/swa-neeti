@@ -1,8 +1,9 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
+from pydantic import Field, SecretStr
 
 
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -31,6 +32,29 @@ class Settings(BaseSettings):
     analysis_deadline_seconds: float = 600.0
     role_deadline_seconds: float = 150.0
     max_parallel_model_calls: int = 3
+
+    # "local" is one person on their own machine. "production" refuses to start without
+    # sign-in, a hosted database and an explicit list of allowed web origins.
+    swaneeti_env: Literal["local", "production"] = "local"
+    swaneeti_cors_origins: str | None = None
+    # Sign-in. Without SUPABASE_URL the app has a single local user and no sign-in page.
+    supabase_url: str | None = None
+    supabase_secret_key: SecretStr | None = None
+    swaneeti_phone_sign_in: bool = False
+    # Comma-separated addresses that may use a restricted deployment. Empty means everyone.
+    swaneeti_allowed_emails: str = ""
+    # PostgreSQL connection string. Without it case data stays in local SQLite files.
+    database_url: SecretStr | None = None
+    document_bucket: str = "case-documents"
+
+    # Limits. 0 means no limit, which is the default on a local installation.
+    max_upload_mb: int = 50
+    max_cases_per_user: int = 0
+    analyses_per_user_per_day: int = 0
+    analyses_per_day: int = 0
+    messages_per_user_per_day: int = 0
+    uploads_per_user_per_day: int = 0
+    max_running_analyses: int = 0
 
     # Case data (cases, evidence, analysis runs). Resolves to <repo>/.swaneeti_data by default.
     swaneeti_data_dir: Path = Field(default_factory=lambda: REPOSITORY_ROOT / ".swaneeti_data")

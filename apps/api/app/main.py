@@ -4,12 +4,17 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
+from app.api.account_routes import router as account_router
 from app.api.routes import router
 from app.api.legal_routes import router as legal_router
+from app.core.auth import check_production
 from app.core.config import get_settings
+from app.domain.accounts import AccountDeletedError, UsageLimitError, purge_expired
+from app.services.supabase import StorageError
 
 logging.basicConfig(level=os.getenv("SWANEETI_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger("app.main")
@@ -19,12 +24,17 @@ logger = logging.getLogger("app.main")
 async def lifespan(_: FastAPI):
     from app.domain.db_v2 import apply_migrations, get_v2_connection
     from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+    from app.runtime import get_runtime
     from app.services.analysis_jobs import get_job_manager
-    conn = get_v2_connection()
-    apply_migrations(conn)
+    check_production(get_settings())
+    conn = get_runtime().database()
+    if conn is None:
+        conn = get_v2_connection()
+        apply_migrations(conn)
     orphaned = SqliteCanonicalCaseRepository(conn).interrupt_orphaned_runs()
     if orphaned:
         logger.warning("[STARTUP] marked %s orphaned analysis run(s) as INTERRUPTED", orphaned)
+    purge_expired(conn)
     conn.close()
     warmup = asyncio.create_task(_warm_retrieval()) if _should_warm() else None
     yield
@@ -65,7 +75,7 @@ async def _warm_retrieval() -> None:
 
 
 def _allowed_origins() -> list[str]:
-    configured = os.getenv("SWANEETI_CORS_ORIGINS")
+    configured = get_settings().swaneeti_cors_origins
     if configured:
         return [origin.strip() for origin in configured.split(",") if origin.strip()]
     return [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 3001)]
@@ -81,6 +91,23 @@ app.add_middleware(
 )
 app.include_router(router)
 app.include_router(legal_router)
+app.include_router(account_router)
+
+
+@app.exception_handler(UsageLimitError)
+async def usage_limit(_: Request, exc: UsageLimitError) -> JSONResponse:
+    return JSONResponse(status_code=429, content={"detail": {"error": "LIMIT_REACHED", "message": str(exc)}})
+
+
+@app.exception_handler(AccountDeletedError)
+async def account_deleted(_: Request, exc: AccountDeletedError) -> JSONResponse:
+    return JSONResponse(status_code=401, content={"detail": {"error": "ACCOUNT_DELETED", "message": str(exc)}})
+
+
+@app.exception_handler(StorageError)
+async def storage_failed(_: Request, exc: StorageError) -> JSONResponse:
+    logger.error("[STORAGE_FAILED] %s", exc)
+    return JSONResponse(status_code=503, content={"detail": "The document store is not responding. Nothing was deleted or added. Please try again in a moment."})
 
 
 @app.get("/health")

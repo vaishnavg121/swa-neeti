@@ -265,10 +265,10 @@ def api_client(monkeypatch):
     v2_repo = SqliteCanonicalCaseRepository(conn)
     evidence_repository=InMemoryEvidenceRepository()
     service=CaseApplicationService(v2_repo,DeterministicProvider())
-    monkeypatch.setattr(routes,"_evidence_repository",lambda: evidence_repository)
+    app.dependency_overrides[routes.get_evidence_repository]=lambda:evidence_repository
     from app.runtime import get_runtime
     monkeypatch.setattr(get_runtime(),"case_law_repository",lambda: SimpleNamespace(judgment_references={},judgments={},paragraphs={}))
-    monkeypatch.setattr(get_runtime(),"evidence_repository",lambda: evidence_repository)
+    monkeypatch.setattr(get_runtime(),"evidence_repository",lambda owner_id=None: evidence_repository)
     app.dependency_overrides[routes.get_case_service]=lambda:service
     with TestClient(app) as client: yield client
     app.dependency_overrides.clear()

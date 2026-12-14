@@ -25,6 +25,8 @@ from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.agent.research_nodes import LLMBasedFollowUpAnswerer
 from app.agent.adversarial import AdversarialReasoningService
 from app.agent.routing.router import bind_call_sink
+from app.core.config import get_settings
+from app.domain.accounts import UsageLimitError
 from app.domain.models import (
     AnalysisRunInfo, CaseState, CaseStatus, ClarificationRecord, Correction, FactStatus, FactVersion,
     FollowUpExchange, LegalAuthority, MaterialFact,
@@ -176,7 +178,8 @@ def compose_intake(canonical_case: CanonicalCase) -> tuple[str, str]:
 
 
 class CaseApplicationService:
-    def __init__(self, repository: SqliteCanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None, analysis_deadline_seconds: float = 600.0):
+    def __init__(self, repository: SqliteCanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None, analysis_deadline_seconds: float = 600.0, usage=None):
+        self.usage = usage
         self.repository = repository
         self.provider = provider
         self.retrieval_tool = retrieval_tool
@@ -262,9 +265,15 @@ class CaseApplicationService:
         active = self.jobs.active(case_id)
         if active:
             return active, False
+        limit = get_settings().max_running_analyses
+        if limit and self.jobs.running() >= limit:
+            raise UsageLimitError("Swa.Neeti is busy with other analyses. Your case is saved. Please try again in a few minutes.")
+        receipt = self.usage.consume("analysis") if self.usage else None
         run_id = uuid4()
         self.repository.begin_analysis_run(AnalysisRunMetadata(analysis_run_id=run_id, case_id=case_id, input_case_revision=canonical_case.revision, status="RUNNING"))
-        return await self.jobs.start(case_id, run_id, canonical_case.revision, self._run_job)
+        job, created = await self.jobs.start(case_id, run_id, canonical_case.revision, self._run_job)
+        job.receipt = receipt
+        return job, created
 
     async def _run_job(self, job: AnalysisJob) -> None:
         case_id, run_id = job.case_id, job.run_id
@@ -275,6 +284,7 @@ class CaseApplicationService:
         calls: list = []
         bind_call_sink(calls, run_id)
         timeline: list[dict] = []
+        outcome = "INTERRUPTED"
         started = time.monotonic()
         started_at = datetime.now(timezone.utc).isoformat()
 
@@ -341,6 +351,8 @@ class CaseApplicationService:
                               "Research could not be completed" if outcome == "FAILED" else "Analysis finished with gaps",
                               message + " Your case is saved; you can retry.", run_status=outcome, failure_type=failure_type))
         finally:
+            if outcome in ("FAILED", "INTERRUPTED") and self.usage:
+                self.usage.refund(job.receipt)  # a run that produced nothing does not count
             bind_call_sink(None)
 
     async def analyze_stream(self, case_id: UUID, after: int = -1) -> AsyncIterator[dict]:

@@ -424,6 +424,58 @@
         }
       }
     },
+    "/api/cases/{case_id}/documents/{document_id}/file": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Download Document",
+        "description": "The original file, for its owner only. It is never given a public address.",
+        "operationId": "download_document_api_cases__case_id__documents__document_id__file_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "document_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Document Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cases/{case_id}/documents/{document_id}": {
       "delete": {
         "tags": [
@@ -773,7 +825,7 @@
           "cases"
         ],
         "summary": "Clarify Case Batch",
-        "description": "Submit several clarification answers atomically; unknown or declined answers never become facts.\n\nA repeated Idempotency-Key returns the current case instead of recording the answers twice.",
+        "description": "Submit several clarification answers atomically; unknown or declined answers never become facts.",
         "operationId": "clarify_case_batch_api_cases__case_id__clarify_batch_post",
         "parameters": [
           {
@@ -1336,6 +1388,100 @@
         }
       }
     },
+    "/api/sign-in-options": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Sign In Options",
+        "operationId": "sign_in_options_api_sign_in_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/account": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Read Account",
+        "operationId": "read_account_api_account_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete Account",
+        "description": "Delete every case, document and setting of this person, then the sign-in itself.\n\nEach step can be repeated, so a request that stops half-way is finished by sending it again.",
+        "operationId": "delete_account_api_account_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Update Account",
+        "operationId": "update_account_api_account_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -1382,6 +1528,93 @@
   },
   "components": {
     "schemas": {
+      "AccountResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "case_count": {
+            "type": "integer",
+            "title": "Case Count"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/UsageLine"
+            },
+            "type": "array",
+            "title": "Usage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "email",
+          "phone",
+          "avatar_url",
+          "providers",
+          "created_at",
+          "case_count",
+          "usage"
+        ],
+        "title": "AccountResponse"
+      },
       "AnalysisActivityResponse": {
         "properties": {
           "run_id": {
@@ -5541,6 +5774,40 @@
         "type": "object",
         "title": "SectionReference"
       },
+      "SignInOptions": {
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "google": {
+            "type": "boolean",
+            "title": "Google"
+          },
+          "phone": {
+            "type": "boolean",
+            "title": "Phone"
+          },
+          "invite_only": {
+            "type": "boolean",
+            "title": "Invite Only"
+          },
+          "max_upload_mb": {
+            "type": "integer",
+            "title": "Max Upload Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "required",
+          "google",
+          "phone",
+          "invite_only",
+          "max_upload_mb"
+        ],
+        "title": "SignInOptions",
+        "description": "Decided by the server, so the sign-in page never offers something that cannot work."
+      },
       "SourceCategory": {
         "type": "string",
         "enum": [
@@ -5752,6 +6019,21 @@
         ],
         "title": "TraceCandidate"
       },
+      "UpdateAccountRequest": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name"
+        ],
+        "title": "UpdateAccountRequest"
+      },
       "UpdateCaseRequest": {
         "properties": {
           "title": {
@@ -5793,6 +6075,29 @@
         "type": "object",
         "title": "UpdateCaseRequest",
         "description": "Case library settings. Fields left out stay as they are."
+      },
+      "UsageLine": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "used": {
+            "type": "integer",
+            "title": "Used"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "used",
+          "limit"
+        ],
+        "title": "UsageLine"
       },
       "UserIntent": {
         "type": "string",

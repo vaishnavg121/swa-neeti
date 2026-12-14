@@ -122,6 +122,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/documents/{document_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Document
+         * @description The original file, for its owner only. It is never given a public address.
+         */
+        get: operations["download_document_api_cases__case_id__documents__document_id__file_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/documents/{document_id}": {
         parameters: {
             query?: never;
@@ -259,8 +279,6 @@ export interface paths {
         /**
          * Clarify Case Batch
          * @description Submit several clarification answers atomically; unknown or declined answers never become facts.
-         *
-         *     A repeated Idempotency-Key returns the current case instead of recording the answers twice.
          */
         post: operations["clarify_case_batch_api_cases__case_id__clarify_batch_post"];
         delete?: never;
@@ -488,6 +506,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sign-in-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sign In Options */
+        get: operations["sign_in_options_api_sign_in_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Account */
+        get: operations["read_account_api_account_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Account
+         * @description Delete every case, document and setting of this person, then the sign-in itself.
+         *
+         *     Each step can be repeated, so a request that stops half-way is finished by sending it again.
+         */
+        delete: operations["delete_account_api_account_delete"];
+        options?: never;
+        head?: never;
+        /** Update Account */
+        patch: operations["update_account_api_account_patch"];
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -529,6 +588,27 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AccountResponse */
+        AccountResponse: {
+            /** Id */
+            id: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string | null;
+            /** Phone */
+            phone: string | null;
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Providers */
+            providers: string[];
+            /** Created At */
+            created_at: string;
+            /** Case Count */
+            case_count: number;
+            /** Usage */
+            usage: components["schemas"]["UsageLine"][];
+        };
         /** AnalysisActivityResponse */
         AnalysisActivityResponse: {
             /** Run Id */
@@ -2091,6 +2171,22 @@ export interface components {
             subsection?: string | null;
         };
         /**
+         * SignInOptions
+         * @description Decided by the server, so the sign-in page never offers something that cannot work.
+         */
+        SignInOptions: {
+            /** Required */
+            required: boolean;
+            /** Google */
+            google: boolean;
+            /** Phone */
+            phone: boolean;
+            /** Invite Only */
+            invite_only: boolean;
+            /** Max Upload Mb */
+            max_upload_mb: number;
+        };
+        /**
          * SourceCategory
          * @enum {string}
          */
@@ -2157,6 +2253,11 @@ export interface components {
              */
             retained: boolean;
         };
+        /** UpdateAccountRequest */
+        UpdateAccountRequest: {
+            /** Display Name */
+            display_name: string;
+        };
         /**
          * UpdateCaseRequest
          * @description Case library settings. Fields left out stay as they are.
@@ -2168,6 +2269,15 @@ export interface components {
             pinned?: boolean | null;
             /** Archived */
             archived?: boolean | null;
+        };
+        /** UsageLine */
+        UsageLine: {
+            /** Kind */
+            kind: string;
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number;
         };
         /**
          * UserIntent
@@ -2487,6 +2597,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_document_api_cases__case_id__documents__document_id__file_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -3119,6 +3261,97 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseLawRetrievalPacket"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_in_options_api_sign_in_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignInOptions"];
+                };
+            };
+        };
+    };
+    read_account_api_account_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
+                };
+            };
+        };
+    };
+    delete_account_api_account_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_account_api_account_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAccountRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountResponse"];
                 };
             };
             /** @description Validation Error */
