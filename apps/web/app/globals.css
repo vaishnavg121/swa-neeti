@@ -39,3 +39,14 @@
   .animate-rise { animation: rise 220ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
+
+/* Homepage drawings. Content is visible without them: reduced motion jumps to the end state. */
+@layer components {
+  .brief-mark { background: linear-gradient(#C5A15B, #C5A15B) 0 94% / 0% 2px no-repeat; animation: mark 600ms ease-out forwards; }
+  .brief-note { animation: appear 420ms ease-out both; }
+  .brief-line { animation: grow 520ms ease-out both; }
+  @keyframes mark { to { background-size: 100% 2px; } }
+  @keyframes appear { from { opacity: 0; } }
+  @keyframes grow { from { transform: scaleY(0); } }
+  @media (prefers-reduced-motion: reduce) { .brief-mark, .brief-note, .brief-line { animation-delay: 0s !important; } }
+}
