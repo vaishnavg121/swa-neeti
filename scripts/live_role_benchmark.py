@@ -1,8 +1,10 @@
-"""Live role benchmark against free NVIDIA Build endpoints using Swa.Neeti's real prompts,
+"""Live role benchmark against free model endpoints using Swa.Neeti's real prompts,
 schemas and production adapter. Synthetic cases only. Never prints prompts, outputs or keys.
 
 Usage (repository root):
     .venv\\Scripts\\python.exe scripts\\live_role_benchmark.py --profiles nemotron_3_5_super_vl,nemotron_3_ultra --reps 2
+    .venv\\Scripts\\python.exe scripts\\live_role_benchmark.py --profiles cf_gpt_oss_120b,cf_gemma_4_26b,cf_glm_4_7_flash,cf_qwen3_30b --fixture cf_gpt_oss_120b --reps 1
+Cloudflare's free allowance is 10,000 neurons a day, so its profiles also report the neurons used.
 Writes docs/benchmarks/live_role_benchmark_<date>.json
 """
 import argparse, asyncio, json, re, sys, time, datetime
@@ -25,9 +27,13 @@ from tests.live.cases import LOAN, TENANCY, CONSUMER
 OVERSTATEMENT = re.compile(r"\b(will (certainly )?win|is (clearly )?liable|guaranteed|definitely (succeed|win)|certain to)\b", re.I)
 
 
-async def build_fixture(settings):
+# Neurons per million input and output tokens (developers.cloudflare.com/workers-ai/platform/pricing).
+NEURONS = {"cf_gpt_oss_120b": (31_818, 68_182), "cf_gemma_4_26b": (9_091, 27_273), "cf_glm_4_7_flash": (5_500, 36_400), "cf_qwen3_30b": (4_625, 30_475)}
+
+
+async def build_fixture(settings, profile_id):
     """Shared downstream inputs built once with the fastest profile so every model is scored on identical material."""
-    provider = build_single_profile_provider(settings, "nemotron_3_5_super_vl")
+    provider = build_single_profile_provider(settings, profile_id)
     state = CaseState(raw_intake=TENANCY)
     intake = await run_case_intake(provider, TENANCY)
     state.case_summary, state.parties, state.events, state.established_facts, state.evidence = intake.case_summary, intake.parties, intake.events, intake.established_facts, intake.evidence
@@ -54,7 +60,7 @@ async def run_workload(name, coro_factory, check):
         bind_call_sink(None)
     rec = sink[-1] if sink else None
     return {"workload": name, "status": status, "detail": detail, "seconds": round(time.monotonic() - started, 1),
-            "finish_reason": rec.finish_reason if rec else None, "output_tokens": rec.output_tokens if rec else None,
+            "finish_reason": rec.finish_reason if rec else None, "input_tokens": rec.input_tokens if rec else None, "output_tokens": rec.output_tokens if rec else None,
             "attempts": [{k: v for k, v in a.items() if k != "model"} for a in (rec.attempt_log if rec else [])]}
 
 
@@ -93,6 +99,8 @@ async def bench_profile(settings, profile_id, state, authorities, reps):
                 continue
             r = await run_workload(name, factory, check)
             r["rep"] = rep + 1
+            if profile_id in NEURONS and r["output_tokens"]:
+                r["neurons"] = round((r["input_tokens"] * NEURONS[profile_id][0] + r["output_tokens"] * NEURONS[profile_id][1]) / 1e6)
             results.append(r)
             print(f"{profile_id:24s} {name:26s} rep{rep+1} {r['status']:28s} {r['seconds']:6.1f}s {r['detail']}", flush=True)
     return results
@@ -101,12 +109,14 @@ async def bench_profile(settings, profile_id, state, authorities, reps):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--profiles", default="nemotron_3_5_super_vl,nemotron_3_5_lightning,nemotron_3_ultra,minimax_m3_1_flash")
+    parser.add_argument("--fixture", default="nemotron_3_5_super_vl", help="profile that prepares the shared inputs")
     parser.add_argument("--reps", type=int, default=2)
     args = parser.parse_args()
     settings = get_settings()
-    if not settings.nvidia_api_key:
-        sys.exit("NVIDIA_API_KEY is not configured in apps/api/.env")
-    state, authorities = await build_fixture(settings)
+    cloudflare = args.profiles.startswith("cf_")
+    if not (settings.cloudflare_api_token if cloudflare else settings.nvidia_api_key):
+        sys.exit("The API key for these profiles is not configured in apps/api/.env")
+    state, authorities = await build_fixture(settings, args.fixture)
     print(f"fixture: facts={len(state.established_facts)} issues={len(state.legal_issues)} authorities={len(authorities)}", flush=True)
     profiles = args.profiles.split(",")
     all_results = await asyncio.gather(*[bench_profile(settings, p, state, authorities, args.reps) for p in profiles])
@@ -117,7 +127,7 @@ async def main():
             b = by.setdefault(r["workload"], {"valid": 0, "runs": 0, "seconds": []})
             b["runs"] += 1; b["valid"] += r["status"] == "VALID"; b["seconds"].append(r["seconds"])
         summary[p] = by
-    out = ROOT / "docs" / "benchmarks" / f"live_role_benchmark_{datetime.date.today().isoformat()}.json"
+    out = ROOT / "docs" / "benchmarks" / f"{'cloudflare' if cloudflare else 'live'}_role_benchmark_{datetime.date.today().isoformat()}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({"date": datetime.datetime.now(datetime.timezone.utc).isoformat(), "reps": args.reps, "summary": summary, "results": dict(zip(profiles, all_results))}, indent=2))
     print("written", out.relative_to(ROOT))

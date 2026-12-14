@@ -368,11 +368,17 @@ def _citation_label(provenance, exact_text: str) -> str:
     node = provenance.node
     unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
     is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
-    number = (unit or str(node.ordinal or '')).split('-', 1)[-1]
+    number = (unit or str(node.ordinal or '')).split('-', 1)[-1].upper()
     citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {number}"
     if "/schedule/" in node.legal_path:
         return f"{citation} of the Schedule"
-    clause = re.match(r"\((\d+[A-Z]?)\)", exact_text.strip())
-    if clause and f"({clause.group(1)})" not in citation:
-        citation += f"({clause.group(1)})"
+    path = f"{node.legal_path}/"
+    subsection = re.search(r"/subsection-(\w+)/", path) or re.match(r"\((\d+[A-Z]?)\)", exact_text.strip())
+    clause = re.search(r"/clause-([a-z]+)/", path)
+    if subsection:
+        citation += f"({subsection.group(1).upper()})"
+    if clause:
+        citation += f"({clause.group(1)})" if subsection else f", clause ({clause.group(1)})"
+    if part := re.search(r"/(proviso|explanation|illustration)(?:-\d+)?/$", path):
+        citation += f", {part.group(1)}"
     return citation

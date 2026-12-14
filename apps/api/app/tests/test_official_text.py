@@ -96,6 +96,8 @@ def test_limitation_schedule_articles_are_cited_as_articles_of_the_schedule():
     assert cite("schedule/article-1") == "Limitation Act, 1963, Article 1 of the Schedule"
     assert cite("section-19") == "Limitation Act, 1963, Section 19"  # though its text mentions three years
     assert cite("section-18/subsection-2") == "Limitation Act, 1963, Section 18(2)"
+    assert cite("section-18/subsection-2/explanation/clause-a") == "Limitation Act, 1963, Section 18(2)(a)"
+    assert cite("section-18/subsection-2/proviso") == "Limitation Act, 1963, Section 18(2), proviso"
 
 
 def test_hindi_pages_and_superseded_article_370_are_left_out():

@@ -1,8 +1,21 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/site/LegalPage";
 import { REPOSITORY } from "@/components/site/nav";
+import { signInEnabled } from "@/lib/supabase/config";
 
 export const metadata: Metadata = { title: "Privacy | Swa.Neeti", description: "What Swa.Neeti stores, where it goes and how to delete it." };
+
+/** Only the online version has accounts and these providers. */
+const ONLINE: [string, string | string[]][] = signInEnabled ? [
+  ["Your account", "Signing in with Google gives Swa.Neeti your name, email address and profile picture. It gets no access to your mail, contacts or files, and never sees your password."],
+  ["Who processes your data", [
+    "Supabase holds accounts, cases and uploaded documents, in Singapore. Documents are in private storage with no public links.",
+    "Cloudflare runs the AI models, and turns search questions into numbers that can be compared with the law. Cloudflare says it does not train models on this text.",
+    "Render runs the server that does the research, in Singapore. Vercel delivers these pages. Like any host, both see technical details such as your IP address.",
+    "This processing can take place outside India. It is not confidential in the way a conversation with a lawyer is.",
+  ]],
+  ["Deleting your account", "You can delete your account in Settings. That removes your sign-in, every case and every document. Counts used for daily limits are removed after a week. Backups made by the operator can hold older copies until they are replaced."],
+] : [];
 
 export default function Privacy() {
   return (
@@ -13,8 +26,10 @@ export default function Privacy() {
       sections={[
         ["What is stored", ["Your cases: what you write, your answers and corrections, the documents you attach, and the research produced from them.", "Unsent drafts stay in your browser on your own device. You can clear them in Settings."]],
         ["What is sent to an AI model", "To analyse a case, its text and relevant passages of your documents are sent to a model provider. Leave out names, phone numbers, account numbers and anything else the analysis does not need."],
+        ...ONLINE.slice(0, 2),
         ["What is not done", "Your cases are not sold, are not used for advertising and are not shown to other users. There are no advertising or tracking scripts on this site."],
         ["Deleting your data", "You can delete a case at any time from its menu. That removes the conversation, the research and the attached documents together. It cannot be undone."],
+        ...ONLINE.slice(2),
         ["Questions", `Swa.Neeti is an open project. The code that stores and deletes data is public at ${REPOSITORY}. You can raise a question there, but never post details of a case in public.`],
       ]}
     />
