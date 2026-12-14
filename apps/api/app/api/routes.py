@@ -32,7 +32,8 @@ from app.services.usage import UsageLimiter
 router = APIRouter(prefix="/api/cases", tags=["cases"], dependencies=[Depends(current_user)])
 
 
-def get_connections(user: User = Depends(current_user)):
+# These are coroutines so that a connection is opened and used on one thread only.
+async def get_connections(user: User = Depends(current_user)):
     """(connection limited to this user, unrestricted connection for maintenance)."""
     database = get_runtime().database()
     if database is not None:
@@ -42,32 +43,32 @@ def get_connections(user: User = Depends(current_user)):
     return conn, conn
 
 
-def get_account(user: User = Depends(current_user), connections=Depends(get_connections)) -> AccountRepository:
+async def get_account(user: User = Depends(current_user), connections=Depends(get_connections)) -> AccountRepository:
     conn, maintenance = connections
     return AccountRepository(conn, user.id, maintenance)
 
 
-def get_usage(account: AccountRepository = Depends(get_account)) -> UsageLimiter:
+async def get_usage(account: AccountRepository = Depends(get_account)) -> UsageLimiter:
     return UsageLimiter(account, get_settings())
 
 
-def get_idempotency_repository(user: User = Depends(current_user), connections=Depends(get_connections)) -> IdempotencyRepository:
+async def get_idempotency_repository(user: User = Depends(current_user), connections=Depends(get_connections)) -> IdempotencyRepository:
     return IdempotencyRepository(connections[0], user.id)
 
 
-def get_v2_repository(user: User = Depends(current_user), connections=Depends(get_connections)) -> SqliteCanonicalCaseRepository:
+async def get_v2_repository(user: User = Depends(current_user), connections=Depends(get_connections)) -> SqliteCanonicalCaseRepository:
     return SqliteCanonicalCaseRepository(connections[0], user.id)
 
 
-def get_evidence_repository(user: User = Depends(current_user)):
+async def get_evidence_repository(user: User = Depends(current_user)):
     return get_runtime().evidence_repository(user.id)
 
 
-def get_document_storage():
+async def get_document_storage():
     return get_runtime().document_storage()
 
 
-def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage)) -> CaseApplicationService:
+async def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage)) -> CaseApplicationService:
     runtime = get_runtime()
     corpus = runtime.legal_repository()
     case_law = runtime.case_law_repository()

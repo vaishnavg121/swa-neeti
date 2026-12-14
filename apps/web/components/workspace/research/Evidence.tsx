@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { deleteDocument, errorMessage } from "@/lib/api";
+import { deleteDocument, downloadDocument, errorMessage } from "@/lib/api";
 import type { CaseDocument, CaseState, EvidenceCard } from "@/lib/api";
 import { ACCEPTED_FILE_TYPES } from "@/lib/upload";
 import { useInspector } from "../SourceInspector";
@@ -33,6 +33,18 @@ export function Evidence({ caseState, data, onFiles, onChanged, uploading }: {
     }
   };
 
+  const save = async (document: CaseDocument) => {
+    setError(null);
+    try {
+      const url = URL.createObjectURL(await downloadDocument(caseState.case_id!, document.document_id));
+      const link = Object.assign(window.document.createElement("a"), { href: url, download: document.original_filename });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (err) {
+      setError(errorMessage(err, "The file could not be downloaded."));
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -50,7 +62,12 @@ export function Evidence({ caseState, data, onFiles, onChanged, uploading }: {
               <h4 className="min-w-0 break-words text-[15px] font-medium">{document.original_filename}</h4>
               {confirming === document.document_id ? (
                 <span className="text-[13px] text-text-secondary">Remove this document? <button type="button" className="btn-text !text-semantic-danger" onClick={() => void remove(document)}>Remove</button> <button type="button" className="btn-text ml-2" onClick={() => setConfirming(null)}>Keep</button></span>
-              ) : <button type="button" className="btn-text !text-text-muted hover:!text-semantic-danger" aria-label={`Remove ${document.original_filename}`} onClick={() => setConfirming(document.document_id)}>Remove</button>}
+              ) : (
+                <span className="flex gap-4">
+                  <button type="button" className="btn-text" aria-label={`Download ${document.original_filename}`} onClick={() => void save(document)}>Download</button>
+                  <button type="button" className="btn-text !text-text-muted hover:!text-semantic-danger" aria-label={`Remove ${document.original_filename}`} onClick={() => setConfirming(document.document_id)}>Remove</button>
+                </span>
+              )}
             </div>
             <p className="text-[13px] text-text-muted">{EXTRACTION[document.extraction_status] ?? document.extraction_status}{document.page_count ? ` · ${document.page_count} pages` : ""}</p>
             {(document.warnings ?? []).map((warning) => <p key={warning} className="text-[13px] text-semantic-warning">{warning}</p>)}

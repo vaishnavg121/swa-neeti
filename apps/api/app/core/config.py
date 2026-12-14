@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 
 
 BACKEND_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
@@ -60,6 +60,12 @@ class Settings(BaseSettings):
     swaneeti_data_dir: Path = Field(default_factory=lambda: REPOSITORY_ROOT / ".swaneeti_data")
     # Public legal corpus (statutes + judgments). Read-only at runtime.
     swaneeti_corpus_path: Path = Field(default_factory=lambda: REPOSITORY_ROOT / "data" / "legal" / "corpus.sqlite3")
+
+    @field_validator("supabase_url", "supabase_secret_key", "database_url", "swaneeti_cors_origins", mode="before")
+    @classmethod
+    def blank_is_unset(cls, value):
+        """Pasted values often carry spaces, and Windows cannot hold an empty variable."""
+        return (value.strip() or None) if isinstance(value, str) else value
 
 
 @lru_cache

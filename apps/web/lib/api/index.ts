@@ -1,9 +1,11 @@
 import { apiFetch, apiJson } from "./core";
 import type { components } from "./generated";
 
-export { ApiError, errorMessage, setTokenSource } from "./core";
+export { ApiError, errorMessage, setSessionEnded, setTokenSource } from "./core";
 
 type Schemas = components["schemas"];
+export type Account = Schemas["AccountResponse"];
+export type SignInOptions = Schemas["SignInOptions"];
 export type CaseState = Schemas["CaseState"];
 export type LegalAuthority = Schemas["LegalAuthority"];
 export type MaterialFact = Schemas["MaterialFact"];
@@ -27,6 +29,11 @@ type CaseResponse = Schemas["CaseResponse"];
 const caseOf = (response: CaseResponse) => response.case;
 const base = (caseId: string) => `/api/cases/${caseId}`;
 
+export const getSignInOptions = () => apiJson<SignInOptions>("/api/sign-in-options");
+export const getAccount = () => apiJson<Account>("/api/account");
+export const renameAccount = (display_name: string) => apiJson<Account>("/api/account", { method: "PATCH", json: { display_name } });
+export const deleteAccount = () => apiJson<void>("/api/account", { method: "DELETE" });
+
 export const listCases = () => apiJson<CaseSummary[]>("/api/cases");
 export const getCase = (caseId: string) => apiJson<CaseResponse>(base(caseId)).then(caseOf);
 export const createCase = (intake: string, idempotencyKey: string) =>
@@ -48,6 +55,8 @@ export const uploadDocument = (caseId: string, file: File) =>
   });
 export const listDocuments = (caseId: string) => apiJson<Schemas["DocumentListResponse"]>(`${base(caseId)}/documents`).then((r) => r.documents);
 export const deleteDocument = (caseId: string, documentId: string) => apiJson<void>(`${base(caseId)}/documents/${documentId}`, { method: "DELETE" });
+/** The original file. It needs the access token, so it is fetched here rather than linked to. */
+export const downloadDocument = (caseId: string, documentId: string) => apiFetch(`${base(caseId)}/documents/${documentId}/file`).then((r) => r.blob());
 export const listEvidence = (caseId: string) => apiJson<Schemas["EvidenceCardsResponse"]>(`${base(caseId)}/evidence`).then((r) => r.evidence);
 
 export const getRetrieval = (caseId: string) => apiJson<RetrievalRecord>(`${base(caseId)}/retrieval`);

@@ -34,7 +34,7 @@ class AccountRepository:
     def profile(self) -> dict:
         self.ensure_profile()
         row = self.conn.execute("SELECT display_name, created_at FROM profiles WHERE user_id = ?", (self.user_id,)).fetchone()
-        return {"display_name": row[0], "created_at": row[1]}
+        return {"display_name": row[0], "created_at": str(row[1]).replace(" ", "T") + "Z"}
 
     def set_display_name(self, name: str | None) -> None:
         self.ensure_profile()

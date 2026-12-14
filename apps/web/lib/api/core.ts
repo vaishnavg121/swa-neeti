@@ -20,6 +20,12 @@ export function setTokenSource(source: TokenSource | null) {
   tokenSource = source;
 }
 
+let sessionEnded: (() => void) | null = null;
+/** Called when the API no longer accepts the session, so the app can ask the person to sign in again. */
+export function setSessionEnded(handler: (() => void) | null) {
+  sessionEnded = handler;
+}
+
 const FALLBACK: Record<number, string> = {
   401: "Your session has ended. Sign in again to continue.",
   403: "You do not have access to this.",
@@ -56,6 +62,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
     if (init.signal?.aborted) throw error;
     throw new ApiError("Swa.Neeti could not be reached. Check your connection and try again.", 0);
   }
+  if (response.status === 401) sessionEnded?.();
   if (!response.ok) throw await toError(response);
   return response;
 }
