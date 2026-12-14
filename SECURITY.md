@@ -25,7 +25,7 @@ PDF, .txt and .md files only. Type, signature, size and name are checked. Docume
 
 ## Secrets
 
-Keys belong in `apps/api/.env`, `apps/web/.env.local` or the hosting dashboards, never in Git. Example files hold names only. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the list.
+Keys belong in `apps/api/.env`, `apps/api/.env.online` or the hosting dashboards, never in Git. Example files hold names only. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the list.
 
 ## Example data
 

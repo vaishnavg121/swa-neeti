@@ -3,12 +3,18 @@
 Four free accounts are needed. None of them needs a paid plan. Do the parts in any order, except
 that Google sign-in (part 2) needs the Supabase project from part 1.
 
-**Never paste a key into chat.** Every value below goes into one of two local files that git ignores:
+**Never paste a key into chat.** Every value below goes into one new local file that git ignores: `apps\api\.env.online`. Create it with these lines, then fill in the right-hand sides:
 
-- `apps\api\.env` (private backend values; the file already exists)
-- `apps\web\.env.local` (public browser values; create it)
+```
+SUPABASE_URL=
+SUPABASE_SECRET_KEY=
+DATABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+```
 
-The hosting dashboards get the same values later, when the services are deployed.
+It is separate from `apps\api\.env` on purpose: with these values in `.env`, the app on your own computer would ask for a sign-in and stop showing your local cases. The hosting dashboards get the same values when the services are deployed.
 
 ## 1. Supabase: accounts, database and private document storage
 
@@ -22,11 +28,10 @@ The hosting dashboards get the same values later, when the services are deployed
 1. Open <https://supabase.com/dashboard> and sign in with GitHub.
 2. **New project**. Name `swa-neeti`, plan **Free**, region **Singapore (ap-southeast-1)**, next to the free backend server, which is not offered in India. Generate a database password and keep it in your password manager.
 3. **Project Settings > API Keys** and **Project Settings > Data API**. Copy:
-   - Project URL to `SUPABASE_URL` in `apps\api\.env`, and to `NEXT_PUBLIC_SUPABASE_URL` in `apps\web\.env.local`
-   - Publishable key (`sb_publishable_...`) to `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `apps\web\.env.local`
-   - Secret key (`sb_secret_...`) to `SUPABASE_SECRET_KEY` in `apps\api\.env`. This one is private
-4. Press **Connect** at the top of the project, choose **Session pooler**, and copy the connection string to `DATABASE_URL` in `apps\api\.env`, with your database password in place of `[YOUR-PASSWORD]`.
-
+   - Project URL to `SUPABASE_URL`
+   - Publishable key (`sb_publishable_...`) to `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
+   - Secret key (`sb_secret_...`) to `SUPABASE_SECRET_KEY`. This one is private
+4. Press **Connect** at the top of the project, choose **Session pooler**, and copy the connection string to `DATABASE_URL`, with your database password in place of `[YOUR-PASSWORD]`.
 5. **Authentication > Sign In / Providers**: switch **Email** off. The app signs people in with Google only, and an open email sign-up would let anybody create an account.
 
 Checked afterwards: the database answers, migrations apply, and the storage bucket is private.
@@ -62,8 +67,8 @@ Checked afterwards: a real Google sign-in, sign-out and return to the same cases
 
 1. Open <https://dash.cloudflare.com/sign-up> and create an account. No domain is needed.
 2. Open **AI > Workers AI > Use REST API**.
-3. Copy the **Account ID** to `CLOUDFLARE_ACCOUNT_ID` in `apps\api\.env`.
-4. Press **Create a Workers AI API token**, keep the preset permissions, and copy it to `CLOUDFLARE_API_TOKEN` in `apps\api\.env`.
+3. Copy the **Account ID** to `CLOUDFLARE_ACCOUNT_ID`.
+4. Press **Create a Workers AI API token**, keep the preset permissions, and copy it to `CLOUDFLARE_API_TOKEN`.
 
 Checked afterwards: Cloudflare's vectors are compared with the local BGE-M3 vectors before they are used.
 
