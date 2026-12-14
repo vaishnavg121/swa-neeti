@@ -14,7 +14,7 @@ const ONLINE: [string, string | string[]][] = signInEnabled ? [
     "Render runs the server that does the research, in Singapore. Vercel delivers these pages. Like any host, both see technical details such as your IP address.",
     "This processing can take place outside India. It is not confidential in the way a conversation with a lawyer is.",
   ]],
-  ["Deleting your account", "You can delete your account in Settings. That removes your sign-in, every case and every document. Counts used for daily limits are removed after a week. Backups made by the operator can hold older copies until they are replaced."],
+  ["Deleting your account", "You can delete your account in Settings. That removes your sign-in, every case, every document and your usage counts. An internal account number is kept for about 30 days so that an old sign-in cannot reopen the account. Backups made by the operator can hold older copies until they are replaced."],
 ] : [];
 
 export default function Privacy() {
