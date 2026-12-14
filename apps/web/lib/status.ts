@@ -27,7 +27,7 @@ export const toneClasses: Record<StatusTone, string> = {
   progress: "bg-accent-brass/10 text-accent-brass border-accent-brass/30",
   attention: "bg-semantic-warning/10 text-semantic-warning border-semantic-warning/30",
   ready: "bg-semantic-success/10 text-semantic-success border-semantic-success/30",
-  error: "bg-semantic-error/15 text-[#E08A7A] border-semantic-error/40",
+  error: "bg-semantic-error/15 text-semantic-danger border-semantic-error/40",
 };
 
 export const STAGES: { key: string; label: string }[] = [
@@ -73,3 +73,18 @@ export function parseServerTime(value: string | null | undefined): Date | null {
   const date = new Date(zoned);
   return Number.isNaN(date.getTime()) ? null : date;
 }
+
+export function relativeTime(value: string | null | undefined): string {
+  const date = parseServerTime(value);
+  if (!date) return "";
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+export const caseTitle = (item: { title?: string | null; intake_snippet?: string }) => item.title || item.intake_snippet || "New case";

@@ -1,7 +1,13 @@
 // UI truthfulness under failure, and layout at the supported widths.
 const { test, expect } = require('@playwright/test');
 
-const API = 'http://127.0.0.1:8000';
+const API = process.env.E2E_API_URL || 'http://127.0.0.1:8010';
+
+async function openSection(page, key) {
+  const button = page.getByTestId(`section-${key}`);
+  if ((await button.getAttribute('aria-expanded')) === 'false') await button.click();
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
+}
 
 async function createAnalysed(request) {
   const created = await (await request.post(`${API}/api/cases`, { data: { intake: 'I lent my friend Rs 2,00,000 by bank transfer in March 2024 under a written agreement and he has not repaid it.' } })).json();
@@ -60,7 +66,7 @@ for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
   test(`workspace and library fit a ${width}px viewport`, async ({ page, request }) => {
     const state = await createAnalysed(request);
     await page.setViewportSize({ width, height: 900 });
-    for (const url of ['/cases', `/cases/${state.case_id}`, '/cases/new', '/']) {
+    for (const url of ['/cases', `/cases/${state.case_id}`, '/cases/new', '/settings', '/']) {
       await page.goto(url);
       await page.waitForLoadState('networkidle');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -68,6 +74,7 @@ for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
     }
     await page.goto(`/cases/${state.case_id}`);
     await expect(page.getByTestId('case-status')).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Facts/ })).toBeVisible();
+    await expect(page.getByTestId('followup-input')).toBeVisible();
+    await expect(page.getByTestId('section-facts')).toBeVisible();
   });
 }

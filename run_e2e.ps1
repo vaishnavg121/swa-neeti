@@ -1,12 +1,16 @@
 param (
     [switch]$Live,
     [int]$Runs = 2,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [int]$ApiPort = 8010,
+    [int]$WebPort = 3011,
+    [string]$Filter = ""
 )
 
 # Browser acceptance suite. Each run starts from an empty data directory.
 # Deterministic mode (default) uses no network inference. -Live uses the configured
 # NVIDIA key from apps/api/.env and is slower; it is a smoke check, not the CI gate.
+# It uses its own ports, build folder and data, so it can run beside a running app.
 
 $ErrorActionPreference = "Stop"
 Set-Location "$PSScriptRoot"
@@ -23,13 +27,21 @@ if ($Live) {
     $env:LEGAL_EMBEDDING_PROFILE = "deterministic"
 }
 $env:SWANEETI_DATA_DIR = $dataDir
-$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:8000"
+$env:NEXT_PUBLIC_API_BASE_URL = "http://127.0.0.1:$ApiPort"
+$env:SWANEETI_CORS_ORIGINS = "http://127.0.0.1:$WebPort"
+$env:SWANEETI_DIST_DIR = ".next-e2e"
+$env:E2E_API_URL = "http://127.0.0.1:$ApiPort"
+$env:E2E_WEB_URL = "http://127.0.0.1:$WebPort"
 
-function Stop-Listeners {
-    Get-NetTCPConnection -LocalPort 8000, 3001 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
-        Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+# Ends a process this script started, with its children (pnpm starts node, uvicorn may start workers).
+function Stop-Tree($process) {
+    if ($process -and -not $process.HasExited) { & taskkill.exe /PID $process.Id /T /F 2>$null | Out-Null }
+}
+
+foreach ($port in $ApiPort, $WebPort) {
+    if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {
+        Write-Host "Port $port is already in use. Stop that program or pass -ApiPort / -WebPort."; exit 1
     }
-    Start-Sleep -Seconds 1
 }
 
 function Wait-Url([string]$url, [int]$seconds) {
@@ -54,24 +66,23 @@ if (-not $SkipBuild) {
 $failed = 0
 for ($run = 1; $run -le $Runs; $run++) {
     Write-Host "=== Run $run of $Runs (clean data) ==="
-    Stop-Listeners
     if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
 
-    $backend = Start-Process -FilePath $python -ArgumentList "-m uvicorn app.main:app --port 8000" -WorkingDirectory "apps\api" `
+    $backend = Start-Process -FilePath $python -ArgumentList "-m uvicorn app.main:app --port $ApiPort" -WorkingDirectory "apps\api" `
         -RedirectStandardOutput "$PSScriptRoot\backend_e2e.log" -RedirectStandardError "$PSScriptRoot\backend_e2e_err.log" -PassThru -WindowStyle Hidden
-    $env:PORT = "3001"
+    $env:PORT = "$WebPort"
     $frontend = Start-Process -FilePath "pnpm.cmd" -ArgumentList "start" -WorkingDirectory "apps\web" -PassThru -WindowStyle Hidden
     try {
-        if (-not (Wait-Url "http://127.0.0.1:8000/health" 60)) { throw "Backend did not start (see backend_e2e_err.log)." }
-        if (-not (Wait-Url "http://127.0.0.1:3001/" 60)) { throw "Frontend did not start." }
+        if (-not (Wait-Url "http://127.0.0.1:$ApiPort/health" 60)) { throw "Backend did not start (see backend_e2e_err.log)." }
+        if (-not (Wait-Url "http://127.0.0.1:$WebPort/" 60)) { throw "Frontend did not start." }
         Push-Location "tests\e2e"
-        npx playwright test --trace retain-on-failure
+        npx playwright test --trace retain-on-failure $Filter
         if ($LASTEXITCODE -ne 0) { $failed++ }
         Pop-Location
     } finally {
-        if ($backend) { Stop-Process -Id $backend.Id -Force -ErrorAction SilentlyContinue }
-        if ($frontend) { Stop-Process -Id $frontend.Id -Force -ErrorAction SilentlyContinue }
-        Stop-Listeners
+        Stop-Tree $frontend
+        Stop-Tree $backend
+        Start-Sleep -Seconds 2
     }
 }
 

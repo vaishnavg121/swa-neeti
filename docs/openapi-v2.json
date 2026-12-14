@@ -2290,6 +2290,17 @@
             "type": "string",
             "title": "Raw Intake"
           },
+          "original_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Description"
+          },
           "parties": {
             "items": {
               "$ref": "#/components/schemas/Party"

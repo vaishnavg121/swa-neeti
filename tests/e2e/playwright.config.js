@@ -12,7 +12,7 @@ module.exports = defineConfig({
   reporter: 'list',
   use: {
     actionTimeout: 0,
-    baseURL: 'http://127.0.0.1:3001',
+    baseURL: process.env.E2E_WEB_URL || 'http://127.0.0.1:3011',
     trace: 'retain-on-failure',
     viewport: { width: 1440, height: 900 },
   },

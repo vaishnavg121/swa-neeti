@@ -1,7 +1,7 @@
 import type { Config } from "tailwindcss";
 
 export default {
-  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}", "./lib/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
@@ -20,7 +20,7 @@ export default {
         text: {
           primary: "#F3EFE6",
           secondary: "#C8C0B0", // Retaining muted text
-          muted: "#8A8478",
+          muted: "#979184",
           "on-document": "#07110F",
           "on-document-muted": "#18352D",
         },
@@ -38,6 +38,7 @@ export default {
           warning: "#D4A843", // restrained amber
           error: "#8A3324", // Oxblood (adverse/disputed/error)
           info: "#6BA3C8", // desaturated cool accent
+          danger: "#E08A7A", // Error text that stays readable on the dark shell
           mist: "#9CA3AF", // Mist (muted metadata)
           
           // Legacy mapping

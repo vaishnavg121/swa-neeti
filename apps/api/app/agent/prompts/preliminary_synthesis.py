@@ -5,5 +5,5 @@ Rules:
 - Preserve uncertainty and disputes. Do not predict outcomes or state that a party will win or is liable.
 - Mention material adverse points and the most important missing information.
 - State corpus or research limitations when research is incomplete.
-- 120 to 220 words of plain prose in `summary`.
+- 120 to 220 words of plain prose in `summary`, addressed to the user as "you".
 - Output schema-valid JSON only."""

@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { followAnalysis, getCase, streamAnalysis } from "@/lib/api";
+import { errorMessage, followAnalysis, getCase, streamAnalysis } from "@/lib/api";
 import type { CaseState, StreamEvent } from "@/lib/api";
 
-export type WorkspaceEvent = StreamEvent & { sequence?: number };
+export type WorkspaceEvent = StreamEvent;
 
 const TERMINAL = new Set(["analysis_completed", "analysis_failed", "error"]);
 
@@ -25,10 +25,18 @@ export function useCaseWorkspace(caseId: string) {
   const runId = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const generation = useRef(0);
+
+  /** Show a state the server just returned. Reads that started earlier can no longer replace it. */
+  const accept = useCallback((data: CaseState) => {
+    generation.current += 1;
+    if (mounted.current) setCaseState(data);
+  }, []);
 
   const refresh = useCallback(async () => {
+    const started = (generation.current += 1);
     const data = await getCase(caseId);
-    if (mounted.current) setCaseState(data);
+    if (mounted.current && started === generation.current) setCaseState(data);
     return data;
   }, [caseId]);
 
@@ -56,7 +64,8 @@ export function useCaseWorkspace(caseId: string) {
     const handler = (event: WorkspaceEvent) => {
       if (TERMINAL.has(event.type)) sawTerminal = true;
       else setCaseState((old) => (old && old.status !== "analyzing" ? { ...old, status: "analyzing" } : old));
-      if (event.type === "run_started") void refresh().catch(() => null);
+      // Each finished stage saves what it validated, so the page can show it while research continues.
+      if (event.type === "run_started" || (event.type === "stage_status" && event.metadata?.stage_status !== "running")) void refresh().catch(() => null);
       onEvent(event);
     };
     try {
@@ -83,8 +92,9 @@ export function useCaseWorkspace(caseId: string) {
         setLoading(false);
         if (data.status === "draft") void connect("start");
         else if (data.status === "analyzing") void connect("follow");
-      } catch {
-        setLoadError("This case could not be loaded. Check that the backend is running, then refresh.");
+      } catch (err) {
+        if (!mounted.current) return;
+        setLoadError(errorMessage(err, "This case could not be loaded. Please refresh the page."));
         setLoading(false);
       }
     })();
@@ -103,5 +113,5 @@ export function useCaseWorkspace(caseId: string) {
   }, [connect]);
 
   const analyzing = caseState?.status === "analyzing";
-  return { caseState, setCaseState, loading, loadError, events, connected, analyzing, refresh, runAnalysis };
+  return { caseState, accept, loading, loadError, events, connected, analyzing, refresh, runAnalysis };
 }

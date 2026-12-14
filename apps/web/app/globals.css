@@ -3,170 +3,39 @@
 @tailwind utilities;
 
 @layer base {
-  --color-shell-bg: #07110F;
-  --color-shell-bg-alt: #091311;
-  --color-surface-base: #121318;
-  --color-surface-raised: #15161B;
-  --color-surface-document: #EAE2D3;
-  --color-text-primary: #F5F0E8;
-  --color-text-secondary: #C8C0B0;
-  --color-text-muted: #8A8478;
-  --color-text-on-document: #2B271E;
-  --color-text-on-document-muted: #5C5545;
-  --color-border-subtle: #2A2C33;
-  --color-border-default: #3A3C44;
-  --color-accent-brass: #C6A56A;
-  --color-accent-brass-muted: #B99455;
-  --color-accent-brass-light: #D2B77B;
-  --color-semantic-success: #7B9E87;
-  --color-semantic-warning: #D4A843;
-  --color-semantic-error: #8A3324;
-  --color-semantic-evidence: #B8A43A;
-  --color-semantic-statute: #7B9E87;
-  --color-semantic-precedent: #8B6FAE;
-  --color-semantic-analysis: #6BA3C8;
-  --color-semantic-missing: #D4A843;
-  --color-semantic-contradiction: #8A3324;
-  --color-semantic-uncertainty: #D4A843;
-
-  --font-display: "Crimson Pro", Georgia, serif;
-  --font-sans: "Geist", system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, monospace;
-
-  --radius-base: 10px;
-  --radius-sm: 6px;
-  --radius-full: 9999px;
-
-  --shadow-level-1: 0 1px 3px rgba(0,0,0,0.4);
-  --shadow-level-2: 0 8px 30px rgba(0,0,0,0.5);
-  --shadow-level-3: 0 20px 50px rgba(0,0,0,0.6);
-
-  --prose-width: 70ch;
-  --prose-wide-width: 85ch;
-
-  :root {
-    color: var(--color-text-primary);
-    background: var(--color-shell-bg);
-  }
-
-  * {
-    box-sizing: border-box;
-  }
-
-  html {
-    scroll-behavior: smooth;
-  }
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; color-scheme: dark; }
+  body { min-height: 100dvh; line-height: 1.6; }
+  ::selection { background: #C5A15B; color: #07110F; }
+  * { scrollbar-width: thin; scrollbar-color: #244D40 transparent; }
+  dialog::backdrop { background: rgba(3, 9, 8, 0.7); }
 
   @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
-    *,
-    *::before,
-    *::after {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
     }
   }
+}
 
-  body {
-    min-height: 100vh;
-    background:
-      radial-gradient(ellipse at 15% -10%, rgba(200, 169, 107, 0.08) 0%, transparent 40%),
-      radial-gradient(ellipse at 85% 110%, rgba(200, 169, 107, 0.05) 0%, transparent 50%),
-      var(--color-shell-bg);
-    font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-    line-height: 1.6;
-  }
-
-  /* Restrained judicial line-art layer: engraved scales motif fixed behind the
-     shell at very low opacity. Decorative only, never interactive. */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640' viewBox='0 0 200 200' fill='none' stroke='rgba(200,169,107,0.05)' stroke-width='1.2'%3E%3Cline x1='100' y1='30' x2='100' y2='150'/%3E%3Ccircle cx='100' cy='24' r='7'/%3E%3Cline x1='42' y1='52' x2='158' y2='52'/%3E%3Ccircle cx='100' cy='52' r='4'/%3E%3Cline x1='42' y1='52' x2='52' y2='86'/%3E%3Cline x1='42' y1='52' x2='32' y2='86'/%3E%3Cpath d='M26 86 a16 11 0 0 0 32 0'/%3E%3Cline x1='158' y1='52' x2='168' y2='86'/%3E%3Cline x1='158' y1='52' x2='148' y2='86'/%3E%3Cpath d='M142 86 a16 11 0 0 0 32 0'/%3E%3Cpath d='M70 168 h60'/%3E%3Cpath d='M80 160 h40'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: 92% 6%;
-    background-size: min(46vw, 560px);
-  }
-
-  button, textarea, input, select {
-    font: inherit;
-  }
-
-  ::selection {
-    background: var(--color-accent-brass);
-    color: var(--color-shell-bg);
-  }
-
-  ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
-  }
-
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    background: var(--color-border-default);
-    border-radius: 4px;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-border-subtle);
-  }
-
+@layer components {
   .focus-visible-ring {
     @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-brass focus-visible:ring-offset-2 focus-visible:ring-offset-shell-bg;
   }
-
-  .text-balance {
-    text-wrap: balance;
-  }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-base px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 focus-visible-ring; }
+  .btn-primary { @apply btn bg-accent-brass text-shell-bg hover:bg-accent-brass-light; }
+  .btn-quiet { @apply btn border border-border-default text-text-secondary hover:border-accent-brass/60 hover:text-text-primary; }
+  .btn-danger { @apply btn bg-semantic-error text-text-primary hover:bg-[#A23E2D]; }
+  .btn-text { @apply rounded-sm text-[13px] font-medium text-accent-brass underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible-ring; }
+  .icon-btn { @apply inline-grid h-9 w-9 shrink-0 place-items-center rounded-base text-text-muted transition-colors hover:bg-shell-secondary-alt hover:text-text-primary disabled:opacity-40 focus-visible-ring; }
+  .field { @apply w-full rounded-base border border-border-default bg-shell-bg px-3 py-2 text-[15px] text-text-primary placeholder:text-text-muted focus:border-accent-brass focus:outline-none disabled:opacity-60; }
+  .micro { @apply font-mono text-[11px] uppercase tracking-[0.12em] text-text-muted; }
+  .chip { @apply inline-flex max-w-full items-center gap-1 rounded-sm border border-accent-brass/30 px-2 py-0.5 text-left text-[12px] leading-snug text-accent-brass transition-colors hover:bg-accent-brass/10 focus-visible-ring; }
 }
 
 @layer utilities {
-  .prose-width {
-    max-width: var(--prose-width);
-  }
-
-  .prose-wide-width {
-    max-width: var(--prose-wide-width);
-  }
-
-  .scrollbar-thin {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-border-default) transparent;
-  }
-
-  .animate-fade-in {
-    animation: fadeIn 200ms ease-out;
-  }
-
-  .animate-slide-up {
-    animation: slideUp 200ms ease-out;
-  }
-
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  @keyframes slideUp {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
+  .animate-rise { animation: rise 220ms ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
-
-  .no-scrollbar::-webkit-scrollbar { display: none; }
-  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-body { overflow-x: hidden; width: 100%; }
-html { overflow-x: hidden; }

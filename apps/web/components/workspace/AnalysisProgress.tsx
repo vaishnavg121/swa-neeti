@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, CircleNotch, Circle, WarningCircle } from "@phosphor-icons/react";
+import type { CaseState } from "@/lib/api";
 import type { WorkspaceEvent } from "@/lib/use-case-workspace";
 import { STAGES, parseServerTime } from "@/lib/status";
 
@@ -13,7 +14,7 @@ function formatSeconds(ms: number) {
 }
 
 /** Live stage list driven by the server's stage events, with an elapsed timer. */
-export function AnalysisProgress({ events, startedAt, connected }: { events: WorkspaceEvent[]; startedAt?: string | null; connected: boolean }) {
+export function AnalysisProgress({ caseState, events, startedAt, connected }: { caseState: CaseState; events: WorkspaceEvent[]; startedAt?: string | null; connected: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -38,13 +39,15 @@ export function AnalysisProgress({ events, startedAt, connected }: { events: Wor
 
   const firstPending = STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
   const latest = [...events].reverse().find((e) => e.type !== "stage_status" && e.type !== "run_started" && e.title);
+  // What finished stages of this run have already saved; nothing here is an assessment.
+  const issues = states.issue_spotting === "done" ? caseState.legal_issues ?? [] : [];
   const started = (parseServerTime(startedAt) ?? parseServerTime(events[0]?.timestamp))?.getTime() ?? now;
 
   return (
-    <section aria-live="polite" aria-label="Analysis progress" className="rounded-lg border border-accent-brass/25 bg-surface-raised p-5 md:p-6">
+    <section aria-label="Analysis progress" className="rounded-lg border border-accent-brass/30 bg-shell-secondary px-5 py-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-xl font-medium text-text-primary">Researching your case</h2>
-        <span className="font-mono text-xs text-text-muted">
+        <h2 className="text-[15px] font-medium">Researching your case</h2>
+        <span aria-live="off" className="font-mono text-xs tabular-nums text-text-muted">
           {formatSeconds(now - started)} elapsed{connected ? "" : " · reconnecting…"}
         </span>
       </div>
@@ -68,11 +71,12 @@ export function AnalysisProgress({ events, startedAt, connected }: { events: Wor
         })}
       </ol>
       {latest && (
-        <p className="mt-4 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-secondary">
+        <p aria-live="polite" className="mt-4 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-secondary">
           <span className="text-text-primary">{latest.title}.</span> {latest.summary}
         </p>
       )}
-      <p className="mt-3 text-[12px] text-text-muted">Most analyses take under two minutes. The research keeps running if you close or refresh this page.</p>
+      {issues.length > 0 && <p className="mt-2 text-[13px] text-text-secondary"><span className="text-text-primary">Issues found so far:</span> {issues.map((issue) => issue.category).join(", ")}</p>}
+      <p className="mt-3 text-[13px] text-text-muted">Most analyses take under two minutes. The research keeps running if you close or refresh this page.</p>
     </section>
   );
 }

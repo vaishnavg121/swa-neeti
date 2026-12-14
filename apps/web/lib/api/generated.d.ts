@@ -835,6 +835,8 @@ export interface components {
             case_summary?: string | null;
             /** Raw Intake */
             raw_intake: string;
+            /** Original Description */
+            original_description?: string | null;
             /** Parties */
             parties?: components["schemas"]["Party"][];
             /** Events */

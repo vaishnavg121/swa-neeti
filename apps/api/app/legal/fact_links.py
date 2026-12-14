@@ -10,7 +10,7 @@ from collections.abc import Iterable
 
 from app.domain.models import MaterialFact
 
-_STOP = {"a", "an", "and", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "user", "has", "have", "had"}
+_STOP = {"a", "an", "and", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "user", "you", "your", "i", "my", "has", "have", "had"}
 MATCH_THRESHOLD = 0.5
 
 

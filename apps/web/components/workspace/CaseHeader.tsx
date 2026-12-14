@@ -1,46 +1,33 @@
+"use client";
+
 import { ArrowClockwise } from "@phosphor-icons/react";
 import type { CaseState } from "@/lib/api";
-import { describeStatus, parseServerTime, toneClasses } from "@/lib/status";
+import { CaseActions } from "@/components/shell/CaseActions";
+import { describeStatus, relativeTime, toneClasses } from "@/lib/status";
 
-export function CaseHeader({ caseState, onRerun }: { caseState: CaseState; onRerun: () => void }) {
+export function CaseHeader({ caseState, onRerun, onChanged }: { caseState: CaseState; onRerun: () => void; onChanged: (state: CaseState) => void }) {
   const status = describeStatus(caseState.status);
   const analyzing = caseState.status === "analyzing";
-  const canRerun = !analyzing && caseState.status !== "draft";
-  const updated = parseServerTime(caseState.updated_at);
-  const facts = (caseState.established_facts ?? []).filter((f) => f.status !== "superseded").length;
+  const title = caseState.title || "New case";
+  const retry = caseState.status === "failed" || caseState.status === "interrupted";
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border-subtle bg-shell-bg/90 px-4 py-4 backdrop-blur-md md:px-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-3">
-            <h1 className="truncate font-display text-2xl font-medium tracking-tight text-text-primary" title={caseState.title ?? undefined}>
-              {caseState.title || "Case workspace"}
-            </h1>
-            <span data-testid="case-status" data-status={caseState.status}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest ${toneClasses[status.tone]} ${analyzing ? "animate-pulse" : ""}`}>
-              {status.label}
-            </span>
-            {caseState.analysis_stale && !analyzing && (
-              <span className="rounded-full border border-semantic-warning/30 px-2.5 py-1 text-[11px] font-medium text-semantic-warning">Updated since last analysis</span>
-            )}
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-text-muted">
-            <span>{facts} facts</span>
-            <span aria-hidden>·</span>
-            <span>{caseState.legal_issues?.length ?? 0} issues</span>
-            <span aria-hidden>·</span>
-            <span>{caseState.retrieved_authorities?.length ?? 0} sources</span>
-            {updated && (<><span aria-hidden>·</span><span>Updated {updated.toLocaleString()}</span></>)}
-          </p>
+    <header>
+      <div className="flex items-start justify-between gap-3">
+        <h1 className="min-w-0 break-words font-display text-3xl font-medium leading-tight tracking-tight sm:text-4xl">{title}</h1>
+        <div className="flex shrink-0 items-center gap-1">
+          {!analyzing && caseState.status !== "draft" && !retry && (
+            <button type="button" className="icon-btn" onClick={onRerun} data-testid="rerun-analysis" aria-label="Run the analysis again" title="Run the analysis again"><ArrowClockwise size={18} aria-hidden /></button>
+          )}
+          <CaseActions target={{ case_id: caseState.case_id!, title, pinned: caseState.pinned, archived: caseState.archived }} onChanged={onChanged} />
         </div>
-        {canRerun && (
-          <button type="button" onClick={onRerun} data-testid="rerun-analysis"
-            className={`inline-flex items-center gap-2 rounded-base border px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible-ring ${caseState.analysis_stale || ["failed", "interrupted", "partial"].includes(caseState.status) ? "border-accent-brass bg-accent-brass text-shell-bg hover:bg-accent-brass-light" : "border-border-default text-text-secondary hover:border-accent-brass hover:text-text-primary"}`}>
-            <ArrowClockwise size={15} aria-hidden /> {caseState.status === "failed" || caseState.status === "interrupted" ? "Retry analysis" : "Re-run analysis"}
-          </button>
-        )}
       </div>
+      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-text-muted">
+        <span data-testid="case-status" data-status={caseState.status} className={`rounded-full border px-2.5 py-0.5 text-[12px] font-medium ${toneClasses[status.tone]}`}>{status.label}</span>
+        {caseState.analysis_stale && !analyzing && <span className="text-semantic-warning">Updated since last analysis</span>}
+        <span>Last updated {relativeTime(caseState.updated_at)}</span>
+        {caseState.archived && <span>Archived</span>}
+      </p>
     </header>
   );
 }

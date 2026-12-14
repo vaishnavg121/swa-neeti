@@ -69,7 +69,7 @@ class QuestionClosedError(ClarificationQuestionNotFoundError):
         self.question_ids = question_ids
 
 
-_SNAPSHOT_EXCLUDE = {"case_id", "raw_intake", "run", "title", "pinned", "archived", "suggested_title"}
+_SNAPSHOT_EXCLUDE = {"case_id", "raw_intake", "original_description", "run", "title", "pinned", "archived", "suggested_title"}
 
 
 def _merge_side_conversation(state: CaseState, exchanges: list[FollowUpExchange], authorities: list[LegalAuthority]) -> CaseState:
@@ -151,8 +151,8 @@ def _assertion_text(assertion: Assertion) -> tuple[str, str] | None:
     return None
 
 
-def compose_intake(canonical_case: CanonicalCase) -> str:
-    """Original description followed by later user updates in chronological order."""
+def compose_intake(canonical_case: CanonicalCase) -> tuple[str, str]:
+    """The original description, and the same text followed by later updates in chronological order."""
     original: list[str] = []
     updates: list[str] = []
     for assertion in canonical_case.assertions:
@@ -169,10 +169,10 @@ def compose_intake(canonical_case: CanonicalCase) -> str:
                 original.append(text)
         else:
             updates.append(text)
-    body = "\n\n".join(original) or "No intake found."
+    body = description = "\n\n".join(original) or "No intake found."
     if updates:
         body += "\n\nLATER UPDATES FROM THE USER (these take precedence over the description above where they conflict):\n" + "\n".join(f"- {u}" for u in updates)
-    return body
+    return description, body
 
 
 class CaseApplicationService:
@@ -195,14 +195,14 @@ class CaseApplicationService:
         return canonical_case
 
     def _state_from(self, canonical_case: CanonicalCase, snapshot_run: Optional[AnalysisRunMetadata]) -> CaseState:
-        raw_intake = compose_intake(canonical_case)
+        description, raw_intake = compose_intake(canonical_case)
         if snapshot_run and snapshot_run.result_snapshot:
             derived = json.loads(snapshot_run.result_snapshot)
             derived["case_id"] = str(canonical_case.id)
-            derived["raw_intake"] = raw_intake
+            derived["raw_intake"], derived["original_description"] = raw_intake, description
             derived.pop("run", None)
             return CaseState.model_validate(derived)
-        return CaseState(case_id=canonical_case.id, raw_intake=raw_intake)
+        return CaseState(case_id=canonical_case.id, raw_intake=raw_intake, original_description=description)
 
     async def get(self, case_id: UUID) -> CaseState:
         canonical_case = self._require_case(case_id)

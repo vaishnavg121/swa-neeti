@@ -432,7 +432,8 @@ class CaseState(BaseModel):
     case_revision: int = 1
     jurisdiction: str | None = None
     case_summary: str | None = None
-    raw_intake: str
+    raw_intake: str  # the description followed by later updates, as the analysis reads it
+    original_description: str | None = None  # only what the user first wrote, for display
     parties: list[Party] = Field(default_factory=list)
     events: list[CaseEvent] = Field(default_factory=list)
     claims: list[str] = Field(default_factory=list)

@@ -6,6 +6,7 @@
 __pycache__/
 .pytest_cache/
 .next/
+.next-e2e/
 node_modules/
 .pnpm-store/
 coverage/
