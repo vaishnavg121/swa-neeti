@@ -3,7 +3,7 @@
 Four free accounts are needed. None of them needs a paid plan. Do the parts in any order, except
 that Google sign-in (part 2) needs the Supabase project from part 1.
 
-**Never paste a key into chat.** Every value below goes into one new local file that git ignores: `apps\api\.env.online`. Create it with these lines, then fill in the right-hand sides:
+**Never paste a key into chat.** Every value below goes into one new local file that git ignores: `apps\api\.env.online`. It has these lines; create it if it is missing, then fill in the right-hand sides:
 
 ```
 SUPABASE_URL=
