@@ -1,0 +1,54 @@
+# The API on Render's free plan. Values marked "sync: false" are typed into the Render dashboard.
+services:
+  - type: web
+    name: swa-neeti-api
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: apps/api
+    buildCommand: pip install -r requirements-server.txt && python -m app.legal.corpus_release fetch
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --no-access-log --timeout-graceful-shutdown 5
+    # A new version waits for the research that is already running.
+    maxShutdownDelaySeconds: 300
+    healthCheckPath: /health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: SWANEETI_ENV
+        value: production
+      - key: LEGAL_AGENT_PROVIDER
+        value: cloudflare
+      - key: LEGAL_EMBEDDING_PROFILE
+        value: cloudflare
+      - key: SHUTDOWN_GRACE_SECONDS
+        value: "270"
+      - key: MAX_UPLOAD_MB
+        value: "10"
+      - key: MAX_CASES_PER_USER
+        value: "25"
+      - key: ANALYSES_PER_USER_PER_DAY
+        value: "3"
+      - key: ANALYSES_PER_DAY
+        value: "8"
+      - key: MESSAGES_PER_USER_PER_DAY
+        value: "40"
+      - key: UPLOADS_PER_USER_PER_DAY
+        value: "10"
+      - key: MAX_RUNNING_ANALYSES
+        value: "2"
+      # People who may sign in while the site is invite-only, separated by commas.
+      - key: SWANEETI_ALLOWED_EMAILS
+        sync: false
+      - key: SWANEETI_CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false

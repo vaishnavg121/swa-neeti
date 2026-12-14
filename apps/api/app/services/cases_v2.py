@@ -55,6 +55,7 @@ FAILURE_MESSAGES = {
     "MALFORMED_OUTPUT": "The research model returned output that could not be validated.",
     "SCHEMA_VALIDATION_FAILURE": "The research model returned output that could not be validated.",
     "TRUNCATED": "The research model's answer was cut off before completion.",
+    "QUOTA_EXHAUSTED": "Swa.Neeti has used its free research capacity for today. It renews at 5:30 AM India time.",
     "PROCESS_RESTART": "The analysis was interrupted because the server restarted.",
 }
 

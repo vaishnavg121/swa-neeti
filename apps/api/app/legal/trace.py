@@ -10,6 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+SEMANTIC_UNAVAILABLE = "Semantic search was not available for this search, so only keywords were used."
 KEYWORD_METHOD = "Term coverage: the share of the search terms that appear in the passage"
 
 

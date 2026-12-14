@@ -129,10 +129,16 @@ class AnalysisJobManager:
             job.task.cancel()
             await asyncio.gather(job.task, return_exceptions=True)
 
-    async def shutdown(self) -> None:
-        for job in list(self._jobs.values()):
-            if job.task and not job.task.done():
-                job.task.cancel()
+    async def shutdown(self, grace_seconds: float = 0) -> None:
+        """Let running analyses finish, then stop the rest so each records that it was interrupted."""
+        tasks = [job.task for job in self._jobs.values() if job.task and not job.task.done()]
+        if tasks and grace_seconds:
+            _, waiting = await asyncio.wait(tasks, timeout=grace_seconds)
+            tasks = list(waiting)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.wait(tasks, timeout=10)
 
 
 _manager: AnalysisJobManager | None = None

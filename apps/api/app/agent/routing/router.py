@@ -172,8 +172,8 @@ class ModelRouter:
                 else:
                     await asyncio.sleep(0.01)
 
-            if last_failure is not None and last_failure.failure_type == FailureType.AUTHENTICATION:
-                # Credentials are shared across every NVIDIA profile; trying more models is futile.
+            if last_failure is not None and last_failure.failure_type in (FailureType.AUTHENTICATION, FailureType.QUOTA_EXHAUSTED):
+                # Credentials and daily allowances are shared by every model of a provider; trying more is futile.
                 break
             if last_failure is not None and last_failure.failure_type == FailureType.DEADLINE_EXCEEDED:
                 break

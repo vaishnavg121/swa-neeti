@@ -50,6 +50,8 @@ def check_production(settings: Settings) -> None:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError("Production needs these settings: " + ", ".join(missing))
+    if settings.legal_agent_provider.lower() not in ("cloudflare", "deterministic"):
+        raise RuntimeError("Set LEGAL_AGENT_PROVIDER=cloudflare in production. NVIDIA's free endpoints are licensed for testing only.")
     if "*" in (settings.swaneeti_cors_origins or ""):
         raise RuntimeError("SWANEETI_CORS_ORIGINS must list exact addresses in production.")
 

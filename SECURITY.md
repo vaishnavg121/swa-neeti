@@ -1,1 +1,32 @@
-# Security Policy`n`n## Supported Versions`n`nSwa.Neeti is currently in preliminary release. Only the latest commit on the `master` branch receives active updates.`n`n## Reporting a Vulnerability`n`nIf you discover a security vulnerability within Swa.Neeti, please do not disclose it publicly.`nInstead, file an issue with the label `security` or contact the repository owner privately.`n`n## Hosted Model Privacy Limitation`n`nSwa.Neeti is configured by default to use **hosted free model endpoints** (e.g., NVIDIA Build).`nThese free endpoints are designed for developers and prototyping.`n`n**WARNING**: Do not submit confidential, personally identifiable, or legally privileged client information to the hosted free endpoints. The system is designed for public legal statutes, open judgments, and synthetic or obfuscated case facts.`n`nFor confidential use cases, the architecture must be configured to point to private, zero-data-retention APIs or locally hosted LLMs.`n`n## Secret Handling`n- **Never commit your API keys.**`n- The `NVIDIA_API_KEY` and any other secrets should only exist in your local `.env` file or secure CI environment variables.`n- We run automated secret scanning to prevent accidental credential leakage.`n`n## Demo Data Expectations`nAny uploaded documents, facts, or cases included in the repository as demo data are purely synthetic or public domain. Any resemblance to real legal cases or persons is purely coincidental.
+# Security
+
+## Reporting a problem
+
+Please do not describe a vulnerability in a public issue. Contact the repository owner privately, through their GitHub profile. Only the newest version is supported.
+
+## What is sent to AI providers
+
+Analysis sends the case description, your answers and short passages of uploaded documents to a hosted model. It is not confidential and not legally privileged. Do not enter client information, identity numbers or other sensitive details.
+
+- On your own computer the models are NVIDIA Build's free endpoints, which are for testing.
+- Online they are models on Cloudflare Workers AI. Search questions are also sent there to be turned into vectors.
+
+## How cases are kept apart online
+
+- Every private request needs an access token from Supabase. Its signature, issuer, audience and expiry are checked on the server. A user id sent by the browser is never used.
+- Each database query runs as that person, with PostgreSQL row level security as a second barrier. Another person's case answers "not found".
+- Uploaded files are in a private bucket and only pass through the API, after the owner is checked. The server refuses to start if the bucket is public.
+- The server refuses to start in production without sign-in, a database and an exact list of web addresses.
+- Case text, documents and sign-in codes are not written to logs.
+
+## Uploads
+
+PDF, .txt and .md files only. Type, signature, size and name are checked. Document text is treated as evidence, never as instructions to the model.
+
+## Secrets
+
+Keys belong in `apps/api/.env`, `apps/web/.env.local` or the hosting dashboards, never in Git. Example files hold names only. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the list.
+
+## Example data
+
+Cases in this repository are invented.

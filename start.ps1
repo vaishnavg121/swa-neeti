@@ -55,8 +55,10 @@ if (-not (Test-Path "$root\apps\web\node_modules")) {
     Write-Host "Installing web dependencies..."
     Push-Location "$root\apps\web"; pnpm install; Pop-Location
 }
-if (-not (Test-Path "$root\data\legal\corpus.sqlite3")) {
-    Fail "the legal corpus (data\legal\corpus.sqlite3) is missing." "restore it from your backup or rebuild it; see docs\LEGAL_CORPUS.md"
+if (-not $env:SWANEETI_CORPUS_PATH -and -not (Test-Path "$root\data\legal\corpus-v1.sqlite3")) {
+    Write-Host "Downloading the legal corpus (about 20 MB)..."
+    Push-Location "$root\apps\api"; & $python -m app.legal.corpus_release fetch; $fetched = $LASTEXITCODE; Pop-Location
+    if ($fetched -ne 0) { Fail "the legal corpus could not be downloaded." "check the internet connection and try again, or build it yourself; see docs\LEGAL_CORPUS.md" }
 }
 foreach ($port in @($ApiPort, $WebPort)) {
     if (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue) {

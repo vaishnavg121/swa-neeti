@@ -36,11 +36,15 @@ async def lifespan(_: FastAPI):
         logger.warning("[STARTUP] marked %s orphaned analysis run(s) as INTERRUPTED", orphaned)
     purge_expired(conn)
     conn.close()
+    try:
+        await get_runtime().document_storage().prepare()
+    except StorageError as exc:  # uploads fail with a clear message until it is back; the rest works
+        logger.error("[STORAGE_UNAVAILABLE] %s", exc)
     warmup = asyncio.create_task(_warm_retrieval()) if _should_warm() else None
     yield
     if warmup and not warmup.done():
         warmup.cancel()
-    await get_job_manager().shutdown()
+    await get_job_manager().shutdown(get_settings().shutdown_grace_seconds)
 
 
 def _should_warm() -> bool:
@@ -81,7 +85,19 @@ def _allowed_origins() -> list[str]:
     return [f"http://{host}:{port}" for host in ("localhost", "127.0.0.1") for port in (3000, 3001)]
 
 
-app = FastAPI(title="Swa Neeti API", version="0.2.0", lifespan=lifespan)
+_public = get_settings().swaneeti_env == "production"
+app = FastAPI(title="Swa Neeti API", version="0.2.0", lifespan=lifespan, **({"docs_url": None, "redoc_url": None, "openapi_url": None} if _public else {}))
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers.setdefault("Cache-Control", "no-store")  # answers hold private case data
+    return response
+
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins(),
@@ -122,19 +138,19 @@ async def runtime_health() -> dict[str, object]:
     from app.providers.deterministic import DeterministicProvider
     from app.providers.factory import UnconfiguredProvider
     runtime = get_runtime()
+    settings = get_settings()
     provider = runtime.provider()
     if isinstance(provider, DeterministicProvider):
         mode = "deterministic"
     elif isinstance(provider, UnconfiguredProvider):
         mode = "unconfigured"
     else:
-        mode = "live-nvidia"
+        mode = "live-cloudflare" if settings.legal_agent_provider.lower() == "cloudflare" else "live-nvidia"
     corpus = runtime.corpus_status()
-    settings = get_settings()
     return {
         "provider_mode": mode,
-        "credential_present": bool(settings.nvidia_api_key),
+        "credential_present": bool(settings.cloudflare_api_token if mode == "live-cloudflare" else settings.nvidia_api_key),
         "corpus": corpus.__dict__,
-        "routing_policy": "routing_policy_live_v2" if mode == "live-nvidia" else None,
+        "routing_policy": {"live-nvidia": "routing_policy_live_v2", "live-cloudflare": "routing_policy_cloudflare_v1"}.get(mode),
         "analysis_deadline_seconds": settings.analysis_deadline_seconds,
     }

@@ -233,7 +233,7 @@ def _client_for(profile: ModelProfile):
 
 
 class NvidiaProvider(ReasoningProvider):
-    """NVIDIA Build (integrate.api.nvidia.com) OpenAI-compatible chat adapter.
+    """OpenAI-compatible chat adapter for NVIDIA Build and, with its base URL, Cloudflare Workers AI.
 
     Separates transport failures, provider HTTP failures, truncation and JSON parsing so the
     router can retry only what is retryable. Never logs prompts, keys or response bodies.
@@ -264,6 +264,8 @@ class NvidiaProvider(ReasoningProvider):
             # reasoning trace consumed the whole token budget (finish_reason=length) and
             # produced no final JSON. Thinking is set explicitly per profile.
             payload["chat_template_kwargs"] = {"enable_thinking": bool(thinking)}
+        if profile.metadata.get("reasoning_effort"):
+            payload["reasoning_effort"] = profile.metadata["reasoning_effort"]
         return payload
 
     async def _post(self, profile: ModelProfile, payload: Dict[str, Any]):
@@ -287,11 +289,15 @@ class NvidiaProvider(ReasoningProvider):
         latency = int((datetime.datetime.now() - start).total_seconds() * 1000)
         status = resp.status_code
         if status == 429:
+            if "daily free allocation" in resp.text:  # Cloudflare: the free plan stops here, nothing is billed
+                raise ProviderException(FailureType.QUOTA_EXHAUSTED, "Daily free allowance used (HTTP 429)", http_status=status)
             raise ProviderException(FailureType.RATE_LIMIT, "Provider rate limit (HTTP 429)", retry_after=_retry_after_seconds(resp.headers.get("retry-after")), http_status=status)
         if status in (401, 403):
             raise ProviderException(FailureType.AUTHENTICATION, f"Provider rejected credentials (HTTP {status})", http_status=status)
-        if status == 404:
-            raise ProviderException(FailureType.MODEL_UNAVAILABLE, "Model not found at provider (HTTP 404)", http_status=status)
+        if status in (404, 410):
+            raise ProviderException(FailureType.MODEL_UNAVAILABLE, f"Model not available at provider (HTTP {status})", http_status=status)
+        if status == 408:
+            raise ProviderException(FailureType.TIMEOUT, "Provider timed out (HTTP 408)", http_status=status)
         if status in (400, 413, 422):
             failure = FailureType.CONTEXT_TOO_LARGE if status == 413 else FailureType.INVALID_REQUEST
             raise ProviderException(failure, f"Provider rejected request (HTTP {status})", http_status=status)

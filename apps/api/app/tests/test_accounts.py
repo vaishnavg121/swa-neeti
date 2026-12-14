@@ -294,7 +294,9 @@ def test_a_production_server_refuses_to_start_unprotected():
     bare = Settings(_env_file=None, swaneeti_env="production", supabase_url=None, database_url=None, supabase_secret_key=None, swaneeti_cors_origins=None)
     with pytest.raises(RuntimeError, match="SUPABASE_URL"):
         auth.check_production(bare)
-    complete = dict(swaneeti_env="production", supabase_url="https://p.example", database_url="postgresql://x", supabase_secret_key="k")
+    complete = dict(swaneeti_env="production", supabase_url="https://p.example", database_url="postgresql://x", supabase_secret_key="k", legal_agent_provider="cloudflare")
+    with pytest.raises(RuntimeError, match="testing only"):
+        auth.check_production(Settings(_env_file=None, **{**complete, "legal_agent_provider": "auto"}, swaneeti_cors_origins="https://swaneeti.example"))
     with pytest.raises(RuntimeError, match="exact"):
         auth.check_production(Settings(_env_file=None, **complete, swaneeti_cors_origins="*"))
     auth.check_production(Settings(_env_file=None, **complete, swaneeti_cors_origins="https://swaneeti.example"))

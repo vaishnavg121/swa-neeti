@@ -24,10 +24,9 @@ Every result carries source URL, source/document/version/node/chunk IDs, authori
 From `apps/api`:
 
 ```powershell
-python -m app.cli legal embed-missing --database ..\..\data\legal\corpus.sqlite3
-python -m app.cli legal search "BNS Section 318" --database ..\..\data\legal\corpus.sqlite3
-python -m app.cli legal inspect-ranking "agreement free consent" --database ..\..\data\legal\corpus.sqlite3
-python -m app.cli legal evaluate --database ..\..\data\legal\corpus.sqlite3
+python -m app.cli legal search "BNS Section 318" --database ..\..\data\legal\corpus-v1.sqlite3
+python -m app.cli legal inspect-ranking "agreement free consent" --database ..\..\data\legal\corpus-v1.sqlite3
+python -m app.cli legal evaluate --database ..\..\data\legal\corpus-v1.sqlite3
 ```
 
 `POST /api/legal/search` accepts the typed query model for development inspection only; it is deliberately not wired into the user-facing M0 case analysis.

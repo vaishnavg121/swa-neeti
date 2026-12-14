@@ -33,7 +33,7 @@ def parser() -> argparse.ArgumentParser:
     root.add_argument("legal", choices=["legal"])
     root.add_argument("command", choices=["ingest", "list-documents", "inspect-document", "inspect-section", "validate-corpus", "corpus-stats", "search", "inspect-ranking", "embed-missing", "embedding-stats", "verify-embedding-space", "evaluate", "case-law-ingest", "case-law-stats", "case-law-search", "case-law-embed-missing", "case-law-evaluate", "evidence-upload", "evidence-list", "evidence-search", "evidence-extract-facts", "evidence-link-fact", "evidence-stats", "reasoning-graph-evaluate"])
     root.add_argument("--query-text", default=None)
-    root.add_argument("--database", default="../../data/legal/corpus.sqlite3")
+    root.add_argument("--database", default="../../data/legal/corpus-v1.sqlite3")
     root.add_argument("--document", choices=sorted(INITIAL_DOCUMENTS))
     root.add_argument("--file")
     root.add_argument("--source-url")

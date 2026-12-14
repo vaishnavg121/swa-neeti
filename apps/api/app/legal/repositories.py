@@ -12,6 +12,8 @@ from app.legal.corpus import (
     RetrievalHealthStatus,
     StatuteCapabilities,
 )
+from app.legal.corpus_release import load_packed_vectors, prepare_schema
+from app.legal.vector_index import VectorIndex
 from app.legal.models import (
     ChunkProvenance,
     DocumentType,
@@ -51,6 +53,8 @@ class InMemoryLegalCorpusRepository:
         self.nodes: dict[UUID, LegalNode] = {}
         self.chunks: dict[UUID, LegalChunk] = {}
         self.runs: dict[UUID, IngestionRun] = {}
+        # Filled when the corpus is a release file, where vectors are not stored with each chunk.
+        self.packed_vectors: dict[str, VectorIndex] = {}
 
     def get_capabilities(self) -> CorpusCapabilities:
         statute_doc_count = 0
@@ -91,6 +95,9 @@ class InMemoryLegalCorpusRepository:
                 if profile_id not in profile_counts:
                     profile_counts[profile_id] = {"count": 0, "dim": len(emb.vector)}
                 profile_counts[profile_id]["count"] += 1
+
+        for profile_id, index in self.packed_vectors.items():
+            profile_counts[profile_id] = {"count": len(index.keys), "dim": index.matrix.shape[1]}
 
         embeddings_list = [
             EmbeddingCoverage(profile_id=pid, model_identifier=pid, dimensions=data["dim"], vector_count=data["count"])
@@ -272,7 +279,7 @@ CREATE INDEX IF NOT EXISTS ix_legal_records_type ON legal_records(record_type);
 class SqliteLegalCorpusRepository(InMemoryLegalCorpusRepository):
     """Durable development adapter; PostgreSQL production DDL lives in migrations/001_legal_corpus.sql."""
     def __init__(self, path: Path):
-        super().__init__(); path.parent.mkdir(parents=True, exist_ok=True); self.connection = sqlite3.connect(path, check_same_thread=False); self.connection.executescript(SQLITE_SCHEMA); self._load()
+        super().__init__(); path.parent.mkdir(parents=True, exist_ok=True); self.connection = sqlite3.connect(path, check_same_thread=False); prepare_schema(self.connection, "legal_records", SQLITE_SCHEMA); self._load()
     def _load(self) -> None:
         models = {"source": LegalSource, "document": LegalDocument, "version": LegalDocumentVersion, "node": LegalNode, "chunk": LegalChunk, "run": IngestionRun}
         for kind, payload in self.connection.execute("SELECT record_type, payload FROM legal_records"):
@@ -283,6 +290,7 @@ class SqliteLegalCorpusRepository(InMemoryLegalCorpusRepository):
             elif kind == "node": self.nodes[item.node_id] = item
             elif kind == "chunk": self.chunks[item.chunk_id] = item
             elif kind == "run": self.runs[item.run_id] = item
+        self.packed_vectors = load_packed_vectors(self.connection, "statutes")
     def _write(self, kind: str, value: object, record_id: str) -> None:
         self.connection.execute("INSERT OR REPLACE INTO legal_records VALUES (?, ?, ?)", (kind, record_id, value.model_dump_json()))  # type: ignore[attr-defined]
         self.connection.commit()

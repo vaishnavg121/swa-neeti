@@ -20,7 +20,7 @@ The hosting dashboards get the same values later, when the services are deployed
 | Surprise cost | None on the free plan. A free project is paused after about a week without use and can be resumed |
 
 1. Open <https://supabase.com/dashboard> and sign in with GitHub.
-2. **New project**. Name `swa-neeti`, plan **Free**, region **Mumbai (ap-south-1)**. Generate a database password and keep it in your password manager.
+2. **New project**. Name `swa-neeti`, plan **Free**, region **Singapore (ap-southeast-1)**, next to the free backend server, which is not offered in India. Generate a database password and keep it in your password manager.
 3. **Project Settings > API Keys** and **Project Settings > Data API**. Copy:
    - Project URL to `SUPABASE_URL` in `apps\api\.env`, and to `NEXT_PUBLIC_SUPABASE_URL` in `apps\web\.env.local`
    - Publishable key (`sb_publishable_...`) to `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `apps\web\.env.local`

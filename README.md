@@ -2,7 +2,9 @@
 
 Swa.Neeti is a provenance-first legal research workspace for Indian civil disputes. You describe what happened; it separates what you said from what your documents show and from what the law says, researches a curated corpus of central statutes and Supreme Court judgments, and gives a preliminary, source-cited assessment that you can question, correct and re-run.
 
-It is preliminary research support, not legal advice. Use synthetic or anonymised facts: live analysis sends the case text to hosted NVIDIA Build models.
+It is preliminary research support, not legal advice. Use synthetic or anonymised facts: live analysis sends the case text to hosted AI models.
+
+It runs in two ways. On your own computer it has one user, keeps cases in local files and uses free NVIDIA Build models, which are licensed for testing only. Online it has accounts, private cases in a database and models that may serve the public; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## What it does
 
@@ -16,7 +18,7 @@ It is preliminary research support, not legal advice. Use synthetic or anonymise
 
 ## Quick start (Windows, PowerShell)
 
-Prerequisites: Python 3.12+, Node 20+, pnpm, and the corpus file `data/legal/corpus.sqlite3`.
+Prerequisites: Python 3.12+, Node 20+ and pnpm. The first start downloads the legal corpus (about 20 MB) and checks it against [corpus-manifest.json](apps/api/corpus-manifest.json).
 
 ```powershell
 py -3 -m venv .venv
@@ -42,7 +44,9 @@ No key, or want to try it offline? `.\start.ps1 -Mode deterministic` uses a scri
 | --- | --- | --- |
 | Backend tests (unit + integration) | `cd apps\api; ..\..\.venv\Scripts\python.exe -m pytest app\tests -q` | No |
 | Web typecheck, lint, build | `cd apps\web; pnpm typecheck; pnpm lint; pnpm build` | No |
-| Browser acceptance (16 tests, run twice from clean data) | `.\run_e2e.ps1` | No |
+| Browser acceptance (24 tests, run twice from clean data) | `.\run_e2e.ps1` | No |
+| Sign-in and private cases in the browser (9 tests, needs an empty PostgreSQL database in `SWANEETI_TEST_DATABASE_URL`) | `.\run_e2e.ps1 -Accounts` | No |
+| Legal corpus | `cd apps\api; ..\..\.venv\Scripts\python.exe -m app.legal.corpus_release verify` | No |
 | Live smoke in the browser | `.\start.ps1`, then follow the manual script below | Yes |
 
 Manual live script (about five minutes):
@@ -82,9 +86,9 @@ apps/api    FastAPI service
                     adversarial arguments, reasoning map, synthesis; role router
                     with deadlines, fallbacks and per-call diagnostics
   app/services      case lifecycle: background runs, follow-ups, clarifications
-  app/domain        append-only case assertion log and run ledger (SQLite)
+  app/domain        append-only case assertion log and run ledger (SQLite, or PostgreSQL online)
   app/legal         corpus, hybrid retrieval, case law, document evidence
-config/     model routing policy (free NVIDIA Build endpoints only)
+config/     model routing policies (free endpoints only)
 data/legal  curated corpus (statutes and Supreme Court judgments)
 tests/e2e   Playwright acceptance suite
 docs/       design notes, API contract (docs/openapi-v2.json)

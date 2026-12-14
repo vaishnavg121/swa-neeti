@@ -3,18 +3,21 @@ from __future__ import annotations
 import math
 import re
 import time
+from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
+from functools import lru_cache
 from typing import Protocol
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.legal.embeddings import EmbeddingProvider
-from app.legal.vector_index import vector_index
+from app.legal.vector_index import corpus_index
 from app.legal.models import AuthorityClass, DocumentType, LegalChunk, StoredEmbedding
 from app.legal.repositories import CorpusCoverageService, LegalCorpusRepository
-from app.legal.trace import RetrievalTrace, TraceCandidate, choose_candidates
+from app.legal.trace import SEMANTIC_UNAVAILABLE, RetrievalTrace, TraceCandidate, choose_candidates
+from app.providers.base import LLMProviderError
 
 
 class QueryCategory(str, Enum):
@@ -29,7 +32,6 @@ from app.legal.candidates import (
     TemporalStatus,
     PassageRole,
     LegalEffect,
-    RetrievedCandidate,
     StatuteCandidate,
     PrecedentCandidate
 )
@@ -61,8 +63,25 @@ class InterpretedQuery(BaseModel):
     terms: list[str] = Field(default_factory=list)
 
 
-# We alias RetrievedCandidate to RetrievalCandidate for backward compatibility with old code
-RetrievalCandidate = RetrievedCandidate
+@dataclass(slots=True)
+class RetrievalCandidate:
+    """A passage being ranked. Plain, because every search makes one for every passage in the corpus."""
+    chunk_id: UUID
+    document_id: str
+    version_id: UUID
+    node_id: UUID
+    exact_text: str
+    retrieval_context: str
+    legal_path: str
+    authority_class: AuthorityClass
+    temporal_status: TemporalStatus
+    authority_rank: int = 0
+    lexical_score: float | None = None
+    dense_score: float | None = None
+    rrf_score: float = 0.0
+    final_score: float = 0.0
+    exact_reference_score: float = 0.0
+    ranking_features: dict[str, float] = field(default_factory=dict)
 
 
 class LegalRetrievalResult(BaseModel):
@@ -104,6 +123,11 @@ class LegalRetrievalPacket(BaseModel):
 
 _STOP = {"the", "a", "an", "what", "are", "is", "of", "for", "to", "in", "and", "or", "does", "with", "from", "that", "may", "have", "after"}
 _SYNONYMS = {"contract": ["agreement", "consent"], "valid": ["lawful", "competent"], "enforceable": ["agreement", "lawful", "consent"], "enter": ["competent"], "agreement": ["lawful", "consent"], "false": ["deceiv", "dishonest", "cheat"], "promise": ["induc", "deceiv"], "money": ["property"], "deceive": ["deceiv", "cheat", "dishonest"]}
+
+
+@lru_cache(maxsize=16_384)  # every search reads every passage, and passages do not change
+def _lowered(text: str) -> str:
+    return text.lower()
 
 
 def _obviously_nonlegal(text: str) -> bool:
@@ -232,32 +256,38 @@ class LegalRetrievalService:
             for candidate in candidates.values():
                 if ref.document_hint and candidate.document_id != ref.document_hint: continue
                 section = ref.section or ref.article
+                if ref.section and "/schedule/" in candidate.legal_path: continue  # the Limitation Act has a Section 18 and an Article 18
                 if section and not re.search(rf"/(?:section|article)-{re.escape(section)}(?:/|$)", candidate.legal_path): continue
                 if ref.subsection and f"/subsection-{ref.subsection}" not in candidate.legal_path: continue
-                direct_path = candidate.legal_path.rstrip("/") in {f"{candidate.document_id}/section-{section}", f"{candidate.document_id}/article-{section}"}
+                direct_path = candidate.legal_path.rstrip("/") in {f"{candidate.document_id}/section-{section}", f"{candidate.document_id}/article-{section}", f"{candidate.document_id}/schedule/article-{section}"}
                 candidate.exact_reference_score = 6.0 if ref.subsection else (5.0 if direct_path else 4.0); exact_ids.append(candidate.chunk_id)
         lexical: list[tuple[UUID, float]] = []
         for candidate in candidates.values():
-            haystack = candidate.retrieval_context.lower()
+            haystack = _lowered(candidate.retrieval_context)
             matched = sum(1 for term in interpreted.terms if term in haystack)
             score = matched / max(len(interpreted.terms), 1)
             if score > 0: candidate.lexical_score = score; lexical.append((candidate.chunk_id, score))
         dense: list[tuple[UUID, float]] = []
-        embedded = [candidate for candidate in candidates.values() if getattr(self.repository, "chunks", {}).get(candidate.chunk_id, None) and self._stored_embedding(self.repository.chunks[candidate.chunk_id])]
-        if self.embedding_provider and embedded:
-            vector = (await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0]
+        embedded: list[RetrievalCandidate] = []
+        if self.embedding_provider:
             profile_id = self.embedding_provider.profile_id
-            all_chunks = self.repository.chunks
+            all_chunks = getattr(self.repository, "chunks", {})
 
             def stored_vectors():
                 for chunk_id, chunk in all_chunks.items():
                     stored = self._stored_embedding(chunk)
-                    if stored and stored.space.profile_id == profile_id and stored.space.dimension == len(vector):
+                    if stored and stored.space.profile_id == profile_id:
                         yield chunk_id, stored.vector
 
             count = sum(1 for chunk in all_chunks.values() if profile_id in chunk.embeddings or chunk.embedding)
-            index = vector_index(self.repository, profile_id, len(vector), stored_vectors, count)
-            scores = index.scores(vector)
+            index = corpus_index(self.repository, profile_id, self.embedding_provider.dimension, stored_vectors, count)
+            embedded = [candidate for candidate in candidates.values() if index and candidate.chunk_id in index.rows]
+        semantic_failed = False
+        if embedded:
+            try:
+                scores = index.scores((await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0])
+            except LLMProviderError:  # a hosted service can be down; keyword search still answers
+                scores, semantic_failed = {}, True
             for candidate in embedded:
                 score = scores.get(candidate.chunk_id)
                 if score is not None and score > 0: candidate.dense_score = score; dense.append((candidate.chunk_id, score))
@@ -267,7 +297,7 @@ class LegalRetrievalService:
         for candidate in selected: candidate.rrf_score = rrf[candidate.chunk_id]
         ranked = await self.reranker.rerank(query, selected)
         ranked_before_checks = ranked
-        warnings: list[str] = []
+        warnings: list[str] = [SEMANTIC_UNAVAILABLE] if semantic_failed else []
         if self.embedding_provider and chunks and not embedded:
             warnings.append(f"Dense retrieval unavailable: no vectors exist in embedding profile '{self.embedding_provider.profile_id}'.")
         if interpreted.exact_references and not exact_ids:
@@ -339,26 +369,10 @@ def _citation_label(provenance, exact_text: str) -> str:
     unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
     is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
     number = (unit or str(node.ordinal or '')).split('-', 1)[-1]
-    if not is_article and "limitation" in provenance.document.document_id.lower():
-        is_article = _is_limitation_schedule_article(number, exact_text, node.heading)
     citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {number}"
+    if "/schedule/" in node.legal_path:
+        return f"{citation} of the Schedule"
     clause = re.match(r"\((\d+[A-Z]?)\)", exact_text.strip())
     if clause and f"({clause.group(1)})" not in citation:
         citation += f"({clause.group(1)})"
     return citation
-
-
-_LIMITATION_PERIOD = re.compile(r"\b(one|two|three|six|seven|ten|twelve|thirty|sixty|ninety)\s+(year|years|month|months|days)\b", re.IGNORECASE)
-
-
-def _is_limitation_schedule_article(number: str, text: str, heading: str | None) -> bool:
-    """The shipped corpus stores the Limitation Act's Schedule articles under section paths.
-
-    The Act has 32 sections, so a higher number is a Schedule article; at or below 32 the
-    article entries are recognised by their prescribed-period column.
-    """
-    digits = re.match(r"\d+", number or "")
-    if digits and int(digits.group()) > 32:
-        return True
-    body = (text or "").strip()
-    return bool(_LIMITATION_PERIOD.search(body)) or body.startswith("Explanation")

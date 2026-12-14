@@ -22,7 +22,7 @@
 
 ## Deterministic Corpus Pathing
 
-Historically, `corpus.sqlite3` suffered from pathing bugs depending on the startup CWD. This has been resolved via `LegalCorpusLocation.get_absolute_path()`, mapping deterministically to `<swaneeti_data_dir>/legal/corpus.sqlite3` irrespective of execution root.
+The API reads the file named by `SWANEETI_CORPUS_PATH`, by default `data/legal/corpus-v1.sqlite3` in the repository, whatever folder it is started from.
 
 ## Diagnostic Feedback
 

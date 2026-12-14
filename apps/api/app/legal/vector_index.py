@@ -62,3 +62,11 @@ def vector_index(owner: object, profile_id: str, dimension_hint: int | None, ite
         index = VectorIndex(keys, matrix)
         _cache[key] = index
         return index
+
+
+def corpus_index(repository: object, profile_id: str, dimension: int | None, items: Callable[[], Iterable[tuple[Hashable, list[float]]]], count: int) -> VectorIndex | None:
+    """Vectors of a whole corpus: packed ones from a release file, or those stored with each chunk."""
+    packed = getattr(repository, "packed_vectors", {}).get(profile_id)
+    if packed is not None:
+        return packed
+    return vector_index(repository, profile_id, dimension, items, count) if count else None

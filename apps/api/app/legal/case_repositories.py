@@ -11,6 +11,9 @@ from app.legal.case_law import (
     ResolvedStatuteReference, ResolvedJudgmentReference,
 )
 
+from app.legal.corpus_release import load_packed_vectors, prepare_schema
+from app.legal.vector_index import VectorIndex
+
 
 class CaseLawRepository(Protocol):
     def save_court(self, court: Court) -> None: ...
@@ -42,6 +45,8 @@ class InMemoryCaseLawRepository:
         self.treatments: dict[UUID, JudgmentTreatment] = {}
         self.resolved_statute_references: dict[UUID, ResolvedStatuteReference] = {}
         self.resolved_judgment_references: dict[UUID, ResolvedJudgmentReference] = {}
+        # Filled when the corpus is a release file, where vectors are not stored with each chunk.
+        self.packed_vectors: dict[str, VectorIndex] = {}
 
     def save_court(self, court: Court) -> None: self.courts[court.court_id] = court
     def save_judgment(self, judgment: Judgment) -> None: self.judgments[judgment.judgment_id] = judgment
@@ -60,7 +65,7 @@ class InMemoryCaseLawRepository:
     def list_resolved_statute_references(self) -> list[ResolvedStatuteReference]: return list(self.resolved_statute_references.values())
     def list_resolved_judgment_references(self) -> list[ResolvedJudgmentReference]: return list(self.resolved_judgment_references.values())
     def stats(self) -> dict[str, int]:
-        return {"courts": len(self.courts), "judgments": len(self.judgments), "versions": len(self.versions), "paragraphs": len(self.paragraphs), "chunks": len(self.chunks), "statute_references": len(self.statute_references), "judgment_references": len(self.judgment_references), "treatments": len(self.treatments), "resolved_statute_references": len(self.resolved_statute_references), "resolved_judgment_references": len(self.resolved_judgment_references), "embeddings": sum(len(c.embeddings) for c in self.chunks.values())}
+        return {"courts": len(self.courts), "judgments": len(self.judgments), "versions": len(self.versions), "paragraphs": len(self.paragraphs), "chunks": len(self.chunks), "statute_references": len(self.statute_references), "judgment_references": len(self.judgment_references), "treatments": len(self.treatments), "resolved_statute_references": len(self.resolved_statute_references), "resolved_judgment_references": len(self.resolved_judgment_references), "embeddings": sum(len(c.embeddings) for c in self.chunks.values()) + sum(len(index.keys) for index in self.packed_vectors.values())}
 
 
 CASE_RECORD_SCHEMA = """
@@ -80,7 +85,7 @@ class SqliteCaseLawRepository(InMemoryCaseLawRepository):
         super().__init__()
         path.parent.mkdir(parents=True, exist_ok=True)
         self.connection = sqlite3.connect(path, check_same_thread=False)
-        self.connection.executescript(CASE_RECORD_SCHEMA)
+        prepare_schema(self.connection, "case_law_records", CASE_RECORD_SCHEMA)
         self._load()
 
     def _load(self) -> None:
@@ -102,6 +107,7 @@ class SqliteCaseLawRepository(InMemoryCaseLawRepository):
             }[kind]
             key = getattr(item, {"court": "court_id", "judgment": "judgment_id", "judgment_version": "version_id", "judgment_paragraph": "paragraph_id", "judgment_chunk": "chunk_id", "judgment_statute_ref": "reference_id", "judgment_reference": "reference_id", "judgment_treatment": "treatment_id", "resolved_statute_ref": "reference_id", "resolved_judgment_ref": "reference_id"}[kind])
             target[key] = item
+        self.packed_vectors = load_packed_vectors(self.connection, "judgments")
 
     def _write(self, kind: str, value: object, record_id: object) -> None:
         self.connection.execute("INSERT OR REPLACE INTO case_law_records VALUES (?, ?, ?)", (kind, str(record_id), value.model_dump_json()))  # type: ignore[attr-defined]

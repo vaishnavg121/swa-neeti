@@ -1,0 +1,221 @@
+{
+  "version": "1",
+  "url": "https://github.com/vaishnavg121/swa-neeti/releases/download/corpus-v1/corpus-v1.sqlite3.xz",
+  "archive": {
+    "sha256": "cb94d55e07d563e23eef0aaeb79b4dad3098b31cbfd684dd6a223bbe2f6d8829",
+    "bytes": 17984736
+  },
+  "file": {
+    "sha256": "5800080893522eb4ac034fa16c506588c77c3252e0e1b17f621cd0d95d0d2e2a",
+    "bytes": 46714880
+  },
+  "embedding": {
+    "profile": "bge-m3-local-v1",
+    "model": "BAAI/bge-m3",
+    "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+    "pooling": "first token",
+    "normalised": true,
+    "instruction": null,
+    "stored_as": "16-bit floats"
+  },
+  "counts": {
+    "chunk": 7119,
+    "court": 1,
+    "document": 8,
+    "judgment": 20,
+    "judgment_chunk": 1194,
+    "judgment_paragraph": 2855,
+    "judgment_reference": 257,
+    "judgment_statute_ref": 110,
+    "judgment_version": 20,
+    "node": 7293,
+    "resolved_judgment_ref": 257,
+    "resolved_statute_ref": 110,
+    "source": 2,
+    "version": 8
+  },
+  "vectors": [
+    {
+      "collection": "judgments",
+      "profile": "bge-m3-local-v1",
+      "dimension": 1024,
+      "count": 1194
+    },
+    {
+      "collection": "statutes",
+      "profile": "bge-m3-local-v1",
+      "dimension": 1024,
+      "count": 7119
+    }
+  ],
+  "sources": [
+    {
+      "title": "Association for Democratic Reforms v. Union of India",
+      "version": "2024 INSC 113",
+      "url": "https://api.sci.gov.in/supremecourt/2017/27935/27935_2017_1_1501_50573_Judgement_15-Feb-2024.pdf",
+      "source_sha256": "82bcf4466632b6d1e177335874b2c4b5c35c28b967aecd973ab70372e6901c54"
+    },
+    {
+      "title": "Central Bureau of Investigation v. Baljeet Singh",
+      "version": "2026 INSC 221",
+      "url": "https://api.sci.gov.in/supremecourt/2024/48510/48510_2024_12_1501_69150_Judgement_10-Mar-2026.pdf",
+      "source_sha256": "d6ff5c80e0ad74a5056dd19641a3eb1ed080ce3f72e2878654e7493619252ef6"
+    },
+    {
+      "title": "Chandrabhan Sudam Sanap v. State of Maharashtra",
+      "version": "2025 INSC 116",
+      "url": "https://api.sci.gov.in/supremecourt/2019/13316/13316_2019_1_1501_58853_Judgement_28-Jan-2025.pdf",
+      "source_sha256": "187bfd9e00f239529f1bfa088fd5415331f46893713b7af5794e049bebaa2855"
+    },
+    {
+      "title": "Chief Manager, Central Bank of India v. Ad Bureau Advertising Pvt. Ltd.",
+      "version": "2025 INSC 288",
+      "url": "https://api.sci.gov.in/supremecourt/2023/43618/43618_2023_12_1501_59859_Judgement_28-Feb-2025.pdf",
+      "source_sha256": "decc5b9d779df8a4c62459341cfed94039d768075266d10948fc3f4be1ef5e9f"
+    },
+    {
+      "title": "Ganeshkumar Rajeshwarrao Selukar v. Mahendra Bhaskar Limaye",
+      "version": "2025 INSC 752",
+      "url": "https://api.sci.gov.in/supremecourt/2023/45299/45299_2023_7_1501_61892_Judgement_21-May-2025.pdf",
+      "source_sha256": "c49668b8b3928ab079fd385e8b162bfa3b4e2fa8548cd76837e2fbf89e228f94"
+    },
+    {
+      "title": "Imran Pratapgadhi v. State of Gujarat",
+      "version": "2025 INSC 410",
+      "url": "https://api.sci.gov.in/supremecourt/2025/3511/3511_2025_4_1501_60508_Judgement_28-Mar-2025.pdf",
+      "source_sha256": "896f08f97519248a7f004350d43b72ffc296144e817c0be8b0365bd28f0d5a58"
+    },
+    {
+      "title": "Karikho Kri v. Nuney Tayang",
+      "version": "2024 INSC 289",
+      "url": "https://api.sci.gov.in/supremecourt/2023/28692/28692_2023_5_1505_52108_Judgement_09-Apr-2024.pdf",
+      "source_sha256": "d4e03913dcabf0641dea8a74b3e2101f9d689cbf4f2ee2bf6e03b466062e4595"
+    },
+    {
+      "title": "Kunti v. State of Uttar Pradesh",
+      "version": "2023-05-03",
+      "url": "https://api.sci.gov.in/supremecourt/2019/43357/43357_2019_8_1502_44297_Judgement_03-May-2023.pdf",
+      "source_sha256": "b5496703d41aba23693199024cadefd57a0a63ecbcc1a2694ea6b99a6ffd34b2"
+    },
+    {
+      "title": "M. N. G. Bharateesh Reddy v. Ramesh Ranganathan",
+      "version": "2022-08-18",
+      "url": "https://api.sci.gov.in/supremecourt/2019/34821/34821_2019_3_19_37392_Judgement_18-Aug-2022.pdf",
+      "source_sha256": "6b0a7c910df03129cd95353f1d1a585297f1558b64622738f6eec2699ee403e8"
+    },
+    {
+      "title": "Manish Kumar v. Union of India",
+      "version": "2021-01-19",
+      "url": "https://api.sci.gov.in/supremecourt/2020/583/583_2020_33_1501_25559_Judgement_19-Jan-2021.pdf",
+      "source_sha256": "003da3680a2886f78c75c691f6191dfe7f2ee17679fd5ad929228bf5c4d4007d"
+    },
+    {
+      "title": "My Preferred Transformation & Hospitality Pvt. Ltd. v. Faridabad Implements Pvt. Ltd.",
+      "version": "2025 INSC 56",
+      "url": "https://api.sci.gov.in/supremecourt/2024/15925/15925_2024_12_1502_58501_Judgement_10-Jan-2025.pdf",
+      "source_sha256": "c8319113cf56e1b47b077ce64346bc6c01ebcd16700ea54d5e6d626433a19ec5"
+    },
+    {
+      "title": "Naresh Kumar v. State of Karnataka",
+      "version": "2024 INSC 196",
+      "url": "https://api.sci.gov.in/supremecourt/2021/4472/4472_2021_17_1501_51384_Judgement_12-Mar-2024.pdf",
+      "source_sha256": "7222ca032bb220b891fcc1d0cb7b3b0219fcfa15143af001ac93318952f1a145"
+    },
+    {
+      "title": "Paramjeet Singh v. State of Himachal Pradesh",
+      "version": "2025 INSC 1118",
+      "url": "https://api.sci.gov.in/supremecourt/2024/7052/7052_2024_5_1501_64216_Judgement_15-Sep-2025.pdf",
+      "source_sha256": "0e8e1257efeddb76358080d14a74987f296bc1efcadf518b228b50d5ac50014e"
+    },
+    {
+      "title": "Rahul v. Kailashchandra",
+      "version": "2025-08-21",
+      "url": "https://api.sci.gov.in/supremecourt/2024/51779/51779_2024_9_8_63610_FinalOrder_21-Aug-2025.pdf",
+      "source_sha256": "3252e56805347161240f68e3fc0162f32d6e7e69167657c4ff3aa433524fad6b"
+    },
+    {
+      "title": "Rikhab Birani v. State of Uttar Pradesh",
+      "version": "2025 INSC 512",
+      "url": "https://api.sci.gov.in/supremecourt/2024/27905/27905_2024_1_15_61045_Judgement_16-Apr-2025.pdf",
+      "source_sha256": "956de8610d8bfaff1d232370a3fd804ddb35cae254562ea53c8716f4aa53eede"
+    },
+    {
+      "title": "Shivamma v. Karnataka Housing Board",
+      "version": "2025 INSC 1104",
+      "url": "https://api.sci.gov.in/supremecourt/2017/19303/19303_2017_8_1502_64231_Judgement_12-Sep-2025.pdf",
+      "source_sha256": "efba8c41ae40b4d2986a78d6c5653512dfb285804ffc943da29134f9ae9d053c"
+    },
+    {
+      "title": "State of Karnataka v. T. Naseer",
+      "version": "2023 INSC 988",
+      "url": "https://api.sci.gov.in/supremecourt/2022/19800/19800_2022_11_1504_48074_Judgement_06-Nov-2023.pdf",
+      "source_sha256": "4a7dbbb56b3941db6b5fec54a08d11efa6c266f73c9a3f34ff08ed58c0a9f5fd"
+    },
+    {
+      "title": "Sundar v. State by Inspector of Police",
+      "version": "2023-03-21",
+      "url": "https://api.sci.gov.in/supremecourt/2013/5938/5938_2013_1_1501_43113_Judgement_21-Mar-2023.pdf",
+      "source_sha256": "da844b0ba447cdb1a487da8e9a0f1fb803b4b4410ec7f3e88702987e5e20aaf8"
+    },
+    {
+      "title": "Sushil Sethi v. State of Arunachal Pradesh",
+      "version": "2020-01-31",
+      "url": "https://api.sci.gov.in/supremecourt/2018/44017/44017_2018_8_1502_20105_Judgement_31-Jan-2020.pdf",
+      "source_sha256": "5885f5c1b0c48db0e36223c89f69a007d2641f011f295dadd1f42851d83048b4"
+    },
+    {
+      "title": "The Bharatiya Nagarik Suraksha Sanhita, 2023",
+      "version": "India Code official text",
+      "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20099/1/A202346.pdf",
+      "source_sha256": "54b27a4f2786dc5867c2cc23391e8359b3b29125684119acbc652d1630a716d6"
+    },
+    {
+      "title": "The Bharatiya Nyaya Sanhita, 2023",
+      "version": "India Code official PDF fetched 2026-08-27",
+      "url": "https://www.indiacode.nic.in/bitstream/123456789/20062/1/a202345.pdf",
+      "source_sha256": "ff92dcc72778944011807644b6033b1140ddbe6d7e9f82ac32fd419dae03aa86"
+    },
+    {
+      "title": "The Bharatiya Sakshya Adhiniyam, 2023",
+      "version": "India Code official text",
+      "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/20063/1/aa202347.pdf",
+      "source_sha256": "993882ad0ae7ded6ae8087351edd61caeb6faa1a2d6c8fff8c269a9cf149b9ac"
+    },
+    {
+      "title": "The Constitution of India",
+      "version": "Official text as on 1 May 2024",
+      "url": "https://www.legislative.gov.in/static/uploads/2025/08/cb1b190ea633a1746368ed1fac35fb30.pdf",
+      "source_sha256": "fe8d68a980c1a28e3ff53331b67c6e915c0f1d3f355d05ec6eeeb2a4f5abf82a"
+    },
+    {
+      "title": "The Consumer Protection Act, 2019",
+      "version": "India Code official text",
+      "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/15256/1/eng201935.pdf",
+      "source_sha256": "414fb1edd9b0f7fbc2839ad92fb2b29ebfa3b557e70e928ab4a535802199e3e7"
+    },
+    {
+      "title": "The Indian Contract Act, 1872",
+      "version": "India Code official PDF fetched 2026-08-27",
+      "url": "https://www.indiacode.nic.in/bitstream/123456789/2187/2/A187209.pdf",
+      "source_sha256": "d756d45a58c4cd8440e70a0189ea1fda9d7c5dfcdd6ef31a5f2ecd9cb209c59d"
+    },
+    {
+      "title": "The Information Technology Act, 2000",
+      "version": "India Code updated official text",
+      "url": "https://www.indiacode.nic.in/bitstream/123456789/13116/1/it_act_2000_updated.pdf",
+      "source_sha256": "e71725fa32e892f887308816046c42275fc855b5cbb4ee1063cdbd518f165140"
+    },
+    {
+      "title": "The Limitation Act, 1963",
+      "version": "India Code official text",
+      "url": "https://www.indiacode.nic.in/indiacode/bitstream/123456789/1565/5/A1963-36.pdf",
+      "source_sha256": "1ad1f2964881272f5ae8769b238ea6ee2bb3e126edbae39dd6bb00794d9f2d82"
+    },
+    {
+      "title": "V. Ganesan v. State",
+      "version": "2026 INSC 265",
+      "url": "https://api.sci.gov.in/supremecourt/2023/26019/26019_2023_14_1503_69460_Judgement_19-Mar-2026.pdf",
+      "source_sha256": "77131fbfef0383ecd5d311bb906d1876db462c0a5f780cc97b22fc156b0dd9f2"
+    }
+  ]
+}

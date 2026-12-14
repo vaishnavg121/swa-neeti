@@ -65,6 +65,7 @@ class NvidiaEmbeddingProvider(EmbeddingProvider):
 class BGEM3EmbeddingProvider(EmbeddingProvider):
     """Local BGE-M3 dense embedding provider for RTX 4060 / CPU."""
     model = "BAAI/bge-m3"
+    revision = "5617a9f61b028005a4858fdac845db406aefb181"
     provider = "local"
     profile_id = "bge-m3-local-v1"
     _model: Optional[Any] = None
@@ -89,8 +90,8 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
         else:
             self._device = torch.device("cpu")
             torch_dtype = torch.float32
-        self._tokenizer = AutoTokenizer.from_pretrained(self.model)
-        self._model = AutoModel.from_pretrained(self.model, torch_dtype=torch_dtype).to(self._device)
+        self._tokenizer = AutoTokenizer.from_pretrained(self.model, revision=self.revision)
+        self._model = AutoModel.from_pretrained(self.model, revision=self.revision, torch_dtype=torch_dtype).to(self._device)
         self._model.eval()
 
     async def embed_texts(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
@@ -129,14 +130,10 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
                 dense_vec = F.normalize(dense_vec, p=2, dim=1)
                 vectors = dense_vec.cpu().float().tolist()
         except torch.cuda.OutOfMemoryError as e:
-            if self._device.type == "cuda" and self.batch_size > 1:
+            if len(texts) > 1:
                 torch.cuda.empty_cache()
-                old_batch_size = self.batch_size
-                self.batch_size = max(1, self.batch_size // 2)
-                try:
-                    return self._embed_batch_sync(texts)
-                finally:
-                    self.batch_size = old_batch_size
+                half = len(texts) // 2
+                return self._embed_batch_sync(texts[:half]) + self._embed_batch_sync(texts[half:])
             raise LLMProviderError(f"CUDA OOM during BGE-M3 embedding: {e}") from e
 
         if len(vectors) != len(texts) or len({len(v) for v in vectors}) != 1:
@@ -152,6 +149,58 @@ class BGEM3EmbeddingProvider(EmbeddingProvider):
             dimension=resolved,
             configuration_version=self._config_version
         )
+
+
+class CloudflareBGEM3EmbeddingProvider(EmbeddingProvider):
+    """The same BGE-M3 model, hosted by Cloudflare, for servers too small to run it.
+
+    It shares the local model's profile, so it searches the same stored vectors. Use it only
+    after ``python -m app.legal.retrieval_check --embeddings cloudflare`` reports it compatible.
+    """
+    model = BGEM3EmbeddingProvider.model
+    provider = "cloudflare"
+    profile_id = BGEM3EmbeddingProvider.profile_id
+    dimension = 1024
+    BATCH = 32
+    MAX_CHARACTERS = 24_000  # about the 8,192 tokens the local model reads
+
+    def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
+        if not settings.cloudflare_account_id or not settings.cloudflare_api_token:
+            raise LLMProviderError("CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN are not configured.")
+        self._client = httpx.AsyncClient(base_url=cloudflare_base_url(settings), timeout=15, transport=transport,
+                                         headers={"Authorization": f"Bearer {settings.cloudflare_api_token.get_secret_value()}"})
+
+    async def embed_texts(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
+        vectors: list[list[float]] = []
+        for start in range(0, len(texts), self.BATCH):
+            vectors += await self._embed([text[:self.MAX_CHARACTERS] for text in texts[start:start + self.BATCH]])
+        return vectors
+
+    async def _embed(self, batch: list[str]) -> list[list[float]]:
+        for attempt in range(3):
+            try:
+                response = await self._client.post("embeddings", json={"model": "@cf/baai/bge-m3", "input": batch})
+                response.raise_for_status()
+                vectors = [item["embedding"] for item in sorted(response.json()["data"], key=lambda item: item["index"])]
+                if len(vectors) != len(batch) or any(len(vector) != self.dimension for vector in vectors):
+                    raise LLMProviderError("The embedding service returned vectors of an unexpected shape.")
+                return [_normalised(vector) for vector in vectors]
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                refused = isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code < 500 and exc.response.status_code != 429
+                if attempt == 2 or refused:
+                    raise LLMProviderError("The embedding service is not available.") from exc
+                await asyncio.sleep(0.5 * 2 ** attempt)
+            except (KeyError, TypeError, ValueError) as exc:
+                raise LLMProviderError("The embedding service returned an unusable response.") from exc
+
+
+def _normalised(vector: list[float]) -> list[float]:
+    length = math.sqrt(sum(value * value for value in vector)) or 1.0
+    return [value / length for value in vector]
+
+
+def cloudflare_base_url(settings: Settings) -> str:
+    return f"https://api.cloudflare.com/client/v4/accounts/{settings.cloudflare_account_id}/ai/v1/"
 
 
 def local_bge_m3_available() -> bool:
@@ -180,4 +229,6 @@ def create_embedding_provider(settings: Settings) -> EmbeddingProvider | None:
         return DeterministicEmbeddingProvider()
     if settings.legal_embedding_profile == "bge-m3":
         return BGEM3EmbeddingProvider()
+    if settings.legal_embedding_profile == "cloudflare":
+        return CloudflareBGEM3EmbeddingProvider(settings)
     raise LLMProviderError(f"Unknown legal embedding profile: {settings.legal_embedding_profile}")

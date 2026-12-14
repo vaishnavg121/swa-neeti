@@ -120,6 +120,7 @@ http.createServer(async (request, response) => {
     users.delete(user.email || `+${user.phone}`);
     return send(200, {});
   }
+  if (path.startsWith('/storage/v1/bucket/')) return send(200, { id: path.split('/').pop(), public: false });
   if (path.startsWith('/storage/v1/object/')) {
     const key = path.replace('/storage/v1/object/', '').replace(/^authenticated\//, '');
     if (request.method === 'POST') { files.set(key, { type: request.headers['content-type'], body: raw }); return send(200, {}); }

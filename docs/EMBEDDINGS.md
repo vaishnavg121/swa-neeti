@@ -4,10 +4,11 @@ M5 stores vectors by an explicit profile identity. `deterministic-v1` uses `dete
 
 Each stored record includes provider, model, dimension, profile ID, configuration version, vector, and creation time. Retrieval reads only the selected profile. A missing NVIDIA profile produces an explicit dense-retrieval warning and never falls back to deterministic vectors. Embedding jobs skip records already present in the exact profile, so interrupted runs resume from missing chunks.
 
-Current durable coverage:
-- deterministic-v1: 7,417/7,417 chunks (100%, 64 dimensions)
-- bge-m3-local-v1: 7,417/7,417 chunks (100%, 1024 dimensions)
-- nvidia-nemotron-3-embed-1b-v1: 0/7,417 (endpoint unavailable; implementation preserved for future comparison)
+The released corpus holds `bge-m3-local-v1` vectors only, for every passage.
+
+## Hosted BGE-M3
+
+`LEGAL_EMBEDDING_PROFILE=cloudflare` sends each question to `@cf/baai/bge-m3` on Cloudflare Workers AI, because a free server has too little memory for the model. It is the same model with the same pooling and normalisation, so it uses the same profile. Before it is trusted, `python -m app.legal.retrieval_check` compares its vectors and search results with the local model. If the service cannot be reached, search continues with keywords only and the trace says so.
 
 ## BGE-M3 local provider
 

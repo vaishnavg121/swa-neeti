@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import re
 import time
+from functools import lru_cache
+from sys import intern
 from uuid import UUID
 
 from app.legal.case_law import (
@@ -11,14 +13,18 @@ from app.legal.case_law import (
 )
 from app.legal.case_repositories import CaseLawRepository
 from app.legal.embeddings import EmbeddingProvider
-from app.legal.vector_index import vector_index
+from app.legal.vector_index import corpus_index
 from app.legal.models import StoredEmbedding
-from app.legal.trace import RetrievalTrace, TraceCandidate, choose_candidates
+from app.legal.trace import SEMANTIC_UNAVAILABLE, RetrievalTrace, TraceCandidate, choose_candidates
+from app.providers.base import LLMProviderError
 
 
-def _tokens(text: str) -> set[str]:
-    stop = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "v", "vs", "versus"}
-    return {token for token in re.findall(r"[a-z0-9]+", text.casefold()) if len(token) > 1 and token not in stop}
+_STOP = {"a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have", "in", "is", "it", "of", "on", "or", "that", "the", "this", "to", "was", "were", "with", "v", "vs", "versus"}
+
+
+@lru_cache(maxsize=4096)  # every search reads every passage, and passages do not change
+def _tokens(text: str) -> frozenset[str]:
+    return frozenset(intern(token) for token in re.findall(r"[a-z0-9]+", text.casefold()) if len(token) > 1 and token not in _STOP)
 
 
 def _normalise_identity(text: str) -> str:
@@ -70,18 +76,17 @@ class CaseLawRetrievalService:
         
         query_identity = _normalise_identity(" ".join(filter(None, [query.query_text, query.case_name, query.citation])))
         query_tokens = _tokens(query.query_text)
-        query_vector: list[float] | None = None
-        profile: str | None = None
+        dense_scores: dict | None = None
+        semantic_failed = False
         if self.embedding_provider:
             profile = self.embedding_provider.profile_id
-            if any(profile in chunk.embeddings for chunk in chunks):
-                query_vector = (await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0]
-        dense_scores: dict | None = None
-        if query_vector is not None and profile:
-            all_chunks = self.repository.list_chunks()
-            embedded = [c for c in all_chunks if profile in c.embeddings]
-            index = vector_index(self.repository, profile, len(query_vector), lambda: ((c.chunk_id, c.embeddings[profile].vector) for c in embedded), len(embedded))
-            dense_scores = index.scores(query_vector)
+            stored = [c for c in self.repository.list_chunks() if profile in c.embeddings]
+            index = corpus_index(self.repository, profile, self.embedding_provider.dimension, lambda: ((c.chunk_id, c.embeddings[profile].vector) for c in stored), len(stored))
+            if index and any(chunk.chunk_id in index.rows for chunk in chunks):
+                try:
+                    dense_scores = index.scores((await self.embedding_provider.embed_texts([query.query_text], input_type="query"))[0])
+                except LLMProviderError:  # a hosted service can be down; keyword search still answers
+                    dense_scores, semantic_failed = {}, True
         scored: list[tuple[float, JudgmentChunk, dict[str, float]]] = []
         for chunk in chunks:
             name_identity = _normalise_identity(chunk.case_name)
@@ -124,8 +129,8 @@ class CaseLawRetrievalService:
                 provenance={"judgment_id": chunk.judgment_id, "version_id": str(chunk.version_id), "chunk_id": str(chunk.chunk_id), "paragraph_ids": ",".join(str(value) for value in chunk.paragraph_ids), "source_url": chunk.source_url},
                 relevance_signals=signals, warnings=warnings,
             ))
-        warnings: list[str] = []
-        if self.embedding_provider and not any(self.embedding_provider.profile_id in c.embeddings for c in chunks):
+        warnings: list[str] = [SEMANTIC_UNAVAILABLE] if semantic_failed else []
+        if self.embedding_provider and dense_scores is None:
             warnings.append(f"Dense case-law retrieval unavailable: profile {self.embedding_provider.profile_id} has no judgment vectors; exact and lexical retrieval remained active.")
         trace = self._trace(query, query_tokens, scored, len(chunks), warnings, {item.chunk_id for item in results}, started)
         if not results:

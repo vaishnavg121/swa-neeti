@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from enum import Enum
 from uuid import UUID, uuid4
@@ -226,7 +227,8 @@ class IngestionRun(BaseModel):
     stats: dict[str, int] = Field(default_factory=dict)
 
 
-class ChunkProvenance(BaseModel):
+@dataclass(slots=True)
+class ChunkProvenance:
     chunk: LegalChunk
     node: LegalNode
     version: LegalDocumentVersion

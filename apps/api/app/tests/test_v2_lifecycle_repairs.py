@@ -109,6 +109,17 @@ async def test_orphaned_running_row_is_interrupted_not_ready(service):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("grace,status", [(5, "COMPLETED"), (0, "INTERRUPTED")])
+async def test_a_server_that_stops_finishes_or_records_running_analyses(service, grace, status):
+    state = await service.create(DEPOSIT)
+    await service.start_analysis(state.case_id)
+    await asyncio.sleep(0)
+    await service.jobs.shutdown(grace)
+    assert service.repository.get_latest_analysis_run(state.case_id).status == status
+    assert (await service.analyze(state.case_id)).run.status == "COMPLETED"  # and it can be run again
+
+
+@pytest.mark.asyncio
 async def test_failed_intake_is_failed_not_ready():
     reset_job_manager()
     conn = sqlite3.connect(":memory:", check_same_thread=False)
@@ -377,15 +388,6 @@ def test_evidence_repository_accepts_writes_from_another_thread(tmp_path):
     thread.start()
     thread.join()
     assert errors == []
-
-
-def test_limitation_schedule_articles_are_not_labelled_sections():
-    from app.legal.retrieval import _is_limitation_schedule_article
-
-    assert _is_limitation_schedule_article("107", "Explanation.-A hereditary office is possessed", None)
-    assert _is_limitation_schedule_article("65", "(c) where the suit is by a purchaser", None)
-    assert _is_limitation_schedule_article("19", "For money payable for money lent. Three years. When the loan is made.", None)
-    assert not _is_limitation_schedule_article("14", "(2) In computing the period of limitation for any application", None)
 
 
 def test_uploaded_document_text_reaches_analysis_prompts_but_not_intake():

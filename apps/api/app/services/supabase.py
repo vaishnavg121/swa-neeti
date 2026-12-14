@@ -18,6 +18,7 @@ class StorageError(RuntimeError):
 class DocumentStorage(Protocol):
     """Original files as uploaded. Paths always start with the owner and the case."""
 
+    async def prepare(self) -> None: ...
     async def save(self, owner: str, case_id: UUID, document_id: UUID, content: bytes, media_type: str) -> None: ...
     async def read(self, owner: str, case_id: UUID, document_id: UUID) -> bytes | None: ...
     async def delete(self, owner: str, case_id: UUID, document_ids: list[UUID]) -> None: ...
@@ -26,6 +27,9 @@ class DocumentStorage(Protocol):
 class LocalDocumentStorage:
     def __init__(self, root: Path):
         self.root = root
+
+    async def prepare(self) -> None:
+        """Folders are made when a file is saved."""
 
     def _path(self, owner: str, case_id: UUID, document_id: UUID) -> Path:
         return self.root / owner / str(case_id) / str(document_id)
@@ -60,6 +64,7 @@ class SupabaseDocumentStorage:
 
     def __init__(self, settings: Settings, transport: httpx.AsyncBaseTransport | None = None):
         self.bucket = settings.document_bucket
+        self.max_bytes = settings.max_upload_mb * 1024 * 1024
         self.base = f"{settings.supabase_url.rstrip('/')}/storage/v1"
         self.client = httpx.AsyncClient(headers=_headers(settings), timeout=60, transport=transport)
 
@@ -71,6 +76,18 @@ class SupabaseDocumentStorage:
             return await self.client.request(method, f"{self.base}/{path}", **options)
         except httpx.HTTPError as exc:
             raise StorageError("The document store could not be reached.") from exc
+
+    async def prepare(self) -> None:
+        """Create the bucket if it is missing, and refuse one that anybody on the internet can read."""
+        response = await self._send("GET", f"bucket/{self.bucket}")
+        if response.status_code in (400, 404):
+            response = await self._send("POST", "bucket", json={"id": self.bucket, "name": self.bucket, "public": False, "file_size_limit": self.max_bytes})
+            if response.status_code < 300:
+                return
+        if response.status_code >= 300:
+            raise StorageError(f"The document store answered with status {response.status_code}.")
+        if response.json().get("public"):
+            raise RuntimeError(f"The storage bucket '{self.bucket}' is public. Make it private in Supabase before starting the server.")
 
     async def save(self, owner: str, case_id: UUID, document_id: UUID, content: bytes, media_type: str) -> None:
         response = await self._send("POST", f"object/{self.bucket}/{quote(self._path(owner, case_id, document_id))}", content=content,

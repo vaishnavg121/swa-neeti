@@ -45,7 +45,7 @@ async def document(document_id: str) -> dict[str, object]:
 async def chunk(chunk_id: UUID) -> dict[str, object]:
     item = repository.get_chunk_provenance(chunk_id)
     if not item: raise HTTPException(404, "Legal chunk not found.")
-    return item.model_dump(mode="json")
+    return {name: getattr(item, name).model_dump(mode="json") for name in ("chunk", "node", "version", "document", "source")}
 
 
 @router.post("/search", response_model=LegalRetrievalPacket)

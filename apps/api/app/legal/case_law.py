@@ -512,6 +512,8 @@ _LEGAL_DOMAIN_TOKENS = {
     "constitution", "fundamental", "rights", "directive", "principles", "policy",
     "parliament", "legislature", "executive", "judiciary", "supreme", "high",
     "district", "tribunal", "commission", "authority", "board", "council",
+    "law", "legal", "right", "proof", "burden", "doubt", "circumstantial", "admissible", "admissibility", "certificate",
+    "offence", "fir", "police", "accused", "bail", "complaint", "complainant", "quash", "quashing", "freedom", "liberty", "jurisdiction", "acknowledgment",
 }
 
 

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     analysis_deadline_seconds: float = 600.0
     role_deadline_seconds: float = 150.0
     max_parallel_model_calls: int = 3
+    # Cloudflare Workers AI: hosted BGE-M3, and language models that may serve the public.
+    cloudflare_account_id: str | None = None
+    cloudflare_api_token: SecretStr | None = None
 
     # "local" is one person on their own machine. "production" refuses to start without
     # sign-in, a hosted database and an explicit list of allowed web origins.
@@ -55,13 +58,15 @@ class Settings(BaseSettings):
     messages_per_user_per_day: int = 0
     uploads_per_user_per_day: int = 0
     max_running_analyses: int = 0
+    # How long a server that is told to stop waits for running analyses to finish.
+    shutdown_grace_seconds: float = 0
 
     # Case data (cases, evidence, analysis runs). Resolves to <repo>/.swaneeti_data by default.
     swaneeti_data_dir: Path = Field(default_factory=lambda: REPOSITORY_ROOT / ".swaneeti_data")
     # Public legal corpus (statutes + judgments). Read-only at runtime.
-    swaneeti_corpus_path: Path = Field(default_factory=lambda: REPOSITORY_ROOT / "data" / "legal" / "corpus.sqlite3")
+    swaneeti_corpus_path: Path = Field(default_factory=lambda: REPOSITORY_ROOT / "data" / "legal" / "corpus-v1.sqlite3")
 
-    @field_validator("supabase_url", "supabase_secret_key", "database_url", "swaneeti_cors_origins", mode="before")
+    @field_validator("supabase_url", "supabase_secret_key", "database_url", "swaneeti_cors_origins", "cloudflare_account_id", "cloudflare_api_token", mode="before")
     @classmethod
     def blank_is_unset(cls, value):
         """Pasted values often carry spaces, and Windows cannot hold an empty variable."""
