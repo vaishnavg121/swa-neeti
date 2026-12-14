@@ -480,3 +480,8 @@ class CaseState(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
+    @property
+    def current_facts(self) -> list[MaterialFact]:
+        """The user's statements that still stand; corrected ones are history, not facts."""
+        return [fact for fact in self.established_facts if fact.status != FactStatus.SUPERSEDED]
+

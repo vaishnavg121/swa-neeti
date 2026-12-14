@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
+from app.legal.fact_links import link_facts
 from app.domain.models import (
     ArgumentAssessment, ArgumentPair, ArgumentSide, AuthoritySupport, BalancedIssueAssessment,
     CaseState, CaseTurnScenario, Contradiction, ContradictionStatus, ContradictionType,
-    FactStatus, LegalArgument, MaterialFactAnalysis, Materiality, ResearchStatus,
+    LegalArgument, MaterialFactAnalysis, Materiality, ResearchStatus,
 )
 
 
@@ -53,19 +55,17 @@ class AdversarialReasoningService:
         return [support for support in analysis.authority_support if support.chunk_ids and all(item in known for item in support.chunk_ids)]
 
     @staticmethod
-    def _fact_ids(state: CaseState) -> list[str]:
-        return [fact.id for fact in state.established_facts]
-
-    @staticmethod
     def _issue_text(state: CaseState, issue_id: str) -> str:
         issue = next((item for item in state.legal_issues if item.id == issue_id), None)
         return issue.category if issue else "the preliminary issue"
 
     def _detect_contradictions(self, state: CaseState) -> list[Contradiction]:
         # Deliberately narrow lexical test: an unresolved gift/loan question is uncertainty, not conflict.
-        facts = state.established_facts + state.disputed_facts
-        loans = [fact for fact in facts if "loan" in fact.statement.lower()]
-        gifts = [fact for fact in facts if "gift" in fact.statement.lower()]
+        # One statement cannot contradict itself ("a loan rather than a gift"), and a denied gift is not a gift.
+        facts = state.current_facts + state.disputed_facts
+        denied = re.compile(r"\b(not|never|rather than|instead of|no)\b[^.]{0,20}\bgift")
+        gifts = [fact for fact in facts if "gift" in fact.statement.lower() and "loan" not in fact.statement.lower() and not denied.search(fact.statement.lower())]
+        loans = [fact for fact in facts if "loan" in fact.statement.lower() and "gift" not in fact.statement.lower()]
         if not loans or not gifts:
             return []
         return [Contradiction(
@@ -82,7 +82,7 @@ class AdversarialReasoningService:
             return
 
         state.legal_arguments.clear(); state.argument_pairs.clear(); state.argument_assessments.clear()
-        state.material_fact_analyses.clear(); state.case_turn_scenarios.clear(); state.balanced_assessments.clear()
+        state.material_fact_analyses.clear(); state.case_turn_scenarios.clear(); state.balanced_assessments.clear(); state.contradictions.clear()
         yield ReasoningActivity("argument_started", "Testing the current theory", "Constructing grounded primary and opposing interpretations from the same research packet.", {})
 
         for analysis in state.issue_analyses:
@@ -91,14 +91,15 @@ class AdversarialReasoningService:
                 continue
             issue_name = self._issue_text(state, analysis.issue_id)
             dependencies = list(dict.fromkeys(analysis.unresolved_facts + [item.question for item in state.missing_facts if analysis.issue_id in item.related_issue_ids]))
-            fact_ids = self._fact_ids(state)
+            recorded = state.current_facts + state.disputed_facts
+            helpful, harmful = link_facts(analysis.supporting_facts, recorded), link_facts(analysis.adverse_facts, recorded)
             primary = LegalArgument(id=f"argument-{analysis.issue_id}-primary", issue_id=analysis.issue_id, side=ArgumentSide.PRIMARY,
                 claim=f"The current account may support a {issue_name} theory, subject to the unresolved facts identified below.",
-                supporting_fact_ids=fact_ids, authority_support=supports, assumptions=[], unresolved_dependencies=dependencies,
+                supporting_fact_ids=helpful, adverse_fact_ids=harmful, authority_support=supports, assumptions=[], unresolved_dependencies=dependencies,
                 strength="conditional", warnings=["This is grounded preliminary analysis, not an outcome prediction."])
             opposing = LegalArgument(id=f"argument-{analysis.issue_id}-opposing", issue_id=analysis.issue_id, side=ArgumentSide.OPPOSING,
                 claim=f"The current facts do not yet establish every element relevant to the {issue_name} theory; the account may admit another interpretation.",
-                adverse_fact_ids=fact_ids, authority_support=supports, assumptions=[], unresolved_dependencies=dependencies,
+                supporting_fact_ids=harmful, adverse_fact_ids=helpful, authority_support=supports, assumptions=[], unresolved_dependencies=dependencies,
                 strength="conditional", warnings=["Reported evidence descriptions have not been treated as inspected evidence."])
             state.legal_arguments.extend([primary, opposing])
             state.argument_pairs.append(ArgumentPair(id=f"pair-{analysis.issue_id}", issue_id=analysis.issue_id, primary_argument_id=primary.id, opposing_argument_id=opposing.id))
@@ -128,7 +129,7 @@ class AdversarialReasoningService:
                     continue
                 relevant_args = [arg.id for arg in state.legal_arguments if arg.issue_id == analysis.issue_id]
                 item = MaterialFactAnalysis(id=f"material-{missing.id}", fact_ref=missing.id, issue_ids=[analysis.issue_id], description=missing.question,
-                    current_status=FactStatus.MISSING, materiality=missing.materiality, why_material=f"It may alter the preliminary {self._issue_text(state, analysis.issue_id)} analysis under retained authority.",
+                    current_status=missing.status, materiality=missing.materiality, why_material=f"It may alter the preliminary {self._issue_text(state, analysis.issue_id)} analysis under retained authority.",
                     authority_ids=ids, affects_arguments=relevant_args, potential_effect="May strengthen or weaken the competing conditional interpretations.")
                 state.material_fact_analyses.append(item)
                 yield ReasoningActivity("material_fact", "Material uncertainty identified", item.description, {"material_fact_id": item.id, "issue_id": analysis.issue_id})

@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.legal.factual_models import DerivedFactualState
 from app.domain.models import CaseState
+from app.legal.fact_links import link_facts
 from app.legal.evidence import CandidateFactualProposition, EvidenceRelation
 
 
@@ -267,7 +268,7 @@ class DocumentFactReconciler:
             if duplicate:
                 status = ReconciliationStatus.DUPLICATE; explanation = "Equivalent source content was already considered and is not independent corroboration."
             else:
-                for fact in state.established_facts + state.disputed_facts:
+                for fact in state.current_facts + state.disputed_facts:
                     if any(a in candidate.normalized_proposition.casefold() and b in fact.statement.casefold() or b in candidate.normalized_proposition.casefold() and a in fact.statement.casefold() for a, b in self.opposites):
                         status = ReconciliationStatus.CONTRADICTS_EXISTING_FACT; related.append(fact.id); explanation = "The candidate statement uses a directly conflicting characterization."
                     elif _overlap(candidate.normalized_proposition, fact.statement) >= 0.35:
@@ -307,7 +308,8 @@ class CaseReasoningGraphBuilder:
             graph.add_edge(ReasoningEdge(edge_id=_edge_id(source, relation, target, rule), source_node_id=source, target_node_id=target, edge_type=relation, case_id=state.case_id, provenance=provenance, metadata=metadata or {}))
 
         fact_nodes: dict[str, str] = {}
-        for fact in state.established_facts + state.disputed_facts:
+        recorded_facts = state.current_facts + state.disputed_facts
+        for fact in recorded_facts:
             fact_nodes[fact.id] = node(ReasoningNodeType.CASE_FACT, fact.id, "Case fact", SourceCategory.CASE, text=fact.statement, metadata={"status": fact.status.value, "origin": "user_intake"})
         missing_nodes = {item.id: node(ReasoningNodeType.MISSING_FACT, item.id, "Missing fact", SourceCategory.CASE, text=item.question, metadata={"materiality": item.materiality.value}) for item in state.missing_facts}
         issue_nodes = {item.id: node(ReasoningNodeType.ISSUE, item.id, item.category, SourceCategory.SYSTEM, text=item.explanation) for item in state.legal_issues}
@@ -381,7 +383,7 @@ class CaseReasoningGraphBuilder:
         for analysis in state.issue_analyses:
             issue_node = issue_nodes.get(analysis.issue_id)
             if not issue_node: continue
-            for fact_id in analysis.supporting_facts + analysis.adverse_facts:
+            for fact_id in link_facts(analysis.supporting_facts + analysis.adverse_facts, recorded_facts):
                 if fact_id in fact_nodes:
                     edge(fact_nodes[fact_id], ReasoningEdgeType.RAISES_ISSUE, issue_node, "issue_analysis", [analysis.issue_id, fact_id], "validated_fact_raises_issue", GraphConfidence.SUPPORTED)
             for support in analysis.authority_support:
@@ -405,7 +407,9 @@ class CaseReasoningGraphBuilder:
             if argument.issue_id in issue_nodes:
                 relation = ReasoningEdgeType.ARGUES_AGAINST if argument.side.value == "opposing" else ReasoningEdgeType.ARGUES_FOR
                 edge(argument_nodes[argument.id], relation, issue_nodes[argument.issue_id], "adversarial_reasoning", [argument.id, argument.issue_id], "argument_position")
-            for fact_id in argument.supporting_fact_ids + argument.adverse_fact_ids:
+            for fact_id in argument.adverse_fact_ids:
+                if fact_id in fact_nodes: edge(argument_nodes[argument.id], ReasoningEdgeType.CONTRADICTED_BY, fact_nodes[fact_id], "adversarial_reasoning", [argument.id, fact_id], "argument_factual_weakness", GraphConfidence.TENTATIVE)
+            for fact_id in argument.supporting_fact_ids:
                 if fact_id in fact_nodes: edge(argument_nodes[argument.id], ReasoningEdgeType.SUPPORTED_BY, fact_nodes[fact_id], "adversarial_reasoning", [argument.id, fact_id], "argument_factual_support", GraphConfidence.TENTATIVE)
             for support in argument.authority_support:
                 for authority_id in support.chunk_ids:

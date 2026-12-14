@@ -12,9 +12,11 @@ from fastapi.testclient import TestClient
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.api import routes
 from app.domain.db_v2 import apply_migrations
-from app.domain.models import FactStatus, FollowUpExchange
+from app.agent.adversarial import AdversarialReasoningService
+from app.domain.models import CaseState, FactStatus, FollowUpExchange, MaterialFact
 from app.domain.repositories_v2 import IdempotencyRepository, SqliteCanonicalCaseRepository
 from app.legal.evidence import DocumentUploadRequest
+from app.legal.fact_links import link_facts
 from app.legal.evidence_repositories import InMemoryEvidenceRepository, SqliteEvidenceRepository
 from app.legal.evidence_services import DocumentIngestionService
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, DocumentFactReconciler
@@ -280,3 +282,25 @@ async def test_candidate_facts_are_traceable_survive_a_restart_and_can_be_analys
     await service.delete(state.case_id)
     assert reopened.stats() == {"documents": 0, "versions": 0, "chunks": 0, "candidate_facts": 0, "fact_evidence_links": 0}
     reopened.close()
+
+
+# ---- facts used by the reasoning ------------------------------------------------------------------
+
+def _fact(identifier, statement, **extra):
+    return MaterialFact(id=identifier, statement=statement, source_text=statement, **extra)
+
+
+def test_facts_named_in_an_analysis_are_linked_only_when_they_match_the_record():
+    facts = [_fact("f1", "The parties agreed the friend would pay back the money in 6 months."), _fact("f2", "The friend has not returned the money yet.")]
+    assert link_facts(["The friend has not returned the money.", "f1"], facts) == ["f2", "f1"]
+    assert link_facts(["The borrower owns a house in Pune."], facts) == []
+
+
+def test_a_statement_never_contradicts_itself_and_corrected_statements_are_history():
+    state = CaseState(raw_intake="x" * 20, established_facts=[_fact("a", "The chat says the money was a loan rather than a gift."), _fact("b", "It was a loan.")])
+    service = AdversarialReasoningService()
+    assert service._detect_contradictions(state) == []
+    state.established_facts.append(_fact("c", "The friend says the money was a gift."))
+    assert service._detect_contradictions(state)[0].related_fact_ids == ["b", "c"]
+    state.established_facts[2].status = FactStatus.SUPERSEDED
+    assert service._detect_contradictions(state) == [] and [item.id for item in state.current_facts] == ["a", "b"]

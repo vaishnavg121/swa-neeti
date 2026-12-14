@@ -60,7 +60,7 @@ class LLMBasedResearchPlanner:
         self.provider = provider
 
     async def plan(self, state: CaseState) -> ResearchPlan:
-        facts_text = "\n".join(f"- {fact.statement}" for fact in state.established_facts)
+        facts_text = "\n".join(f"- {fact.statement}" for fact in state.current_facts)
         missing_text = "\n".join(f"- {fact.question} ({fact.materiality.value})" for fact in state.missing_facts)
         issues_text = "\n".join(f"- {issue.id}: {issue.category} — {issue.explanation}" for issue in state.legal_issues)
         jurisdiction = state.jurisdiction or "IN-CENTRAL"
@@ -139,7 +139,7 @@ class LLMBasedLegalAnalyst:
         packets: dict[str, tuple[str, str]] = dict(authority_texts or {})
         for chunk_id, item in authorities.items():
             packets.setdefault(chunk_id, (item.citation_label, item.exact_text))
-        facts_text = "\n".join(f"- {fact.statement}" + (" [disputed]" if fact.status.value == "disputed" else "") for fact in state.established_facts)
+        facts_text = "\n".join(f"- {fact.statement}" + (" [disputed]" if fact.status.value == "disputed" else "") for fact in state.current_facts)
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts)
         semaphore = asyncio.Semaphore(self.max_concurrency)
 
