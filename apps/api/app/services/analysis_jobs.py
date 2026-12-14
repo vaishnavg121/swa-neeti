@@ -33,6 +33,9 @@ class AnalysisJob:
     subscribers: list[asyncio.Queue] = field(default_factory=list)
     task: asyncio.Task | None = None
     done: bool = False
+    # Read-only conversation that happened while this run was working; merged into its results.
+    side_exchanges: list = field(default_factory=list)
+    side_authorities: list = field(default_factory=list)
 
     def publish(self, item: AgentStreamEvent | dict) -> None:
         payload = item.model_dump(mode="json") if isinstance(item, AgentStreamEvent) else item
@@ -114,6 +117,13 @@ class AnalysisJobManager:
         finally:
             if queue in job.subscribers:
                 job.subscribers.remove(queue)
+
+    async def cancel(self, case_id: UUID) -> None:
+        """Stop a case's run and wait for it to settle (used before the case is deleted)."""
+        job = self._jobs.pop(case_id, None)
+        if job and job.task and not job.task.done():
+            job.task.cancel()
+            await asyncio.gather(job.task, return_exceptions=True)
 
     async def shutdown(self) -> None:
         for job in list(self._jobs.values()):

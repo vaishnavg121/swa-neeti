@@ -14,6 +14,7 @@ from app.legal.embeddings import EmbeddingProvider
 from app.legal.vector_index import vector_index
 from app.legal.models import AuthorityClass, DocumentType, LegalChunk, StoredEmbedding
 from app.legal.repositories import CorpusCoverageService, LegalCorpusRepository
+from app.legal.trace import RetrievalTrace, TraceCandidate, choose_candidates
 
 
 class QueryCategory(str, Enum):
@@ -98,6 +99,7 @@ class LegalRetrievalPacket(BaseModel):
     results: list[LegalRetrievalResult]
     warnings: list[str] = Field(default_factory=list)
     diagnostics: RetrievalDiagnostics
+    trace: RetrievalTrace | None = None
 
 
 _STOP = {"the", "a", "an", "what", "are", "is", "of", "for", "to", "in", "and", "or", "does", "with", "from", "that", "may", "have", "after"}
@@ -264,6 +266,7 @@ class LegalRetrievalService:
         selected = [candidate for candidate in candidates.values() if candidate.chunk_id in rrf]
         for candidate in selected: candidate.rrf_score = rrf[candidate.chunk_id]
         ranked = await self.reranker.rerank(query, selected)
+        ranked_before_checks = ranked
         warnings: list[str] = []
         if self.embedding_provider and chunks and not embedded:
             warnings.append(f"Dense retrieval unavailable: no vectors exist in embedding profile '{self.embedding_provider.profile_id}'.")
@@ -289,18 +292,34 @@ class LegalRetrievalService:
             if not provenance: continue
             node = provenance.node; parent = getattr(self.repository, "nodes", {}).get(node.parent_node_id) if node.parent_node_id else None
             context = f"{parent.label}: {parent.heading}\n" if parent else ""
-            unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
-            is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
-            number = (unit or str(node.ordinal or '')).split('-', 1)[-1]
-            if not is_article and "limitation" in provenance.document.document_id.lower():
-                is_article = _is_limitation_schedule_article(number, candidate.exact_text, node.heading)
-            citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {number}"
-            clause = re.match(r"\((\d+[A-Z]?)\)", candidate.exact_text.strip())
-            if clause and f"({clause.group(1)})" not in citation:
-                citation += f"({clause.group(1)})"
+            citation = _citation_label(provenance, candidate.exact_text)
             item_warnings = ["Historical coverage is not complete for this version."] if provenance.version.historical_coverage.value in {"unknown", "current_only"} else []
             results.append(LegalRetrievalResult(rank=rank, citation_label=citation, document_id=candidate.document_id, legal_path=candidate.legal_path, exact_text=candidate.exact_text, context_text=context + candidate.retrieval_context, authority_class=candidate.authority_class, authority_rank=candidate.authority_rank, temporal_status=candidate.temporal_status, source_url=provenance.version.source_url, provenance={"source_id": provenance.source.source_id, "document_id": provenance.document.document_id, "version_id": str(provenance.version.version_id), "node_id": str(provenance.node.node_id), "chunk_id": str(provenance.chunk.chunk_id)}, relevance_features=candidate.ranking_features, warnings=item_warnings))
-        return LegalRetrievalPacket(query=query, interpreted_query=interpreted, filters_applied=filters, candidates_considered=len(candidates), results=results, warnings=warnings, diagnostics=RetrievalDiagnostics(classification=interpreted.category, exact_references=interpreted.exact_references, filters_applied=filters, lexical_candidate_count=len(lexical), dense_candidate_count=len(dense), fusion_candidate_count=len(selected), latency_ms=round((time.perf_counter() - started) * 1000, 2)))
+        latency_ms = round((time.perf_counter() - started) * 1000, 2)
+        trace = self._trace(query, interpreted, filters, warnings, len(candidates), ranked_before_checks, lexical, dense, {item.provenance["chunk_id"] for item in results}, latency_ms)
+        return LegalRetrievalPacket(query=query, trace=trace, interpreted_query=interpreted, filters_applied=filters, candidates_considered=len(candidates), results=results, warnings=warnings, diagnostics=RetrievalDiagnostics(classification=interpreted.category, exact_references=interpreted.exact_references, filters_applied=filters, lexical_candidate_count=len(lexical), dense_candidate_count=len(dense), fusion_candidate_count=len(selected), latency_ms=latency_ms))
+
+    def _trace(self, query, interpreted, filters, warnings, searched, ranked, lexical, dense, retained: set[str], latency_ms: float) -> RetrievalTrace:
+        keyword_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(lexical, 1)}
+        semantic_rank = {chunk_id: rank for rank, (chunk_id, _) in enumerate(dense, 1)}
+        final_rank = {item.chunk_id: rank for rank, item in enumerate(ranked, 1)}
+        by_id = {item.chunk_id: item for item in ranked}
+        rows: list[TraceCandidate] = []
+        for chunk_id in choose_candidates(list(final_rank), list(keyword_rank), list(semantic_rank)):
+            candidate, provenance = by_id.get(chunk_id), self.repository.get_chunk_provenance(chunk_id)
+            if not candidate or not provenance:
+                continue
+            rows.append(TraceCandidate(
+                authority_id=str(chunk_id), label=_citation_label(provenance, candidate.exact_text), exact_reference=candidate.exact_reference_score > 0,
+                keyword_score=candidate.lexical_score if chunk_id in keyword_rank else None, keyword_rank=keyword_rank.get(chunk_id),
+                semantic_score=candidate.dense_score if chunk_id in semantic_rank else None, semantic_rank=semantic_rank.get(chunk_id),
+                fusion_score=candidate.rrf_score, final_score=candidate.final_score, final_rank=final_rank.get(chunk_id), retained=str(chunk_id) in retained,
+            ))
+        return RetrievalTrace(
+            corpus="statutes", query=query.query_text, terms=interpreted.terms, semantic_model=self.embedding_provider.model if self.embedding_provider and dense else None,
+            ranking_method="Reciprocal rank fusion of exact-citation, keyword and semantic rankings, then a fixed-weight rerank (fusion, exact citation, keyword, semantic, date applicability, authority)",
+            passages_searched=searched, keyword_matches=len(lexical), semantic_matches=len(dense), latency_ms=latency_ms, filters=filters, warnings=list(warnings), candidates=rows,
+        )
 
     async def embed_missing(self, batch_size: int = 32) -> int:
         if not self.embedding_provider: raise ValueError("Embedding provider is not configured.")
@@ -313,6 +332,20 @@ class LegalRetrievalService:
                 if self.embedding_provider.provider == "deterministic": chunk.embedding, chunk.embedding_model = vector, self.embedding_provider.model
             self.repository.save_chunks(batch)
         return len(missing)
+
+
+def _citation_label(provenance, exact_text: str) -> str:
+    node = provenance.node
+    unit = next((piece for piece in node.legal_path.split('/') if piece.startswith(('section-', 'article-'))), None)
+    is_article = node.node_type.value == 'article' or (unit or "").startswith("article-") or "constitution" in provenance.document.document_id.lower()
+    number = (unit or str(node.ordinal or '')).split('-', 1)[-1]
+    if not is_article and "limitation" in provenance.document.document_id.lower():
+        is_article = _is_limitation_schedule_article(number, exact_text, node.heading)
+    citation = f"{provenance.document.short_title}, {'Article' if is_article else 'Section'} {number}"
+    clause = re.match(r"\((\d+[A-Z]?)\)", exact_text.strip())
+    if clause and f"({clause.group(1)})" not in citation:
+        citation += f"({clause.group(1)})"
+    return citation
 
 
 _LIMITATION_PERIOD = re.compile(r"\b(one|two|three|six|seven|ten|twelve|thirty|sixty|ninety)\s+(year|years|month|months|days)\b", re.IGNORECASE)

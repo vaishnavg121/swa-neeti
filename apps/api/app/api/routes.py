@@ -22,7 +22,7 @@ from app.legal.case_retrieval import CaseLawRetrievalService
 from app.legal.evidence import DocumentUploadRequest
 from app.legal.evidence_repositories import InMemoryEvidenceRepository, SqliteEvidenceRepository
 from app.legal.evidence_services import DocumentIngestionService
-from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, CaseGraphQueryService, DocumentFactReconciler, IssueSupportMatrix, ProvenanceTrace, ReasoningEdgeType, ReasoningNodeType, SourceCategory, SupportMatrixService
+from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, CaseGraphQueryService, DocumentFactReconciler, IssueSupportMatrix, ProvenanceTrace, ReasoningEdgeType, ReasoningNodeType, SourceCategory, SupportMatrixService, graph_node_id
 from urllib.parse import unquote
 from uuid import uuid4
 from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle, ProvenanceRef
@@ -30,10 +30,10 @@ from app.domain.models_v2 import Assertion, AssertionSource, AssertionLifecycle,
 router = APIRouter(prefix="/api/cases", tags=["cases"])
 
 from app.runtime import get_runtime
-from app.services.cases_v2 import CaseApplicationService, AnalysisInProgressError
+from app.services.cases_v2 import CaseApplicationService, AnalysisInProgressError, QuestionClosedError
 from app.domain.db_v2 import get_v2_connection, apply_migrations
 from app.domain.repositories_v2 import SqliteCanonicalCaseRepository, IdempotencyRepository
-from app.schemas.cases import ClarifyBatchRequest
+from app.schemas.cases import AnalysisActivityResponse, CaseListItem, ClarifyBatchRequest, RetrievalRecordResponse, UpdateCaseRequest
 
 
 def get_idempotency_repository() -> IdempotencyRepository:
@@ -75,9 +75,14 @@ async def _case_or_404(case_id: UUID, service: CaseApplicationService = Depends(
     except CaseNotFoundError:
         raise HTTPException(status_code=404, detail="Case not found.")
 
-@router.get("", response_model=list[dict])
+@router.get("", response_model=list[CaseListItem])
 async def list_cases(repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)):
     return repo.list_cases()
+
+
+# Containment edges (judgment to its paragraphs, document to its excerpts) are left out of the
+# issue view because they say nothing about the reasoning.
+ISSUE_VIEW_EDGES = set(ReasoningEdgeType) - {ReasoningEdgeType.CONTAINS}
 
 
 def _build_validated_graph(state):
@@ -121,6 +126,42 @@ async def create_case(request: Request, payload: CreateCaseRequest, service: Cas
 async def get_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     try:
         return CaseResponse(case=await service.get(case_id))
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+
+
+@router.patch("/{case_id}", response_model=CaseResponse)
+async def update_case(case_id: UUID, payload: UpdateCaseRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
+    """Rename, pin or archive a case."""
+    try:
+        return CaseResponse(case=await service.update_controls(case_id, payload.title, payload.pinned, payload.archived))
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+
+
+@router.delete("/{case_id}", status_code=204)
+async def delete_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> None:
+    """Permanently delete a case with its conversation, analyses and uploaded documents."""
+    try:
+        await service.delete(case_id)
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+
+
+@router.get("/{case_id}/retrieval", response_model=RetrievalRecordResponse)
+async def retrieval_record(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    """The searches behind the displayed results: terms, scores and ranks as computed."""
+    try:
+        return service.retrieval_record(case_id)
+    except CaseNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Case not found.") from exc
+
+
+@router.get("/{case_id}/analysis/activity", response_model=AnalysisActivityResponse)
+async def analysis_activity(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    """Progress events of the latest analysis run."""
+    try:
+        return service.activity_record(case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
 
@@ -211,7 +252,7 @@ async def evidence_cards(case_id: UUID, service: CaseApplicationService = Depend
     documents = {item.document_id: item for item in evidence_repository.list_documents(case_id)}
     links_by_chunk: dict[UUID, list[str]] = {}
     for link in evidence_repository.list_fact_evidence_links(case_id):
-        for chunk_id in link.evidence_chunk_ids: links_by_chunk.setdefault(chunk_id, []).append(link.relation.value)
+        for chunk_id in link.evidence_source_chunk_ids: links_by_chunk.setdefault(chunk_id, []).append(link.relation.value)
     reconciliation_relation = {"corroborates_existing_fact": "supports", "contradicts_existing_fact": "contradicts", "potentially_resolves_missing_fact": "mentions", "new_unverified_fact": "unclear", "duplicate": "unclear", "ambiguous": "unclear"}
     for item in DocumentFactReconciler().reconcile(state, evidence_repository):
         relation = reconciliation_relation[item.status.value]
@@ -236,6 +277,15 @@ async def issue_support(case_id: UUID, issue_id: str, service: CaseApplicationSe
     state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state)
     try: return SupportMatrixService().generate(graph, issue_id).model_dump(mode="json")
     except KeyError as exc: raise HTTPException(status_code=404, detail="Issue not found.") from exc
+
+
+@router.get("/{case_id}/issues/{issue_id}/graph", response_model=ProvenanceTrace)
+async def issue_graph(case_id: UUID, issue_id: str, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
+    """Validated nodes and relationships around one issue, for the reasoning view."""
+    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state)
+    try: trace = CaseGraphQueryService(graph, max_depth=2, max_nodes=60).trace_provenance(graph_node_id(ReasoningNodeType.ISSUE, issue_id), ISSUE_VIEW_EDGES)
+    except KeyError as exc: raise HTTPException(status_code=404, detail="Issue not found.") from exc
+    return trace.model_dump(mode="json")
 
 
 @router.get("/{case_id}/provenance/{node_id}", response_model=ProvenanceTrace)
@@ -270,22 +320,43 @@ async def clarify_case(case_id: UUID, request: Request, payload: ClarifyRequest,
             idem_repo.complete_record(key, 200, resp.model_dump_json())
         return resp
     except CaseNotFoundError as exc:
+        if key: idem_repo.release(key)
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     except ClarificationQuestionNotFoundError as exc:
+        if key: idem_repo.release(key)
         raise HTTPException(status_code=404, detail="That clarification question is not open for this case.") from exc
     except (CaseNotReadyError, AnalysisInProgressError) as exc:
+        if key: idem_repo.release(key)
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/{case_id}/clarify/batch", response_model=CaseResponse)
-async def clarify_case_batch(case_id: UUID, payload: ClarifyBatchRequest, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
-    """Submit several clarification answers atomically; unknown or declined answers never become facts."""
+async def clarify_case_batch(case_id: UUID, request: Request, payload: ClarifyBatchRequest, service: CaseApplicationService = Depends(get_case_service), idem_repo: IdempotencyRepository = Depends(get_idempotency_repository)) -> CaseResponse:
+    """Submit several clarification answers atomically; unknown or declined answers never become facts.
+
+    A repeated Idempotency-Key returns the current case instead of recording the answers twice.
+    """
+    key = request.headers.get("Idempotency-Key")
+    fingerprint = hashlib.sha256(f"{case_id}:{payload.model_dump_json()}".encode()).hexdigest()
     try:
-        return CaseResponse(case=await service.answer_clarifications(case_id, [(item.question_id, item.answer) for item in payload.answers]))
+        if key and not idem_repo.acquire_lock(key, "clarify_batch", fingerprint):
+            record = idem_repo.get_record(key)
+            if record and record["request_fingerprint"] == fingerprint and record["response_status"]:
+                return CaseResponse(case=await service.get(case_id))
+            raise HTTPException(status_code=409, detail={"error": "INVALID_IDEMPOTENCY_REUSE", "message": "These answers are already being saved."})
+        try:
+            state = await service.answer_clarifications(case_id, [(item.question_id, item.answer) for item in payload.answers])
+        except BaseException:
+            if key:
+                idem_repo.release(key)
+            raise
+        if key:
+            idem_repo.complete_record(key, 200, json.dumps({"case_id": str(case_id)}))
+        return CaseResponse(case=state)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
-    except ClarificationQuestionNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="One of the questions is no longer open for this case.") from exc
+    except QuestionClosedError as exc:
+        raise HTTPException(status_code=409, detail={"error": "QUESTIONS_CLOSED", "message": "Some of these questions are no longer open. Nothing was saved; review the remaining questions and submit again.", "question_ids": exc.question_ids}) from exc
     except (CaseNotReadyError, AnalysisInProgressError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 

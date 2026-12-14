@@ -6,6 +6,7 @@ Rules:
 - `evidence` lists documents or records the user MENTIONS (agreements, receipts, messages, statements). They are not uploaded and not verified: availability is always "mentioned".
 - The text may end with "LATER UPDATES FROM THE USER". Those updates take precedence: when an update corrects an earlier statement, record only the corrected version. Answers of "I don't know" or declined answers are not facts.
 - Never infer, invent or complete facts that are not in the text. Never reach legal conclusions or cite law.
+- `case_title`: a neutral title of three to eight words naming the dispute, for example "Unreturned security deposit, Pune flat". Never name a legal conclusion.
 - `case_summary`: two or three neutral sentences describing the dispute.
 - Use short stable ids such as "party-1", "event-1", "fact-1", "evidence-1".
 - Output schema-valid JSON only."""

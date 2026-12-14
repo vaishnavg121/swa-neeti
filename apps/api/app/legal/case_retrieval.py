@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import time
 from uuid import UUID
 
 from app.legal.case_law import (
@@ -12,6 +13,7 @@ from app.legal.case_repositories import CaseLawRepository
 from app.legal.embeddings import EmbeddingProvider
 from app.legal.vector_index import vector_index
 from app.legal.models import StoredEmbedding
+from app.legal.trace import RetrievalTrace, TraceCandidate, choose_candidates
 
 
 def _tokens(text: str) -> set[str]:
@@ -44,6 +46,7 @@ class CaseLawRetrievalService:
         ]
 
     async def search(self, query: CaseLawSearchQuery) -> CaseLawRetrievalPacket:
+        started = time.perf_counter()
         chunks = self._filtered(query)
         
         # Check if query appears to be in legal domain
@@ -124,14 +127,37 @@ class CaseLawRetrievalService:
         warnings: list[str] = []
         if self.embedding_provider and not any(self.embedding_provider.profile_id in c.embeddings for c in chunks):
             warnings.append(f"Dense case-law retrieval unavailable: profile {self.embedding_provider.profile_id} has no judgment vectors; exact and lexical retrieval remained active.")
+        trace = self._trace(query, query_tokens, scored, len(chunks), warnings, {item.chunk_id for item in results}, started)
         if not results:
             reason = classify_no_result_reason(query.query_text, len(chunks), has_legal_tokens)
             return CaseLawRetrievalPacket(
                 query=query, results=[], candidates_considered=len(chunks),
                 warnings=["No sufficiently relevant precedent found for the query."],
-                no_result_reason=reason
+                no_result_reason=reason, trace=trace,
             )
-        return CaseLawRetrievalPacket(query=query, results=results, candidates_considered=len(chunks), warnings=warnings, no_result_reason=None)
+        return CaseLawRetrievalPacket(query=query, results=results, candidates_considered=len(chunks), warnings=warnings, no_result_reason=None, trace=trace)
+
+    def _trace(self, query: CaseLawSearchQuery, terms: set[str], scored: list, searched: int, warnings: list[str], retained: set[UUID], started: float) -> RetrievalTrace:
+        keyword = [item[1].chunk_id for item in sorted(scored, key=lambda item: item[2]["lexical"], reverse=True) if item[2]["lexical"] > 0]
+        semantic = [item[1].chunk_id for item in sorted(scored, key=lambda item: item[2]["dense"], reverse=True) if item[2]["dense"] > 0]
+        final = [item[1].chunk_id for item in scored]
+        keyword_rank, semantic_rank = ({value: rank for rank, value in enumerate(order, 1)} for order in (keyword, semantic))
+        by_id = {item[1].chunk_id: (rank, *item) for rank, item in enumerate(scored, 1)}
+        rows = []
+        for chunk_id in choose_candidates(final, keyword, semantic):
+            rank, score, chunk, signals = by_id[chunk_id]
+            rows.append(TraceCandidate(
+                authority_id=str(chunk_id), label=chunk.citation_label, exact_reference=signals["exact_identity"] > 0,
+                keyword_score=signals["lexical"] if chunk_id in keyword_rank else None, keyword_rank=keyword_rank.get(chunk_id),
+                semantic_score=signals["dense"] if chunk_id in semantic_rank else None, semantic_rank=semantic_rank.get(chunk_id),
+                final_score=score, final_rank=rank, retained=chunk_id in retained,
+            ))
+        return RetrievalTrace(
+            corpus="judgments", query=query.query_text, terms=sorted(terms), semantic_model=self.embedding_provider.model if self.embedding_provider and semantic else None,
+            ranking_method="Weighted score: 0.58 keyword + 0.42 semantic (or an exact case-name match), then court level, precedent status and official source",
+            passages_searched=searched, keyword_matches=len(keyword), semantic_matches=len(semantic),
+            latency_ms=round((time.perf_counter() - started) * 1000, 2), warnings=list(warnings), candidates=rows,
+        )
 
     async def embed_missing(self, batch_size: int = 16) -> int:
         if not self.embedding_provider:

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
 
 
 class CaseStatus(str, Enum):
@@ -424,6 +424,10 @@ class AnalysisRunInfo(BaseModel):
 
 
 class CaseState(BaseModel):
+    # Search records of the current run (app.legal.trace.RetrievalTrace). Stored next to the run,
+    # never inside the snapshot, and served by a separate endpoint.
+    _retrieval_traces: list = PrivateAttr(default_factory=list)
+
     case_id: UUID = Field(default_factory=uuid4)
     case_revision: int = 1
     jurisdiction: str | None = None
@@ -463,7 +467,10 @@ class CaseState(BaseModel):
     synthesis_status: str = "not_started"  # not_started | generated | rejected | unavailable | skipped
     degraded_stages: list[str] = Field(default_factory=list)
     analysis_failure: str | None = None
+    suggested_title: str | None = None
     title: str | None = None
+    pinned: bool = False
+    archived: bool = False
     run: AnalysisRunInfo | None = None
     reasoning_graph_summary: dict[str, object] = Field(default_factory=dict)
     support_matrices: list[dict[str, object]] = Field(default_factory=list)

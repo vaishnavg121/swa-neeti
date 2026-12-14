@@ -33,6 +33,54 @@ export interface paths {
         get: operations["get_case_api_cases__case_id__get"];
         put?: never;
         post?: never;
+        /**
+         * Delete Case
+         * @description Permanently delete a case with its conversation, analyses and uploaded documents.
+         */
+        delete: operations["delete_case_api_cases__case_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Case
+         * @description Rename, pin or archive a case.
+         */
+        patch: operations["update_case_api_cases__case_id__patch"];
+        trace?: never;
+    };
+    "/api/cases/{case_id}/retrieval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieval Record
+         * @description The searches behind the displayed results: terms, scores and ranks as computed.
+         */
+        get: operations["retrieval_record_api_cases__case_id__retrieval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/cases/{case_id}/analysis/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Analysis Activity
+         * @description Progress events of the latest analysis run.
+         */
+        get: operations["analysis_activity_api_cases__case_id__analysis_activity_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -142,6 +190,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cases/{case_id}/issues/{issue_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Issue Graph
+         * @description Validated nodes and relationships around one issue, for the reasoning view.
+         */
+        get: operations["issue_graph_api_cases__case_id__issues__issue_id__graph_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cases/{case_id}/provenance/{node_id}": {
         parameters: {
             query?: never;
@@ -191,6 +259,8 @@ export interface paths {
         /**
          * Clarify Case Batch
          * @description Submit several clarification answers atomically; unknown or declined answers never become facts.
+         *
+         *     A repeated Idempotency-Key returns the current case instead of recording the answers twice.
          */
         post: operations["clarify_case_batch_api_cases__case_id__clarify_batch_post"];
         delete?: never;
@@ -459,6 +529,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalysisActivityResponse */
+        AnalysisActivityResponse: {
+            /** Run Id */
+            run_id: string | null;
+            /** Status */
+            status: string | null;
+            /** Events */
+            events: {
+                [key: string]: unknown;
+            }[];
+        };
         /**
          * AnalysisRunInfo
          * @description The canonical run that determines the case's displayed status.
@@ -616,6 +697,7 @@ export interface components {
             /** Warnings */
             warnings?: string[];
             no_result_reason?: components["schemas"]["NoResultReason"] | null;
+            trace?: components["schemas"]["RetrievalTrace"] | null;
         };
         /** CaseLawRetrievalResult */
         CaseLawRetrievalResult: {
@@ -692,6 +774,44 @@ export interface components {
             jurisdiction?: string | null;
             /** Current Case Jurisdiction */
             current_case_jurisdiction?: string | null;
+        };
+        /** CaseListItem */
+        CaseListItem: {
+            /**
+             * Case Id
+             * Format: uuid
+             */
+            case_id: string;
+            /** Title */
+            title: string | null;
+            /** Status */
+            status: string;
+            /** Pinned */
+            pinned: boolean;
+            /** Archived */
+            archived: boolean;
+            /** Revision */
+            revision: number;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string | null;
+            /** Summary */
+            summary: string | null;
+            /** Run Status */
+            run_status: string | null;
+            /** Intake Snippet */
+            intake_snippet: string;
+            /** Open Questions */
+            open_questions: number;
+            /** Issue Count */
+            issue_count: number;
+            /** Authority Count */
+            authority_count: number;
+            /** Follow Up Count */
+            follow_up_count: number;
+            /** Stale */
+            stale: boolean;
         };
         /** CaseResponse */
         CaseResponse: {
@@ -785,8 +905,20 @@ export interface components {
             degraded_stages?: string[];
             /** Analysis Failure */
             analysis_failure?: string | null;
+            /** Suggested Title */
+            suggested_title?: string | null;
             /** Title */
             title?: string | null;
+            /**
+             * Pinned
+             * @default false
+             */
+            pinned: boolean;
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
             run?: components["schemas"]["AnalysisRunInfo"] | null;
             /** Reasoning Graph Summary */
             reasoning_graph_summary?: {
@@ -1423,6 +1555,7 @@ export interface components {
             /** Warnings */
             warnings?: string[];
             diagnostics: components["schemas"]["RetrievalDiagnostics"];
+            trace?: components["schemas"]["RetrievalTrace"] | null;
         };
         /** LegalRetrievalResult */
         LegalRetrievalResult: {
@@ -1861,6 +1994,80 @@ export interface components {
             /** Latency Ms */
             latency_ms: number;
         };
+        /** RetrievalRecordResponse */
+        RetrievalRecordResponse: {
+            /** Run Id */
+            run_id: string | null;
+            /** Input Revision */
+            input_revision: number | null;
+            /** Recorded */
+            recorded: boolean;
+            /** Searches */
+            searches: components["schemas"]["RetrievalTrace"][];
+        };
+        /** RetrievalTrace */
+        RetrievalTrace: {
+            /**
+             * Corpus
+             * @enum {string}
+             */
+            corpus: "statutes" | "judgments";
+            /** Query */
+            query: string;
+            /** Terms */
+            terms?: string[];
+            /**
+             * Keyword Method
+             * @default Term coverage: the share of the search terms that appear in the passage
+             */
+            keyword_method: string;
+            /** Semantic Model */
+            semantic_model?: string | null;
+            /** Ranking Method */
+            ranking_method: string;
+            /**
+             * Passages Searched
+             * @default 0
+             */
+            passages_searched: number;
+            /**
+             * Keyword Matches
+             * @default 0
+             */
+            keyword_matches: number;
+            /**
+             * Semantic Matches
+             * @default 0
+             */
+            semantic_matches: number;
+            /** Latency Ms */
+            latency_ms?: number | null;
+            /** Filters */
+            filters?: string[];
+            /** Warnings */
+            warnings?: string[];
+            /** Candidates */
+            candidates?: components["schemas"]["TraceCandidate"][];
+            /**
+             * Purpose
+             * @default research
+             * @enum {string}
+             */
+            purpose: "research" | "follow_up";
+            /** Question Id */
+            question_id?: string | null;
+            /** Question */
+            question?: string | null;
+            /** Issue Id */
+            issue_id?: string | null;
+            /** Iteration */
+            iteration?: number | null;
+            /**
+             * Reused
+             * @default false
+             */
+            reused: boolean;
+        };
         /** ScenarioBranch */
         ScenarioBranch: {
             /** Id */
@@ -1917,6 +2124,49 @@ export interface components {
          * @enum {string}
          */
         TemporalStatus: "applicable" | "possibly_applicable" | "unknown_version_coverage" | "not_applicable";
+        /** TraceCandidate */
+        TraceCandidate: {
+            /** Authority Id */
+            authority_id: string;
+            /** Label */
+            label: string;
+            /**
+             * Exact Reference
+             * @default false
+             */
+            exact_reference: boolean;
+            /** Keyword Score */
+            keyword_score?: number | null;
+            /** Keyword Rank */
+            keyword_rank?: number | null;
+            /** Semantic Score */
+            semantic_score?: number | null;
+            /** Semantic Rank */
+            semantic_rank?: number | null;
+            /** Fusion Score */
+            fusion_score?: number | null;
+            /** Final Score */
+            final_score?: number | null;
+            /** Final Rank */
+            final_rank?: number | null;
+            /**
+             * Retained
+             * @default false
+             */
+            retained: boolean;
+        };
+        /**
+         * UpdateCaseRequest
+         * @description Case library settings. Fields left out stay as they are.
+         */
+        UpdateCaseRequest: {
+            /** Title */
+            title?: string | null;
+            /** Pinned */
+            pinned?: boolean | null;
+            /** Archived */
+            archived?: boolean | null;
+        };
         /**
          * UserIntent
          * @enum {string}
@@ -1959,9 +2209,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["CaseListItem"][];
                 };
             };
         };
@@ -2017,6 +2265,132 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_case_api_cases__case_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_case_api_cases__case_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retrieval_record_api_cases__case_id__retrieval_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalRecordResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    analysis_activity_api_cases__case_id__analysis_activity_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisActivityResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2235,6 +2609,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueSupportMatrix"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    issue_graph_api_cases__case_id__issues__issue_id__graph_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                case_id: string;
+                issue_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvenanceTrace"];
                 };
             };
             /** @description Validation Error */

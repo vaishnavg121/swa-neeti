@@ -19,8 +19,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/CaseListItem"
                   },
                   "type": "array",
                   "title": "Response List Cases Api Cases Get"
@@ -96,6 +95,181 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Update Case",
+        "description": "Rename, pin or archive a case.",
+        "operationId": "update_case_api_cases__case_id__patch",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCaseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Delete Case",
+        "description": "Permanently delete a case with its conversation, analyses and uploaded documents.",
+        "operationId": "delete_case_api_cases__case_id__delete",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/retrieval": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Retrieval Record",
+        "description": "The searches behind the displayed results: terms, scores and ranks as computed.",
+        "operationId": "retrieval_record_api_cases__case_id__retrieval_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalRecordResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/cases/{case_id}/analysis/activity": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Analysis Activity",
+        "description": "Progress events of the latest analysis run.",
+        "operationId": "analysis_activity_api_cases__case_id__analysis_activity_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisActivityResponse"
                 }
               }
             }
@@ -434,6 +608,59 @@
         }
       }
     },
+    "/api/cases/{case_id}/issues/{issue_id}/graph": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Issue Graph",
+        "description": "Validated nodes and relationships around one issue, for the reasoning view.",
+        "operationId": "issue_graph_api_cases__case_id__issues__issue_id__graph_get",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          },
+          {
+            "name": "issue_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Issue Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProvenanceTrace"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/cases/{case_id}/provenance/{node_id}": {
       "get": {
         "tags": [
@@ -546,7 +773,7 @@
           "cases"
         ],
         "summary": "Clarify Case Batch",
-        "description": "Submit several clarification answers atomically; unknown or declined answers never become facts.",
+        "description": "Submit several clarification answers atomically; unknown or declined answers never become facts.\n\nA repeated Idempotency-Key returns the current case instead of recording the answers twice.",
         "operationId": "clarify_case_batch_api_cases__case_id__clarify_batch_post",
         "parameters": [
           {
@@ -1155,6 +1382,48 @@
   },
   "components": {
     "schemas": {
+      "AnalysisActivityResponse": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "events": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Events"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "status",
+          "events"
+        ],
+        "title": "AnalysisActivityResponse"
+      },
       "AnalysisRunInfo": {
         "properties": {
           "run_id": {
@@ -1596,6 +1865,16 @@
                 "type": "null"
               }
             ]
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1843,6 +2122,123 @@
           "query_text"
         ],
         "title": "CaseLawSearchQuery"
+      },
+      "CaseListItem": {
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Case Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "pinned": {
+            "type": "boolean",
+            "title": "Pinned"
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "run_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Status"
+          },
+          "intake_snippet": {
+            "type": "string",
+            "title": "Intake Snippet"
+          },
+          "open_questions": {
+            "type": "integer",
+            "title": "Open Questions"
+          },
+          "issue_count": {
+            "type": "integer",
+            "title": "Issue Count"
+          },
+          "authority_count": {
+            "type": "integer",
+            "title": "Authority Count"
+          },
+          "follow_up_count": {
+            "type": "integer",
+            "title": "Follow Up Count"
+          },
+          "stale": {
+            "type": "boolean",
+            "title": "Stale"
+          }
+        },
+        "type": "object",
+        "required": [
+          "case_id",
+          "title",
+          "status",
+          "pinned",
+          "archived",
+          "revision",
+          "created_at",
+          "updated_at",
+          "summary",
+          "run_status",
+          "intake_snippet",
+          "open_questions",
+          "issue_count",
+          "authority_count",
+          "follow_up_count",
+          "stale"
+        ],
+        "title": "CaseListItem"
       },
       "CaseResponse": {
         "properties": {
@@ -2138,6 +2534,17 @@
             ],
             "title": "Analysis Failure"
           },
+          "suggested_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Title"
+          },
           "title": {
             "anyOf": [
               {
@@ -2148,6 +2555,16 @@
               }
             ],
             "title": "Title"
+          },
+          "pinned": {
+            "type": "boolean",
+            "title": "Pinned",
+            "default": false
+          },
+          "archived": {
+            "type": "boolean",
+            "title": "Archived",
+            "default": false
           },
           "run": {
             "anyOf": [
@@ -3704,6 +4121,16 @@
           },
           "diagnostics": {
             "$ref": "#/components/schemas/RetrievalDiagnostics"
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RetrievalTrace"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -4829,6 +5256,207 @@
         ],
         "title": "RetrievalDiagnostics"
       },
+      "RetrievalRecordResponse": {
+        "properties": {
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "input_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Revision"
+          },
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded"
+          },
+          "searches": {
+            "items": {
+              "$ref": "#/components/schemas/RetrievalTrace"
+            },
+            "type": "array",
+            "title": "Searches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run_id",
+          "input_revision",
+          "recorded",
+          "searches"
+        ],
+        "title": "RetrievalRecordResponse"
+      },
+      "RetrievalTrace": {
+        "properties": {
+          "corpus": {
+            "type": "string",
+            "enum": [
+              "statutes",
+              "judgments"
+            ],
+            "title": "Corpus"
+          },
+          "query": {
+            "type": "string",
+            "title": "Query"
+          },
+          "terms": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Terms"
+          },
+          "keyword_method": {
+            "type": "string",
+            "title": "Keyword Method",
+            "default": "Term coverage: the share of the search terms that appear in the passage"
+          },
+          "semantic_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Model"
+          },
+          "ranking_method": {
+            "type": "string",
+            "title": "Ranking Method"
+          },
+          "passages_searched": {
+            "type": "integer",
+            "title": "Passages Searched",
+            "default": 0
+          },
+          "keyword_matches": {
+            "type": "integer",
+            "title": "Keyword Matches",
+            "default": 0
+          },
+          "semantic_matches": {
+            "type": "integer",
+            "title": "Semantic Matches",
+            "default": 0
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "filters": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Filters"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/TraceCandidate"
+            },
+            "type": "array",
+            "title": "Candidates"
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "research",
+              "follow_up"
+            ],
+            "title": "Purpose",
+            "default": "research"
+          },
+          "question_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question Id"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "issue_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue Id"
+          },
+          "iteration": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Iteration"
+          },
+          "reused": {
+            "type": "boolean",
+            "title": "Reused",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "corpus",
+          "query",
+          "ranking_method"
+        ],
+        "title": "RetrievalTrace"
+      },
       "ScenarioBranch": {
         "properties": {
           "id": {
@@ -5007,6 +5635,153 @@
           "not_applicable"
         ],
         "title": "TemporalStatus"
+      },
+      "TraceCandidate": {
+        "properties": {
+          "authority_id": {
+            "type": "string",
+            "title": "Authority Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "exact_reference": {
+            "type": "boolean",
+            "title": "Exact Reference",
+            "default": false
+          },
+          "keyword_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword Score"
+          },
+          "keyword_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keyword Rank"
+          },
+          "semantic_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Score"
+          },
+          "semantic_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Semantic Rank"
+          },
+          "fusion_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fusion Score"
+          },
+          "final_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Score"
+          },
+          "final_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Final Rank"
+          },
+          "retained": {
+            "type": "boolean",
+            "title": "Retained",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "authority_id",
+          "label"
+        ],
+        "title": "TraceCandidate"
+      },
+      "UpdateCaseRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
+          },
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived"
+          }
+        },
+        "type": "object",
+        "title": "UpdateCaseRequest",
+        "description": "Case library settings. Fields left out stay as they are."
       },
       "UserIntent": {
         "type": "string",

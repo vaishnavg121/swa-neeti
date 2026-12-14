@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 import threading
 from pathlib import Path
 from typing import Protocol
 from uuid import UUID
+
+from pydantic import ValidationError
 
 from app.legal.evidence import (
     CandidateFactualProposition,
@@ -16,6 +19,8 @@ from app.legal.evidence import (
     DocumentExtractionStatus,
     DocumentInspectionStatus,
 )
+
+logger = logging.getLogger("app.legal.evidence_repositories")
 
 
 class EvidenceRepository(Protocol):
@@ -77,12 +82,12 @@ class InMemoryEvidenceRepository:
             self.candidate_facts[fact.proposition_id] = fact
 
     def get_candidate_fact(self, proposition_id: UUID) -> CandidateFactualProposition | None:
-        return self.candidate_facts.get(fact_id)
+        return self.candidate_facts.get(proposition_id)
 
     def list_candidate_facts(self, case_id: UUID, document_id: UUID | None = None) -> list[CandidateFactualProposition]:
         result = [f for f in self.candidate_facts.values() if f.case_id == case_id]
         if document_id:
-            result = [f for f in result if f.document_id == document_id]
+            result = [f for f in result if document_id in f.source_document_ids]
         return result
 
     def save_fact_evidence_links(self, links: list[FactEvidenceLink]) -> None:
@@ -92,7 +97,7 @@ class InMemoryEvidenceRepository:
     def list_fact_evidence_links(self, case_id: UUID, proposition_id: UUID | None = None) -> list[FactEvidenceLink]:
         result = [l for l in self.fact_evidence_links.values() if l.case_id == case_id]
         if proposition_id:
-            result = [l for l in result if l.fact_id == fact_id]
+            result = [l for l in result if l.target_proposition_id == proposition_id]
         return result
 
     def stats(self) -> dict[str, int]:
@@ -151,50 +156,17 @@ class SqliteEvidenceRepository(InMemoryEvidenceRepository):
             "candidate_fact": self.candidate_facts,
             "fact_evidence_link": self.fact_evidence_links,
         }
+        ids = {"document": "document_id", "version": "version_id", "chunk": "chunk_id", "candidate_fact": "proposition_id", "fact_evidence_link": "link_id"}
+        classes = {"document": CaseDocument, "version": DocumentVersion, "chunk": EvidenceChunk, "candidate_fact": CandidateFactualProposition, "fact_evidence_link": FactEvidenceLink}
         for kind, payload in self.connection.execute("SELECT record_type, payload FROM evidence_records"):
-            if kind in models:
-                import json
-                data = json.loads(payload)
-                # Convert UUID strings back to UUID objects
-                data = self._deserialize_uuids(data, kind)
-                item = self._instantiate_model(kind, data)
-                models[kind][getattr(item, self._get_id_field(kind))] = item
-
-    def _deserialize_uuids(self, data: dict, kind: str) -> dict:
-        import json
-        uuid_fields = {
-            "document": ["document_id", "case_id", "version_id"],
-            "version": ["version_id", "document_id", "case_id"],
-            "chunk": ["chunk_id", "case_id", "document_id", "version_id"],
-            "candidate_fact": ["fact_id", "case_id", "document_id", "chunk_ids"],
-            "fact_evidence_link": ["link_id", "case_id", "fact_id", "evidence_chunk_ids"],
-        }
-        for field in uuid_fields.get(kind, []):
-            if field in data:
-                if isinstance(data[field], list):
-                    data[field] = [UUID(v) for v in data[field]]
-                else:
-                    data[field] = UUID(data[field])
-        return data
-
-    def _instantiate_model(self, kind: str, data: dict):
-        model_map = {
-            "document": lambda d: __import__("app.legal.evidence", fromlist=["CaseDocument"]).CaseDocument(**d),
-            "version": lambda d: __import__("app.legal.evidence", fromlist=["DocumentVersion"]).DocumentVersion(**d),
-            "chunk": lambda d: __import__("app.legal.evidence", fromlist=["EvidenceChunk"]).EvidenceChunk(**d),
-            "candidate_fact": lambda d: __import__("app.legal.evidence", fromlist=["CandidateFactualProposition"]).CandidateFactualProposition(**d),
-            "fact_evidence_link": lambda d: __import__("app.legal.evidence", fromlist=["FactEvidenceLink"]).FactEvidenceLink(**d),
-        }
-        return model_map[kind](data)
-
-    def _get_id_field(self, kind: str) -> str:
-        return {
-            "document": "document_id",
-            "version": "version_id",
-            "chunk": "chunk_id",
-            "candidate_fact": "fact_id",
-            "fact_evidence_link": "link_id",
-        }[kind]
+            if kind not in models:
+                continue
+            try:
+                item = classes[kind].model_validate_json(payload)
+            except ValidationError:  # one unreadable legacy record must not take every case down
+                logger.warning("[EVIDENCE_RECORD_SKIPPED] kind=%s", kind)
+                continue
+            models[kind][getattr(item, ids[kind])] = item
 
     def _write(self, kind: str, value: object, record_id: object) -> None:
         with self._lock:

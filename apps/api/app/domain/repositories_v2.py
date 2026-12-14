@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import contextmanager
 from typing import Protocol, Optional, List
 from uuid import UUID
 
@@ -12,7 +13,8 @@ from app.domain.db_v2 import StaleCaseRevisionError
 
 
 class AnalysisRunMetadata:
-    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None):
+    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, retrieval_json: str = None):
+        self.retrieval_json = retrieval_json
         self.failure_detail = failure_detail
         self.events_json = events_json
         self.diagnostics_json = diagnostics_json
@@ -58,6 +60,14 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
     def __init__(self, conn: sqlite3.Connection):
         self.conn = conn
 
+    @contextmanager
+    def _transaction(self):
+        """All-or-nothing write. Connections run in autocommit mode, so BEGIN must be explicit."""
+        if not self.conn.in_transaction:
+            self.conn.execute("BEGIN")
+        with self.conn:
+            yield
+
     def _increment_revision(self, cursor: sqlite3.Cursor, case_id: UUID, expected_revision: int) -> None:
         cursor.execute(
             "UPDATE cases SET case_revision = case_revision + 1 WHERE case_id = ? AND case_revision = ?",
@@ -73,7 +83,7 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
 
     def create_case(self, case: CanonicalCase) -> None:
         # Atomic creation transaction
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             
             cursor.execute("""
@@ -117,58 +127,72 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
     def list_cases(self) -> List[dict]:
         """Case library rows: title, short description, latest run status, counts from current results."""
         rows = self.conn.execute("""
-            SELECT c.case_id, c.title, c.lifecycle_status, c.case_revision, c.created_at, c.updated_at, c.summary,
+            SELECT c.case_id, c.title, c.lifecycle_status, c.case_revision, c.created_at, c.updated_at, c.summary, c.pinned, c.archived,
                    (SELECT status FROM analysis_runs r WHERE r.case_id = c.case_id ORDER BY rowid DESC LIMIT 1) AS run_status,
                    (SELECT result_snapshot FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY (status IN ('COMPLETED', 'PARTIAL')) DESC, rowid DESC LIMIT 1) AS snapshot,
                    (SELECT input_case_revision FROM analysis_runs r WHERE r.case_id = c.case_id AND result_snapshot IS NOT NULL ORDER BY (status IN ('COMPLETED', 'PARTIAL')) DESC, rowid DESC LIMIT 1) AS snapshot_revision,
                    (SELECT provenance_json FROM assertions a WHERE a.case_id = c.case_id AND a.source = 'USER' ORDER BY rowid ASC LIMIT 1) AS intake
-            FROM cases c ORDER BY COALESCE(c.updated_at, c.created_at) DESC, c.rowid DESC
+            FROM cases c ORDER BY c.pinned DESC, COALESCE(c.updated_at, c.created_at) DESC, c.rowid DESC
         """).fetchall()
         result = []
         for row in rows:
             snapshot = {}
-            if row[8]:
+            if row[10]:
                 try:
-                    snapshot = json.loads(row[8])
+                    snapshot = json.loads(row[10])
                 except ValueError:
                     snapshot = {}
             intake = ""
-            if row[10]:
+            if row[12]:
                 try:
-                    intake = (json.loads(row[10]) or [{}])[0].get("exact_text") or ""
+                    intake = (json.loads(row[12]) or [{}])[0].get("exact_text") or ""
                 except (ValueError, IndexError, AttributeError):
                     intake = ""
             result.append({
                 "case_id": row[0],
                 "title": row[1] if row[1] and row[1] != "New Case" else None,
-                "status": _library_status(row[7], snapshot),
+                "pinned": bool(row[7]),
+                "archived": bool(row[8]),
+                "status": _library_status(row[9], snapshot),
                 "revision": row[3],
                 "created_at": row[4],
                 "updated_at": row[5],
                 "summary": row[6] or snapshot.get("case_summary"),
-                "run_status": row[7],
+                "run_status": row[9],
                 "intake_snippet": intake[:240],
                 "open_questions": len(snapshot.get("missing_facts") or []),
                 "issue_count": len(snapshot.get("legal_issues") or []),
                 "authority_count": len(snapshot.get("retrieved_authorities") or []),
                 "follow_up_count": len(snapshot.get("follow_ups") or []),
-                "stale": bool(row[9] is not None and row[9] < row[3]),
+                "stale": bool(row[11] is not None and row[11] < row[3]),
             })
         return result
 
     def append_assertion(self, case_id: UUID, assertion: Assertion, expected_revision: int) -> None:
-        with self.conn:
+        self.record_user_input(case_id, [assertion], expected_revision)
+
+    def record_user_input(self, case_id: UUID, assertions: list[Assertion], expected_revision: int, run_id: UUID | None = None, result_snapshot: str | None = None) -> None:
+        """Append assertions (one revision step) and, optionally, the matching workspace snapshot.
+
+        Everything happens in one transaction, so a batch of answers is either saved completely
+        or not at all, and the workspace can never show an answer the case record lacks.
+        """
+        with self._transaction():
             cursor = self.conn.cursor()
-            self._increment_revision(cursor, case_id, expected_revision)
+            if assertions:
+                self._increment_revision(cursor, case_id, expected_revision)
             cursor.execute("UPDATE cases SET updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (str(case_id),))
-            cursor.execute("""
-                INSERT INTO assertions (assertion_id, case_id, source, lifecycle, provenance_json, created_at)
-                VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """, (str(assertion.id), str(case_id), assertion.source.value, assertion.lifecycle.value,
-                  json.dumps([p.model_dump(mode='json') for p in assertion.provenance])))
+            for assertion in assertions:
+                cursor.execute("""
+                    INSERT INTO assertions (assertion_id, case_id, source, lifecycle, provenance_json, created_at)
+                    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                """, (str(assertion.id), str(case_id), assertion.source.value, assertion.lifecycle.value,
+                      json.dumps([p.model_dump(mode='json') for p in assertion.provenance])))
+            if run_id is not None and result_snapshot is not None:
+                cursor.execute("UPDATE analysis_runs SET result_snapshot = ? WHERE analysis_run_id = ?", (result_snapshot, str(run_id)))
 
     def apply_correction(self, case_id: UUID, correction: Correction, expected_revision: int) -> None:
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             self._increment_revision(cursor, case_id, expected_revision)
             
@@ -190,7 +214,7 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             """, (str(correction.id), str(case_id), str(correction.target_fact_id), str(correction.previous_version_id), str(correction.proposed_proposition_id), correction.provenance.model_dump_json()))
 
     def store_clarification_question(self, question: ClarificationQuestion) -> None:
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             # Does not increment case_revision since it's a derived/system-side query initially? Or maybe it does. Let's not increment here for now.
             cursor.execute("""
@@ -199,11 +223,11 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             """, (str(question.id), str(question.case_id), question.semantic_key, question.current_wording, question.reason, question.status.value, question.resolution_ref.model_dump_json() if question.resolution_ref else None))
 
     def update_clarification_question_wording(self, question_id: UUID, new_wording: str) -> None:
-        with self.conn:
+        with self._transaction():
             self.conn.execute("UPDATE clarification_questions SET current_wording = ?, updated_at = CURRENT_TIMESTAMP WHERE question_id = ?", (new_wording, str(question_id)))
 
     def store_clarification_answer(self, case_id: UUID, answer: ClarificationAnswer, expected_revision: int) -> None:
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             self._increment_revision(cursor, case_id, expected_revision)
             
@@ -218,7 +242,7 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             """, (str(answer.question_id),))
 
     def store_contradiction(self, case_id: UUID, contradiction: Contradiction, expected_revision: int) -> None:
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             self._increment_revision(cursor, case_id, expected_revision)
             cursor.execute("""
@@ -227,7 +251,7 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             """, (str(contradiction.id), str(case_id), contradiction.description, contradiction.status))
 
     def store_scenario(self, scenario: ScenarioOverlay) -> None:
-        with self.conn:
+        with self._transaction():
             # Scenarios do not mutate canonical facts, they don't increment revision
             cursor = self.conn.cursor()
             cursor.execute("""
@@ -236,52 +260,56 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             """, (str(scenario.id), str(scenario.base_case_id), scenario.scenario_type.value))
 
     def begin_analysis_run(self, run: AnalysisRunMetadata) -> None:
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.cursor()
             cursor.execute("""
                 INSERT INTO analysis_runs (analysis_run_id, case_id, input_case_revision, status, provider, model, failure_type, research_status, started_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
             """, (str(run.analysis_run_id), str(run.case_id), run.input_case_revision, run.status, run.provider, run.model, run.failure_type, run.research_status))
 
-    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None, failure_type: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, research_status: str = None) -> None:
+    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None, failure_type: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, research_status: str = None, retrieval_json: str = None) -> None:
         """Move a run to a terminal (or updated) status. Optional fields are only written when given."""
         sets = ["status = ?", "completed_at = CURRENT_TIMESTAMP"]
         params: list = [status]
         for column, value in (("result_snapshot", result_snapshot), ("failure_type", failure_type), ("failure_detail", failure_detail),
-                              ("events_json", events_json), ("diagnostics_json", diagnostics_json), ("research_status", research_status)):
+                              ("events_json", events_json), ("diagnostics_json", diagnostics_json), ("research_status", research_status), ("retrieval_json", retrieval_json)):
             if value is not None:
                 sets.append(f"{column} = ?")
                 params.append(value)
         params.append(str(run_id))
-        with self.conn:
+        with self._transaction():
             self.conn.execute(f"UPDATE analysis_runs SET {', '.join(sets)} WHERE analysis_run_id = ?", params)
 
-    def checkpoint_analysis_run(self, run_id: UUID, result_snapshot: str, events_json: str | None = None) -> None:
+    def checkpoint_analysis_run(self, run_id: UUID, result_snapshot: str, events_json: str | None = None, retrieval_json: str | None = None) -> None:
         """Persist validated partial results of a still-running analysis."""
-        with self.conn:
-            if events_json is None:
-                self.conn.execute("UPDATE analysis_runs SET result_snapshot = ? WHERE analysis_run_id = ? AND status = 'RUNNING'", (result_snapshot, str(run_id)))
-            else:
-                self.conn.execute("UPDATE analysis_runs SET result_snapshot = ?, events_json = ? WHERE analysis_run_id = ? AND status = 'RUNNING'", (result_snapshot, events_json, str(run_id)))
+        with self._transaction():
+            self.conn.execute(
+                "UPDATE analysis_runs SET result_snapshot = ?, events_json = COALESCE(?, events_json), retrieval_json = COALESCE(?, retrieval_json) WHERE analysis_run_id = ? AND status = 'RUNNING'",
+                (result_snapshot, events_json, retrieval_json, str(run_id)),
+            )
+
+    def update_run_retrieval(self, run_id: UUID, retrieval_json: str) -> None:
+        with self._transaction():
+            self.conn.execute("UPDATE analysis_runs SET retrieval_json = ? WHERE analysis_run_id = ?", (retrieval_json, str(run_id)))
 
     def update_run_snapshot(self, run_id: UUID, result_snapshot: str) -> None:
         """Workspace updates (follow-ups, clarifications) on the run that owns the current results."""
-        with self.conn:
+        with self._transaction():
             self.conn.execute("UPDATE analysis_runs SET result_snapshot = ? WHERE analysis_run_id = ?", (result_snapshot, str(run_id)))
 
     def interrupt_orphaned_runs(self) -> int:
         """At process start no analysis task exists, so RUNNING/PENDING rows are orphans."""
-        with self.conn:
+        with self._transaction():
             cursor = self.conn.execute("UPDATE analysis_runs SET status = 'INTERRUPTED', failure_type = COALESCE(failure_type, 'PROCESS_RESTART'), completed_at = CURRENT_TIMESTAMP WHERE status IN ('RUNNING', 'PENDING', 'PLANNED')")
             return cursor.rowcount
 
-    _RUN_COLUMNS = "analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot, failure_detail, events_json, diagnostics_json"
+    _RUN_COLUMNS = "analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot, failure_detail, events_json, diagnostics_json, retrieval_json"
 
     def _run_from_row(self, case_id: UUID, row) -> AnalysisRunMetadata:
         return AnalysisRunMetadata(
             analysis_run_id=UUID(row[0]), case_id=case_id, input_case_revision=row[1], status=row[2], provider=row[3], model=row[4],
             failure_type=row[5], research_status=row[6], started_at=row[7], completed_at=row[8], result_snapshot=row[9],
-            failure_detail=row[10], events_json=row[11], diagnostics_json=row[12],
+            failure_detail=row[10], events_json=row[11], diagnostics_json=row[12], retrieval_json=row[13],
         )
 
     def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
@@ -307,14 +335,57 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
         return self._run_from_row(case_id, row) if row else None
 
     def set_case_summary(self, case_id: UUID, summary: str | None, title: str | None = None) -> None:
-        with self.conn:
-            if title:
-                self.conn.execute("UPDATE cases SET summary = ?, title = ?, updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (summary, title, str(case_id)))
-            else:
-                self.conn.execute("UPDATE cases SET summary = ?, updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (summary, str(case_id)))
+        """Store derived text. A title the user chose is never replaced by a derived one."""
+        with self._transaction():
+            self.conn.execute("""
+                UPDATE cases SET summary = ?, title = CASE WHEN ? IS NOT NULL AND title_source != 'user' THEN ? ELSE title END,
+                                 updated_at = CURRENT_TIMESTAMP WHERE case_id = ?
+            """, (summary, title, title, str(case_id)))
+
+    def get_case_controls(self, case_id: UUID) -> dict:
+        row = self.conn.execute("SELECT title, pinned, archived FROM cases WHERE case_id = ?", (str(case_id),)).fetchone()
+        if not row:
+            return {"title": None, "pinned": False, "archived": False}
+        return {"title": row[0] if row[0] != "New Case" else None, "pinned": bool(row[1]), "archived": bool(row[2])}
+
+    def update_case_controls(self, case_id: UUID, title: str | None = None, pinned: bool | None = None, archived: bool | None = None) -> None:
+        """Library settings only: the case revision and its recency are untouched."""
+        sets: list[str] = []
+        params: list = []
+        if title is not None:
+            sets += ["title = ?", "title_source = 'user'"]
+            params.append(title)
+        if pinned is not None:
+            sets.append("pinned = ?")
+            params.append(int(pinned))
+        if archived is not None:
+            sets.append("archived = ?")
+            params.append(int(archived))
+        if sets:
+            with self._transaction():
+                self.conn.execute(f"UPDATE cases SET {', '.join(sets)} WHERE case_id = ?", [*params, str(case_id)])
+
+    def delete_case(self, case_id: UUID) -> bool:
+        """Permanently remove a case and everything stored for it in this database."""
+        key = str(case_id)
+        owned = "SELECT {column} FROM {table} WHERE case_id = ?"
+        with self._transaction():
+            cursor = self.conn.cursor()
+            cursor.execute("DELETE FROM contradiction_propositions WHERE contradiction_id IN (" + owned.format(column="contradiction_id", table="contradictions") + ")", (key,))
+            cursor.execute("DELETE FROM scenario_assumptions WHERE scenario_id IN (SELECT scenario_id FROM scenarios WHERE base_case_id = ?)", (key,))
+            cursor.execute("DELETE FROM scenarios WHERE base_case_id = ?", (key,))
+            cursor.execute("DELETE FROM assertion_propositions WHERE assertion_id IN (" + owned.format(column="assertion_id", table="assertions") + ")", (key,))
+            cursor.execute("DELETE FROM corrections WHERE case_id = ?", (key,))
+            cursor.execute("DELETE FROM fact_versions WHERE fact_id IN (" + owned.format(column="fact_id", table="facts") + ")", (key,))
+            for table in ("clarification_answers", "clarification_questions", "contradictions", "facts", "propositions", "assertions", "analysis_runs"):
+                cursor.execute(f"DELETE FROM {table} WHERE case_id = ?", (key,))
+            # Saved responses used for retry protection contain case text.
+            cursor.execute("DELETE FROM idempotency_records WHERE response_payload LIKE ?", (f"%{key}%",))
+            cursor.execute("DELETE FROM cases WHERE case_id = ?", (key,))
+            return cursor.rowcount > 0
 
     def touch_case(self, case_id: UUID) -> None:
-        with self.conn:
+        with self._transaction():
             self.conn.execute("UPDATE cases SET updated_at = CURRENT_TIMESTAMP WHERE case_id = ?", (str(case_id),))
 
 

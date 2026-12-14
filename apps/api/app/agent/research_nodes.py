@@ -554,6 +554,15 @@ async def run_research_loop(
         return
 
     state.research_status = ResearchStatus.IN_PROGRESS
+    state._retrieval_traces = []
+
+    def record_search(packet: object, question: ResearchQuestion, iteration: int, retained_ids: set[str], reused: bool) -> None:
+        search = getattr(packet, "trace", None)
+        if search is None:
+            return
+        candidates = [item.model_copy(update={"retained": item.authority_id in retained_ids}) for item in search.candidates]
+        state._retrieval_traces.append(search.model_copy(update={"candidates": candidates, "question_id": question.id, "question": question.question, "issue_id": question.issue_id, "iteration": iteration, "reused": reused}))
+
     try:
         plan = await planner.plan(state)
     except ProviderException:
@@ -621,29 +630,35 @@ async def run_research_loop(
                 if ResearchAuthorityNeed.STATUTE in question.authority_needs:
                     yield ResearchActivity("search_started", "Searching legal corpus", search_text, {"question_id": question.id})
                     packet = cache.get(search_text)
+                    reused = packet is not None
                     if packet is None:
                         packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
                         cache[search_text] = packet
                         total_retrieval_calls += 1
                     retained = retain(packet)
+                    kept: set[str] = set()
                     for item in retained:
                         if len(authorities) >= max_total_authorities:
                             break
                         authorities[item.provenance["chunk_id"]] = item
+                        kept.add(str(item.provenance["chunk_id"]))
                         issue_authority_ids.setdefault(question.issue_id or "", []).append(str(item.provenance["chunk_id"]))
                         trace.retained_authority_ids.append(item.provenance["chunk_id"])
                         yield ResearchActivity("authority", "Authority retained", item.citation_label, {"question_id": question.id, "chunk_id": item.provenance["chunk_id"], "source_url": item.source_url})
                         question_retrieved_any = True
+                    record_search(packet, question, iteration, kept, reused)
                     yield ResearchActivity("search_completed", "Legal search complete", f"Retained {len(retained)} authority item(s).", {"question_id": question.id, "results": len(packet.results)})
 
                 if ResearchAuthorityNeed.CASE_LAW in question.authority_needs:
                     yield ResearchActivity("case_law_search_started", "Searching judicial interpretation", search_text, {"question_id": question.id})
                     case_packet = case_cache.get(search_text)
+                    case_reused = case_packet is not None
                     if case_packet is None:
                         case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
                         case_cache[search_text] = case_packet
                         total_retrieval_calls += 1
                     retained_cases = case_packet.results[:max_authorities_per_question]
+                    record_search(case_packet, question, iteration, {str(item.chunk_id) for item in retained_cases}, case_reused)
                     yield ResearchActivity("precedent_comparison_started", "Comparing relevant precedent", "Applying relevance, court level, jurisdiction, status, and provenance signals.", {"question_id": question.id})
                     for case_item in retained_cases:
                         authority_id = str(case_item.chunk_id)

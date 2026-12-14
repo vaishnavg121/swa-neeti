@@ -41,6 +41,11 @@ def event(event_type: StreamEventType, stage: str, title: str, summary: str, **m
     return AgentStreamEvent(type=event_type, stage=stage, title=title, summary=summary, metadata=metadata)
 
 
+def _clean_title(value: str | None) -> str | None:
+    title = " ".join((value or "").split()).strip(" .\"'")
+    return title if 4 <= len(title) <= 90 else None
+
+
 def _stage_marker(stage: str, status: str, started: float) -> AgentStreamEvent:
     return event(StreamEventType.STAGE_STATUS, stage, stage, status, stage_status=status, elapsed_ms=int((time.monotonic() - started) * 1000))
 
@@ -75,6 +80,7 @@ async def execute_analysis(
     except _PROVIDER_ERRORS as exc:
         raise IntakeFailedError(exc) from exc
     state.case_summary = intake.case_summary
+    state.suggested_title = _clean_title(intake.case_title)
     state.parties = intake.parties
     state.events = intake.events
     # The description already contains later updates and corrections (see raw_intake), so
@@ -205,7 +211,7 @@ async def execute_analysis(
             yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
             reconciliations = fact_reconciler.reconcile(state, reasoning_graph_builder.evidence_repository)
             for item in reconciliations:
-                yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_fact_id), status=item.status.value)
+                yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
             yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
             reasoning_graph = reasoning_graph_builder.build(state, reconciliations)
             yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))

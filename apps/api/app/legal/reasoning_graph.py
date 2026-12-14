@@ -327,7 +327,7 @@ class CaseReasoningGraphBuilder:
             reconciliation = reconciliation_by_id.get(candidate.proposition_id)
             candidate_nodes[candidate.proposition_id] = node(ReasoningNodeType.CANDIDATE_DOCUMENT_FACT, candidate.proposition_id, "Candidate document fact", SourceCategory.EVIDENCE, text=candidate.normalized_proposition, metadata={"status": candidate.validation_state, "reconciliation": reconciliation.status.value if reconciliation else None, "auto_promoted": False})
             for chunk_id in candidate.source_chunk_ids:
-                # if chunk_id in chunk_nodes:
+                if chunk_id in chunk_nodes:
                     edge(candidate_nodes[candidate.proposition_id], ReasoningEdgeType.DERIVED_FROM, chunk_nodes[chunk_id], "candidate_document_fact", [candidate.proposition_id], "candidate_derived_from_chunk", GraphConfidence.TENTATIVE, evidence_ids=[chunk_id])
             if reconciliation:
                 relation = ReasoningEdgeType.SUPPORTED_BY if reconciliation.status == ReconciliationStatus.CORROBORATES_EXISTING_FACT else ReasoningEdgeType.CONTRADICTED_BY if reconciliation.status == ReconciliationStatus.CONTRADICTS_EXISTING_FACT else ReasoningEdgeType.RELEVANT_TO

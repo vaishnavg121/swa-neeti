@@ -9,6 +9,7 @@ from app.providers.base import LLMProvider
 
 
 class IntakeExtraction(BaseModel):
+    case_title: str | None = None
     case_summary: str
     parties: list[Party] = Field(default_factory=list)
     events: list[CaseEvent] = Field(default_factory=list)

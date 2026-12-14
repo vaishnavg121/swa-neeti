@@ -306,15 +306,13 @@ class DocumentIngestionService:
                 "repay", "repayment", "loan", "borrowed", "lent",
                 "on date", "on or about", "dated", "signed on",
             ]):
+                # A statement found in a document stays a pending candidate, traceable to its passage.
                 fact = CandidateFactualProposition(
                     case_id=case_id,
-                    document_id=document_id,
-                    chunk_ids=[chunk.chunk_id for chunk in chunks[:3] if chunk.chunk_id],
+                    source_document_ids=[document_id],
+                    source_chunk_ids=[chunk.chunk_id],
                     normalized_proposition=text[:500],
-                    fact_type="financial_transaction" if any(kw in text.lower() for kw in ["paid", "transferred", "loan", "repay"]) else "agreement",
-                    confidence=0.6,
-                    status=CandidateFactStatus.CANDIDATE,
-                    warnings=["Heuristically extracted; requires verification"],
+                    provenance="keyword_heuristic",
                 )
                 facts.append(fact)
                 if len(facts) >= max_facts:

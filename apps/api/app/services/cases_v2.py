@@ -61,6 +61,28 @@ class AnalysisInProgressError(RuntimeError):
     pass
 
 
+class QuestionClosedError(ClarificationQuestionNotFoundError):
+    """One or more answers refer to questions that are no longer open."""
+
+    def __init__(self, question_ids: list[str]):
+        super().__init__(", ".join(question_ids))
+        self.question_ids = question_ids
+
+
+_SNAPSHOT_EXCLUDE = {"case_id", "raw_intake", "run", "title", "pinned", "archived", "suggested_title"}
+
+
+def _merge_side_conversation(state: CaseState, exchanges: list[FollowUpExchange], authorities: list[LegalAuthority]) -> CaseState:
+    """A copy of ``state`` that also holds exchanges recorded elsewhere (no duplicates)."""
+    known_exchanges = {item.id for item in state.follow_ups}
+    known_authorities = {item.id for item in state.retrieved_authorities}
+    new_exchanges = [item for item in exchanges if item.id not in known_exchanges]
+    new_authorities = [item for item in authorities if item.id not in known_authorities]
+    if not new_exchanges and not new_authorities:
+        return state
+    return state.model_copy(update={"follow_ups": state.follow_ups + new_exchanges, "retrieved_authorities": state.retrieved_authorities + new_authorities})
+
+
 def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().lower().replace("’", "'"))
 
@@ -188,8 +210,8 @@ class CaseApplicationService:
         snapshot_run = self.repository.get_latest_snapshot_run(case_id)
         state = self._state_from(canonical_case, snapshot_run)
         state.case_revision = canonical_case.revision
-        title_row = self.repository.conn.execute("SELECT title FROM cases WHERE case_id = ?", (str(case_id),)).fetchone()
-        state.title = title_row[0] if title_row and title_row[0] not in (None, "New Case") else None
+        controls = self.repository.get_case_controls(case_id)
+        state.title, state.pinned, state.archived = controls["title"], controls["pinned"], controls["archived"]
 
         if latest is None:
             state.status = CaseStatus.DRAFT
@@ -257,10 +279,13 @@ class CaseApplicationService:
         started_at = datetime.now(timezone.utc).isoformat()
 
         def snapshot() -> str:
-            return state.model_dump_json(exclude={"case_id", "raw_intake", "run", "title"})
+            return _merge_side_conversation(state, job.side_exchanges, job.side_authorities).model_dump_json(exclude=_SNAPSHOT_EXCLUDE)
+
+        def retrieval() -> str:
+            return json.dumps([item.model_dump(mode="json") for item in state._retrieval_traces])
 
         async def checkpoint(_: CaseState) -> None:
-            self.repository.checkpoint_analysis_run(run_id, snapshot(), job.events_json())
+            self.repository.checkpoint_analysis_run(run_id, snapshot(), job.events_json(), retrieval())
 
         def diagnostics(outcome: str) -> str:
             return json.dumps({
@@ -282,9 +307,9 @@ class CaseApplicationService:
                         continue  # published below, after persistence
                     job.publish(item)
             outcome = "PARTIAL" if state.degraded_stages else "COMPLETED"
-            self.repository.complete_analysis_run(run_id, outcome, snapshot(), research_status=state.research_status.value, events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            self.repository.complete_analysis_run(run_id, outcome, snapshot(), research_status=state.research_status.value, events_json=job.events_json(), diagnostics_json=diagnostics(outcome), retrieval_json=retrieval())
             if state.case_summary:
-                self.repository.set_case_summary(case_id, state.case_summary)
+                self.repository.set_case_summary(case_id, state.case_summary, title=state.suggested_title)
             final = await self.get(case_id)
             job.publish(event(StreamEventType.ANALYSIS_COMPLETED, "complete", "Analysis finished" if outcome == "COMPLETED" else "Analysis finished with gaps",
                               "Preliminary research support, not legal advice." if outcome == "COMPLETED" else "Some stages could not be completed; validated results are shown.",
@@ -294,11 +319,13 @@ class CaseApplicationService:
             outcome = "PARTIAL" if has_results else "FAILED"
             state.degraded_stages.append("deadline")
             state.analysis_failure = "DEADLINE_EXCEEDED"
-            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type="DEADLINE_EXCEEDED", failure_detail=FAILURE_MESSAGES["DEADLINE_EXCEEDED"], events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type="DEADLINE_EXCEEDED", failure_detail=FAILURE_MESSAGES["DEADLINE_EXCEEDED"], events_json=job.events_json(), diagnostics_json=diagnostics(outcome), retrieval_json=retrieval())
             logger.error("[ANALYSIS_DEADLINE] run_id=%s", run_id)
             job.publish(event(StreamEventType.ANALYSIS_FAILED if outcome == "FAILED" else StreamEventType.ANALYSIS_COMPLETED, "complete",
                               "Analysis stopped at its time limit", "Validated results so far are saved. You can retry the analysis.", run_status=outcome, failure_type="DEADLINE_EXCEEDED"))
         except asyncio.CancelledError:
+            if self.repository.get_case(case_id) is None:
+                raise  # the case was deleted while it was being analysed
             self.repository.complete_analysis_run(run_id, "INTERRUPTED", failure_type="PROCESS_RESTART", failure_detail=FAILURE_MESSAGES["PROCESS_RESTART"], events_json=job.events_json(), diagnostics_json=diagnostics("INTERRUPTED"))
             raise
         except Exception as exc:
@@ -309,7 +336,7 @@ class CaseApplicationService:
             outcome = "PARTIAL" if has_results else "FAILED"
             if has_results:
                 state.degraded_stages.append("unexpected_error")
-            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type=failure_type, failure_detail=message, events_json=job.events_json(), diagnostics_json=diagnostics(outcome))
+            self.repository.complete_analysis_run(run_id, outcome, snapshot() if has_results else None, failure_type=failure_type, failure_detail=message, events_json=job.events_json(), diagnostics_json=diagnostics(outcome), retrieval_json=retrieval())
             job.publish(event(StreamEventType.ANALYSIS_FAILED if outcome == "FAILED" else StreamEventType.ANALYSIS_COMPLETED, "complete",
                               "Research could not be completed" if outcome == "FAILED" else "Analysis finished with gaps",
                               message + " Your case is saved; you can retry.", run_status=outcome, failure_type=failure_type))
@@ -346,6 +373,48 @@ class CaseApplicationService:
             "diagnostics": json.loads(latest.diagnostics_json) if latest.diagnostics_json else None,
         }
 
+    def retrieval_record(self, case_id: UUID) -> dict:
+        """Searches behind the results shown in the workspace."""
+        run = self._results_run(case_id)
+        return {
+            "run_id": str(run.analysis_run_id) if run else None,
+            "input_revision": run.input_case_revision if run else None,
+            "searches": json.loads(run.retrieval_json) if run and run.retrieval_json else [],
+            # Runs made before searches were recorded have results but no record.
+            "recorded": bool(run and run.retrieval_json is not None),
+        }
+
+    def activity_record(self, case_id: UUID) -> dict:
+        """Progress events of the latest run, kept so the timeline survives a refresh."""
+        self._require_case(case_id)
+        job = self.jobs.active(case_id)
+        if job:
+            return {"run_id": str(job.run_id), "status": "RUNNING", "events": job.events}
+        latest = self.repository.get_latest_analysis_run(case_id)
+        if not latest:
+            return {"run_id": None, "status": None, "events": []}
+        return {"run_id": str(latest.analysis_run_id), "status": latest.status, "events": json.loads(latest.events_json) if latest.events_json else []}
+
+    def _results_run(self, case_id: UUID) -> AnalysisRunMetadata | None:
+        self._require_case(case_id)
+        return self.repository.get_latest_snapshot_run(case_id)
+
+    # ---- library controls ----------------------------------------------------------------
+    async def update_controls(self, case_id: UUID, title: str | None = None, pinned: bool | None = None, archived: bool | None = None) -> CaseState:
+        self._require_case(case_id)
+        self.repository.update_case_controls(case_id, title=title, pinned=pinned, archived=archived)
+        return await self.get(case_id)
+
+    async def delete(self, case_id: UUID) -> None:
+        """Permanently delete the case, its analysis runs, conversation and uploaded documents."""
+        self._require_case(case_id)
+        await self.jobs.cancel(case_id)
+        evidence = getattr(self.reasoning_graph_builder, "evidence_repository", None)
+        if evidence is not None:
+            for document in list(evidence.list_documents(case_id)):
+                evidence.delete_document(case_id, document.document_id)
+        self.repository.delete_case(case_id)
+
     # ---- workspace mutations -----------------------------------------------------------
     def _workspace(self, case_id: UUID) -> tuple[CanonicalCase, AnalysisRunMetadata, CaseState]:
         canonical_case = self._require_case(case_id)
@@ -357,16 +426,38 @@ class CaseApplicationService:
         state = self._state_from(canonical_case, snapshot_run)
         return canonical_case, snapshot_run, state
 
-    def _save(self, run: AnalysisRunMetadata, state: CaseState) -> None:
-        self.repository.update_run_snapshot(run.analysis_run_id, state.model_dump_json(exclude={"case_id", "raw_intake", "run", "title"}))
-        self.repository.touch_case(state.case_id)
+    @staticmethod
+    def _user_assertion(case_id: UUID, source_type: str, text: str, source_id: str) -> Assertion:
+        return Assertion(id=uuid4(), case_id=case_id, source=AssertionSource.USER, lifecycle=AssertionLifecycle.ACTIVE,
+                         provenance=[ProvenanceRef(source_id=source_id, source_type=source_type, exact_text=text)])
 
-    def _append_user_assertion(self, case_id: UUID, source_type: str, text: str, source_id: str) -> None:
+    def _record(self, canonical_case: CanonicalCase, assertions: list[Assertion], run: AnalysisRunMetadata | None = None, state: CaseState | None = None) -> None:
+        """Persist user input and the matching workspace state in one transaction."""
+        self.repository.record_user_input(
+            canonical_case.id, assertions, canonical_case.revision,
+            run_id=run.analysis_run_id if run else None,
+            result_snapshot=state.model_dump_json(exclude=_SNAPSHOT_EXCLUDE) if state else None,
+        )
+
+    def _append_exchange(self, case_id: UUID, exchange: FollowUpExchange, authorities: list[LegalAuthority], traces: list) -> None:
+        """Add a finished exchange to the results currently shown.
+
+        Answering takes seconds, during which an analysis may have started or finished, so the
+        snapshot is read again here instead of writing back the one the answer began with.
+        """
+        job = self.jobs.active(case_id)
+        if job:
+            job.side_exchanges.append(exchange)
+            job.side_authorities.extend(authorities)
         canonical_case = self._require_case(case_id)
-        self.repository.append_assertion(case_id, Assertion(
-            id=uuid4(), case_id=case_id, source=AssertionSource.USER, lifecycle=AssertionLifecycle.ACTIVE,
-            provenance=[ProvenanceRef(source_id=source_id, source_type=source_type, exact_text=text)],
-        ), canonical_case.revision)
+        run = self.repository.get_latest_snapshot_run(case_id)
+        if run is None:
+            return
+        state = _merge_side_conversation(self._state_from(canonical_case, run), [exchange], authorities)
+        self._record(canonical_case, [], run, state)
+        if traces and not (job and job.run_id == run.analysis_run_id):
+            searches = json.loads(run.retrieval_json) if run.retrieval_json else []
+            self.repository.update_run_retrieval(run.analysis_run_id, json.dumps(searches + [item.model_copy(update={"purpose": "follow_up", "question": exchange.question}).model_dump(mode="json") for item in traces]))
 
     async def answer_clarification(self, case_id: UUID, question_id: str, answer: str) -> CaseState:
         return await self.answer_clarifications(case_id, [(question_id, answer)])
@@ -377,29 +468,29 @@ class CaseApplicationService:
         "I don't know" / declined answers are recorded as such and never become facts or
         canonical assertions; the question stays visible as unresolved.
         """
-        _, run, state = self._workspace(case_id)
+        canonical_case, run, state = self._workspace(case_id)
         by_id = {fact.id: fact for fact in state.missing_facts}
-        for question_id, _ in answers:
-            if question_id not in by_id or by_id[question_id].status != FactStatus.MISSING:
-                raise ClarificationQuestionNotFoundError(question_id)
-        mutated = False
-        for question_id, answer in answers:
+        # "I don't know" can be replaced later by a real answer.
+        closed = [question_id for question_id, _ in answers if question_id not in by_id or by_id[question_id].status not in (FactStatus.MISSING, FactStatus.UNKNOWN)]
+        if closed:
+            raise QuestionClosedError(closed)
+        assertions: list[Assertion] = []
+        for question_id, answer in dict(answers).items():
             question = by_id[question_id]
             normalized = _norm(answer).rstrip(".!")
             record = ClarificationRecord(id=f"clarification-{uuid4().hex[:8]}", question_id=question_id, question=question.question, answer=answer)
             state.clarifications.append(record)
             if normalized in UNKNOWN_ANSWERS or normalized in DECLINED_ANSWERS:
-                question.status = FactStatus.UNKNOWN
-                question.reason = f"{question.reason} (You answered: {answer})"
+                if question.status == FactStatus.MISSING:
+                    question.status = FactStatus.UNKNOWN
+                    question.reason = f"{question.reason} (You answered: {answer})"
                 continue
-            text = f'Answer to "{question.question}": {answer}'
-            self._append_user_assertion(case_id, "user_clarification", text, question_id)
+            assertions.append(self._user_assertion(case_id, "user_clarification", f'Answer to "{question.question}": {answer}', question_id))
             state.established_facts.append(MaterialFact(id=record.id, statement=f"{question.question} — {answer}", source_text=answer, origin="clarification"))
             state.missing_facts = [fact for fact in state.missing_facts if fact.id != question_id]
-            mutated = True
-        if mutated:
+        if assertions:
             state.analysis_stale = True
-        self._save(run, state)
+        self._record(canonical_case, assertions, run, state)
         return await self.get(case_id)
 
     async def answer_followup(self, case_id: UUID, text: str, intent: str = "auto") -> CaseState:
@@ -410,12 +501,15 @@ class CaseApplicationService:
             intent = "add_fact"
 
         snapshot_run = self.repository.get_latest_snapshot_run(case_id)
-        if self.jobs.active(case_id):
-            raise AnalysisInProgressError("Analysis is running for this case. Wait for it to finish, then send your message again.")
+        running = self.jobs.active(case_id)
+        if running and intent in MUTATING_INTENTS:
+            raise AnalysisInProgressError("This message would change your case while it is being analysed. Send it again when the analysis finishes. You can still ask questions now.")
         if snapshot_run is None:
+            if running:
+                raise AnalysisInProgressError("Your description is still being read. You can ask questions as soon as the first facts appear.")
             if intent in MUTATING_INTENTS:
                 label = "Correction" if intent == "correct_fact" else "Additional fact"
-                self._append_user_assertion(case_id, "user_followup", f"{label}: {text}", "followup")
+                self._record(canonical_case, [self._user_assertion(case_id, "user_followup", f"{label}: {text}", "followup")])
                 return await self.get(case_id)
             raise CaseNotReadyError("Run the initial analysis before asking questions about it.")
         state = self._state_from(canonical_case, snapshot_run)
@@ -428,8 +522,7 @@ class CaseApplicationService:
             exchange.status = "recorded"
             exchange.answer = ("Understood. That point stays open and nothing was added to your facts. "
                                "Where it matters, the analysis treats it as unknown rather than assuming either way.")
-            state.follow_ups.append(exchange)
-            self._save(snapshot_run, state)
+            self._append_exchange(case_id, exchange, [], [])
             return await self.get(case_id)
 
         # 1. Canonical mutation first, so a provider failure can never lose the user's update.
@@ -451,31 +544,35 @@ class CaseApplicationService:
                 exchange.affected_fact_ids = [new_fact.id]
                 notes.append("Recorded as a correction. No single earlier statement clearly matched it, so nothing was marked as replaced.")
             state.established_facts.append(new_fact)
-            self._append_user_assertion(case_id, "user_correction", f"Correction: {text}", "followup")
+            assertion = self._user_assertion(case_id, "user_correction", f"Correction: {text}", "followup")
         elif intent == "add_fact":
             new_fact = MaterialFact(id=f"fact-{uuid4().hex[:8]}", statement=text, source_text=text, origin="follow_up")
             state.established_facts.append(new_fact)
             exchange.affected_fact_ids = [new_fact.id]
-            self._append_user_assertion(case_id, "user_followup", f"Additional fact: {text}", "followup")
+            assertion = self._user_assertion(case_id, "user_followup", f"Additional fact: {text}", "followup")
             notes.append("Recorded as your statement (not verified evidence).")
         if intent in MUTATING_INTENTS:
             exchange.case_updated = True
             exchange.reanalysis_recommended = True
             state.analysis_stale = True
+            self._record(canonical_case, [assertion], snapshot_run, state)
 
         # 2. Grounding: retrieve authorities relevant to the message (statutes + precedent).
         fresh: list[LegalAuthority] = []
+        traces: list = []
         if self.retrieval_tool is not None:
             from app.legal.retrieval import LegalSearchQuery
             from app.legal.case_law import CaseLawSearchQuery
             try:
                 packet = await self.retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text[:500], limit=3))
+                traces += [packet.trace] if packet.trace else []
                 for item in packet.results:
                     authority_id = str(item.provenance.get("chunk_id", ""))
                     if authority_id:
                         fresh.append(LegalAuthority(id=authority_id, title=item.citation_label, citation=item.citation_label, provenance=item.source_url, exact_text=item.exact_text))
                 if intent in ("precedent_question", "case_assessment"):
                     case_packet = await self.retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=text[:500], limit=2))
+                    traces += [case_packet.trace] if case_packet.trace else []
                     for item in case_packet.results:
                         fresh.append(LegalAuthority(id=str(item.chunk_id), title=item.case_name, provenance=item.source_url, citation=item.citation_label, source_type="case_law", judgment_id=item.judgment_id, paragraph_ids=[str(v) for v in item.paragraph_ids], court=item.court.name, decision_date=item.decision_date.isoformat(), binding_status=item.binding_status.value, exact_text=item.exact_text))
             except Exception:
@@ -501,10 +598,5 @@ class CaseApplicationService:
             exchange.warnings.append("Hypothetical only: the case record was not changed.")
 
         # Keep cited fresh authorities so their sources can be opened from the answer.
-        known = {a.id for a in state.retrieved_authorities}
-        for authority in fresh:
-            if authority.id in exchange.authority_ids and authority.id not in known:
-                state.retrieved_authorities.append(authority)
-        state.follow_ups.append(exchange)
-        self._save(snapshot_run, state)
+        self._append_exchange(case_id, exchange, [item for item in fresh if item.id in exchange.authority_ids], traces)
         return await self.get(case_id)

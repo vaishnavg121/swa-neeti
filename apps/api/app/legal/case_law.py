@@ -10,6 +10,7 @@ from uuid import UUID, NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.legal.trace import RetrievalTrace
 from app.legal.models import StoredEmbedding
 
 
@@ -611,6 +612,7 @@ class CaseLawRetrievalPacket(BaseModel):
     candidates_considered: int
     warnings: list[str] = Field(default_factory=list)
     no_result_reason: NoResultReason | None = None
+    trace: RetrievalTrace | None = None
 
 
 SUPREME_COURT_OF_INDIA = Court(

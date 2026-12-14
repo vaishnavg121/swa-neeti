@@ -3,6 +3,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
 
 from app.domain.models import CaseState
+from app.legal.trace import RetrievalTrace
 
 
 class CreateCaseRequest(BaseModel):
@@ -61,6 +62,63 @@ class FollowUpRequest(BaseModel):
 
 class ClarifyBatchRequest(BaseModel):
     answers: list[ClarifyRequest] = Field(min_length=1, max_length=20)
+
+    @field_validator("answers")
+    @classmethod
+    def one_answer_per_question(cls, value: list[ClarifyRequest]) -> list[ClarifyRequest]:
+        if len({item.question_id for item in value}) != len(value):
+            raise ValueError("Each question can be answered once per submission.")
+        return value
+
+
+class UpdateCaseRequest(BaseModel):
+    """Case library settings. Fields left out stay as they are."""
+
+    title: str | None = Field(default=None, min_length=1, max_length=120)
+    pinned: bool | None = None
+    archived: bool | None = None
+
+    @field_validator("title")
+    @classmethod
+    def tidy_title(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        tidy = " ".join(value.split())
+        if not tidy:
+            raise ValueError("The case name cannot be empty.")
+        return tidy
+
+
+class RetrievalRecordResponse(BaseModel):
+    run_id: UUID | None
+    input_revision: int | None
+    recorded: bool
+    searches: list[RetrievalTrace]
+
+
+class AnalysisActivityResponse(BaseModel):
+    run_id: UUID | None
+    status: str | None
+    events: list[dict[str, object]]
+
+
+class CaseListItem(BaseModel):
+    case_id: UUID
+    title: str | None
+    status: str
+    pinned: bool
+    archived: bool
+    revision: int
+    created_at: str
+    updated_at: str | None
+    summary: str | None
+    run_status: str | None
+    intake_snippet: str
+    open_questions: int
+    issue_count: int
+    authority_count: int
+    follow_up_count: int
+    stale: bool
 
 
 class CaseResponse(BaseModel):
