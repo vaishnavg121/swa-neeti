@@ -27,6 +27,8 @@ The hosting dashboards get the same values later, when the services are deployed
    - Secret key (`sb_secret_...`) to `SUPABASE_SECRET_KEY` in `apps\api\.env`. This one is private
 4. Press **Connect** at the top of the project, choose **Session pooler**, and copy the connection string to `DATABASE_URL` in `apps\api\.env`, with your database password in place of `[YOUR-PASSWORD]`.
 
+5. **Authentication > Sign In / Providers**: switch **Email** off. The app signs people in with Google only, and an open email sign-up would let anybody create an account.
+
 Checked afterwards: the database answers, migrations apply, and the storage bucket is private.
 
 ## 2. Google Cloud: "Continue with Google"
