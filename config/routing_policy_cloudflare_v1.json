@@ -1,0 +1,134 @@
+{
+  "_meta": {
+    "version": "routing_policy_cloudflare_v1",
+    "date": "2026-12-16",
+    "evidence": "docs/benchmarks/cloudflare_role_benchmark_2026-12-16.json",
+    "notes": "Cloudflare Workers AI free plan (10,000 neurons a day; requests past it fail, nothing is billed). GLM 4.7 Flash was 9/9 valid at about a third of GPT-OSS 120B's neuron cost, so it leads; GPT-OSS 120B (9/9) and Gemma 4 26B (8/9) are fallbacks. Qwen3 30B answered HTTP 410 (retired). One repetition per workload: operational evidence, not statistical proof."
+  },
+  "FACT_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "ISSUE_SPOTTING": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "REQUIREMENT_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "STATUTE_RELEVANCE": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "PRECEDENT_RELEVANCE": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "LEGAL_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "EVIDENCE_PROPOSITION_EXTRACTION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "EVIDENCE_RELATION_CLASSIFICATION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "FACTUAL_RECONCILIATION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "PRIMARY_ARGUMENT_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "COUNTERARGUMENT_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "REBUTTAL_GENERATION": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "PRELIMINARY_SYNTHESIS": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  },
+  "FOLLOW_UP_RESPONSE": {
+    "status": "SELECTED",
+    "profile_id": "cf_glm_4_7_flash",
+    "fallback_profile_ids": [
+      "cf_gpt_oss_120b",
+      "cf_gemma_4_26b"
+    ],
+    "reason": "Valid on every benchmark workload at the lowest neuron cost; GPT-OSS 120B and Gemma 4 26B are validated free fallbacks."
+  }
+}

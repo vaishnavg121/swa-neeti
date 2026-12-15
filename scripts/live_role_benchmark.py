@@ -3,7 +3,7 @@ schemas and production adapter. Synthetic cases only. Never prints prompts, outp
 
 Usage (repository root):
     .venv\\Scripts\\python.exe scripts\\live_role_benchmark.py --profiles nemotron_3_5_super_vl,nemotron_3_ultra --reps 2
-    .venv\\Scripts\\python.exe scripts\\live_role_benchmark.py --profiles cf_gpt_oss_120b,cf_gemma_4_26b,cf_glm_4_7_flash,cf_qwen3_30b --fixture cf_gpt_oss_120b --reps 1
+    .venv\\Scripts\\python.exe scripts\\live_role_benchmark.py --profiles cf_gpt_oss_120b,cf_gemma_4_26b,cf_glm_4_7_flash --fixture cf_gpt_oss_120b --reps 1
 Cloudflare's free allowance is 10,000 neurons a day, so its profiles also report the neurons used.
 Writes docs/benchmarks/live_role_benchmark_<date>.json
 """
@@ -28,7 +28,7 @@ OVERSTATEMENT = re.compile(r"\b(will (certainly )?win|is (clearly )?liable|guara
 
 
 # Neurons per million input and output tokens (developers.cloudflare.com/workers-ai/platform/pricing).
-NEURONS = {"cf_gpt_oss_120b": (31_818, 68_182), "cf_gemma_4_26b": (9_091, 27_273), "cf_glm_4_7_flash": (5_500, 36_400), "cf_qwen3_30b": (4_625, 30_475)}
+NEURONS = {"cf_gpt_oss_120b": (31_818, 68_182), "cf_gemma_4_26b": (9_091, 27_273), "cf_glm_4_7_flash": (5_500, 36_400)}
 
 
 async def build_fixture(settings, profile_id):

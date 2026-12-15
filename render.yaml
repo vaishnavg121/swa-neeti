@@ -30,7 +30,7 @@ services:
       - key: ANALYSES_PER_USER_PER_DAY
         value: "3"
       - key: ANALYSES_PER_DAY
-        value: "8"
+        value: "12"
       - key: MESSAGES_PER_USER_PER_DAY
         value: "40"
       - key: UPLOADS_PER_USER_PER_DAY

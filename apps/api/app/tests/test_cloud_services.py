@@ -96,14 +96,13 @@ def test_hosted_model_request_and_daily_allowance():
     assert result is None and record.failure_type == "QUOTA_EXHAUSTED" and len(calls) == 2  # not retried
 
 
-def test_hosted_models_stay_off_until_benchmarked(monkeypatch, tmp_path):
+def test_hosted_models_need_keys_and_a_benchmarked_policy():
     with pytest.raises(factory.ProviderConfigurationError, match="CLOUDFLARE"):
         factory.build_routed_provider(Settings(_env_file=None), policy_file=factory.CLOUDFLARE_POLICY_FILE)
-    policy = tmp_path / "policy.json"
-    policy.write_text(json.dumps({"ISSUE_SPOTTING": {"profile_id": "cf_qwen3_30b"}}))
-    monkeypatch.setattr(factory, "policy_path", lambda name: str(policy))
-    with pytest.raises(PolicyValidationError, match="verified"):
-        factory.build_routed_provider(CLOUD, policy_file=factory.CLOUDFLARE_POLICY_FILE)
+    provider = factory.build_routed_provider(CLOUD, policy_file=factory.CLOUDFLARE_POLICY_FILE)
+    assert provider.router.policies[ModelRole.PRELIMINARY_SYNTHESIS].primary_profile_id == "cf_glm_4_7_flash"
+    assert all(factory.build_profiles()[profile].provider == "cloudflare" for policy in provider.router.policies.values()
+               for profile in (policy.primary_profile_id, *policy.fallback_profile_ids))
 
 
 @pytest.fixture

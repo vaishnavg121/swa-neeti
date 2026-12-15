@@ -78,14 +78,13 @@ def build_profiles() -> Dict[str, ModelProfile]:
 
 def _cloudflare_profiles() -> Dict[str, ModelProfile]:
     """Workers AI models inside the free daily allowance. On the free plan requests past the
-    allowance fail instead of being billed. None is approved for use before it is benchmarked."""
-    common = dict(provider="cloudflare", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE,
+    allowance fail instead of being billed. Benchmarked in docs/benchmarks/cloudflare_role_benchmark_2026-12-16.json."""
+    common = dict(provider="cloudflare", free_endpoint_verified=True, free_endpoint_verified_at="2026-12-16", structured_output_mode=StructuredOutputMode.JSON_OBJECT, cost_class=CostClass.FREE,
                   timeout_connect=10.0, timeout_write=20.0, timeout_pool=10.0, timeout_read=90.0, max_attempts=2, max_output_tokens=4096)
     return {
         "cf_gpt_oss_120b": ModelProfile(profile_id="cf_gpt_oss_120b", model_id="@cf/openai/gpt-oss-120b", metadata={"reasoning_effort": "low"}, **common),
         "cf_gemma_4_26b": ModelProfile(profile_id="cf_gemma_4_26b", model_id="@cf/google/gemma-4-26b-a4b-it", metadata={"thinking": False}, **common),
         "cf_glm_4_7_flash": ModelProfile(profile_id="cf_glm_4_7_flash", model_id="@cf/zai-org/glm-4.7-flash", metadata={"thinking": False}, **common),
-        "cf_qwen3_30b": ModelProfile(profile_id="cf_qwen3_30b", model_id="@cf/qwen/qwen3-30b-a3b-fp8", metadata={"thinking": False}, **common),
     }
 
 
