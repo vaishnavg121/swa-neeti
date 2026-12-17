@@ -10,7 +10,11 @@ Swa.Neeti is a provenance-first legal research workspace for Indian civil disput
 
 ## Demo video
 
-[![Swa.Neeti demo: a 3.5 minute walkthrough](docs/media/demo-poster.png)](docs/media/swa-neeti-demo.mp4)
+**In 60 seconds:** [![Swa.Neeti in 60 seconds](docs/media/ad-poster.png)](docs/media/swa-neeti-ad.mp4)
+
+[Watch the 60-second overview (MP4)](docs/media/swa-neeti-ad.mp4)
+
+**Full walkthrough:** [![Swa.Neeti demo: a 3.5 minute walkthrough](docs/media/demo-poster.png)](docs/media/swa-neeti-demo.mp4)
 
 [Watch the walkthrough (MP4, 1080p, 3.5 minutes)](docs/media/swa-neeti-demo.mp4). It follows one invented security-deposit dispute from the first description to a re-run analysis. It was recorded on a local copy in offline demo mode, so the model output is scripted; the screens, steps and checks are the real app.
 

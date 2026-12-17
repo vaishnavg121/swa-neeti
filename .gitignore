@@ -48,3 +48,4 @@ e2e_data/
 .logs/
 .swaneeti_data_offline/
 scripts/demo/raw/
+scripts/demo/raw-ad/
