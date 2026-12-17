@@ -35,7 +35,7 @@ Deployments are started by hand, in Render with **Manual Deploy**. A new version
 | `SWANEETI_CORS_ORIGINS` | web address, without a final `/` | you |
 | `SWANEETI_ALLOWED_EMAILS` | people who may sign in. Empty lets everybody in | you |
 | `MAX_UPLOAD_MB`, `MAX_CASES_PER_USER`, `ANALYSES_PER_USER_PER_DAY`, `ANALYSES_PER_DAY`, `MESSAGES_PER_USER_PER_DAY`, `UPLOADS_PER_USER_PER_DAY`, `MAX_RUNNING_ANALYSES` | limits | file |
-| `SHUTDOWN_GRACE_SECONDS` | `270` | file |
+| `SHUTDOWN_GRACE_SECONDS` | `25` (the free plan allows 30 seconds to shut down) | file |
 
 `SWANEETI_PHONE_SIGN_IN` stays unset until a text message provider is paid for and tested.
 

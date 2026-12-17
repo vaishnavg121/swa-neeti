@@ -8,8 +8,8 @@ services:
     rootDir: apps/api
     buildCommand: pip install -r requirements-server.txt && python -m app.legal.corpus_release fetch
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --proxy-headers --no-access-log --timeout-graceful-shutdown 5
-    # A new version waits for the research that is already running.
-    maxShutdownDelaySeconds: 300
+    # The free plan stops an old version 30 seconds after a new one starts,
+    # so running research gets 25 seconds to finish (maxShutdownDelaySeconds is paid only).
     healthCheckPath: /health
     autoDeployTrigger: "off"
     envVars:
@@ -22,7 +22,7 @@ services:
       - key: LEGAL_EMBEDDING_PROFILE
         value: cloudflare
       - key: SHUTDOWN_GRACE_SECONDS
-        value: "270"
+        value: "25"
       - key: MAX_UPLOAD_MB
         value: "10"
       - key: MAX_CASES_PER_USER
