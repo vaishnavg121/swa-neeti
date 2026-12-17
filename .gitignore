@@ -47,3 +47,4 @@ e2e_data/
 # Local launcher output
 .logs/
 .swaneeti_data_offline/
+scripts/demo/raw/

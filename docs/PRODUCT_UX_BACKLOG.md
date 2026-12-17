@@ -1,1 +1,13 @@
-# Product Backlog`n`nThe following items are acknowledged but intentionally excluded from the Preliminary Release (R1) scope to maintain focus on canonical reasoning:`n`n- **OCR Support**: Processing raw image-based PDFs or handwritten notes.`n- **Interactive Graph**: A node-based visual exploration tool for the case map.`n- **Export**: PDF or Word generation of the Preliminary Assessment.`n- **Collaboration**: Multi-user editing or shared case workspaces.`n- **Authentication**: User accounts, login, or cloud sync profiles.`n- **Case Comparison**: Evaluating similarities between multiple user matters.`n- **Advanced Search**: Keyword or semantic search across the entire user case library.`n- **Expanded Corpus**: Full integration with all Indian legal codes beyond the current benchmark subset.
+# Product Backlog
+
+Acknowledged items that were kept out of the first release (R1) to keep the focus on traceable reasoning. Accounts and private cloud cases shipped with the online release.
+
+- **OCR support**: image-based PDFs and photos of documents.
+- **Interactive graph**: a node-based view of the case reasoning map.
+- **Export**: PDF or Word of the preliminary assessment.
+- **Collaboration**: shared case workspaces.
+- **Case comparison**: similarities between a user's matters.
+- **Advanced search**: keyword or semantic search across the case library.
+- **Expanded corpus**: state laws, High Court judgments and more central Acts.
+
+See [ROADMAP.md](ROADMAP.md) for the order of work.

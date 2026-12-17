@@ -13,12 +13,12 @@ The online version uses free plans only. Create the accounts first: [ACCOUNT_SET
 ## Order of work
 
 1. **Corpus.** Publish the `.xz` file named in `apps/api/corpus-manifest.json` as a GitHub release asset. See [LEGAL_CORPUS.md](LEGAL_CORPUS.md).
-2. **API.** In Render choose **New > Blueprint** and this repository. `render.yaml` holds the settings; Render asks for the values marked "you" below. The build installs `requirements-server.txt` and downloads the corpus. Database tables and the private file bucket are created on the first start.
+2. **API.** In Render choose **New > Blueprint** and this repository (a public Git URL works if Render's GitHub link is a different account). `render.yaml` holds the settings; Render asks for the values marked "you" below. The build installs `requirements-server.txt` and downloads the corpus. Database tables and the private file bucket are created on the first start.
 3. **Web app.** In Vercel import the repository with **Root Directory** `apps/web`, and set the four public variables below before the first build.
 4. **Connect them.** Put the web address in `SWANEETI_CORS_ORIGINS` on Render. In Supabase, under **Authentication > URL Configuration**, set it as the Site URL and add `<web address>/**` to the redirect URLs. In Google Cloud add it to the authorised JavaScript origins.
 5. **Check.** `<API address>/health/runtime` must show `live-cloudflare` and the corpus counts. Then sign in and run one made-up case.
 
-Deployments are started by hand, in Render with **Manual Deploy**. A new version lets running analyses finish for up to 270 seconds. One that does not finish is marked as interrupted and can be started again; results that were already checked are kept.
+Deployments are started by hand, in Render with **Manual Deploy**. A new version lets running analyses finish for up to 25 seconds (the free plan stops the old instance 30 seconds after the new one starts). One that does not finish is marked as interrupted and can be started again; results that were already checked are kept.
 
 ## Variables
 

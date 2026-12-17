@@ -1,20 +1,70 @@
 # Swa.Neeti
 
-Swa.Neeti is a provenance-first legal research workspace for Indian civil disputes. You describe what happened; it separates what you said from what your documents show and from what the law says, researches a curated corpus of central statutes and Supreme Court judgments, and gives a preliminary, source-cited assessment that you can question, correct and re-run.
+**Understand your case. Trace the reasoning.**
 
-It is preliminary research support, not legal advice. Use synthetic or anonymised facts: live analysis sends the case text to hosted AI models.
+Swa.Neeti is a provenance-first legal research workspace for Indian civil disputes. You describe what happened in plain words. It keeps apart what you said, what your documents show and what the law says, researches a curated corpus of central statutes and Supreme Court judgments, and gives a preliminary, source-cited assessment that you can question, correct and re-run.
 
-It runs in two ways. On your own computer it has one user, keeps cases in local files and uses free NVIDIA Build models, which are licensed for testing only. Online it has accounts, private cases in a database and models that may serve the public; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+> Preliminary research support, not legal advice. Use invented or anonymised facts: live analysis sends the case text to hosted AI models.
 
-## What it does
+**Live app:** [swa-neeti.vercel.app](https://swa-neeti.vercel.app) (invite-only while in early testing)
 
-- **Intake**: organises your description into parties, events, amounts and the documents you mention. Every fact is labelled as your statement until a document supports it.
-- **Clarifications**: asks only questions that could change the analysis. "I don't know" is a valid answer; it is recorded as unknown and never treated as a fact.
-- **Research**: plans research questions per issue and retrieves statutes and judgments from the local corpus (hybrid keyword + BGE-M3 dense retrieval).
-- **Reasoning**: arguments for and against your position, with each proposition linked to the authority it relies on, and research gaps stated plainly.
-- **Conversation**: ask about the case, add a fact, correct a fact (the old version is kept in a correction history), or ask "what if" without changing the record.
-- **Evidence**: upload PDFs with selectable text, .txt or .md files; passages are linked to your facts.
-- **Truthful status**: runs happen in the background and survive a page refresh. A failed or interrupted run says so and offers Retry; it is never shown as ready.
+## Demo video
+
+[![Swa.Neeti demo: a 3.5 minute walkthrough](docs/media/demo-poster.png)](docs/media/swa-neeti-demo.mp4)
+
+[Watch the walkthrough (MP4, 1080p, 3.5 minutes)](docs/media/swa-neeti-demo.mp4). It follows one invented security-deposit dispute from the first description to a re-run analysis. It was recorded on a local copy in offline demo mode, so the model output is scripted; the screens, steps and checks are the real app.
+
+## The idea: LLMs propose, deterministic services validate
+
+A general chatbot gives a fluent paragraph and hides what matters: where each claim came from, whether a statement is a fact or an allegation, whether a citation really supports the conclusion, and what is still missing. Swa.Neeti is built so that every one of those is visible.
+
+- **Models draft**: facts from your description, legal issues, research questions, arguments for and against, and the final write-up.
+- **Code decides what counts**: retrieval, citation checks, the reasoning graph and its validation are deterministic. A model can only cite text that retrieval actually returned; an unsupported proposition is dropped or shown as a research gap.
+- **Nothing is overwritten**: a case is an append-only log of assertions with a ledger of analysis runs. Corrections keep the old version, and every result points back to the facts and sources it used.
+
+## How an analysis runs
+
+```
+Your description ─► 1 Intake ─► 2 Open questions ─► 3 Issue spotting ─► 4 Research loop ─► 5 Arguments ─► 6 Reasoning graph ─► 7 Synthesis
+                     facts,       only questions       preliminary         plan, retrieve,     for and         typed graph,         preliminary
+                     parties,     that could change    issues, each        judge relevance,    against your    strict validation,   assessment with
+                     amounts      the outcome          needing research    stop when enough    position        support matrix       sources and gaps
+```
+
+1. **Intake** turns your text into parties, events, amounts and documents you mention. Each fact is labelled "your statement" until a document supports it.
+2. **Open questions** lists only what could change the analysis. "I don't know" is recorded as unknown and never treated as a fact.
+3. **Issue spotting** names the preliminary legal issues. Each is marked as needing authoritative research.
+4. **Research loop** plans questions per issue and retrieves from the corpus with hybrid search: exact references ("Section 73"), full-text keyword search and BGE-M3 dense vectors, merged by reciprocal rank fusion and re-ranked with authority and in-force dates. A relevance step keeps or drops each passage, and the loop stops when the issue is covered or a gap is clear.
+5. **Arguments** builds the strongest points on both sides, contradictions and material facts, each linked to the passage it relies on.
+6. **Reasoning graph** reconciles your facts with uploaded documents, builds a typed graph from facts to requirements to authorities, validates it strictly and produces a support matrix.
+7. **Synthesis** writes the preliminary assessment from the validated graph only.
+
+Every stage after intake degrades instead of failing the whole run: a model failure is recorded, the run continues with what was validated, and the screen says which parts are missing. Runs happen in the background, survive a page refresh, and are bounded by deadlines. A failed or interrupted run says so and offers Retry; it is never shown as ready.
+
+## What you can do in the workspace
+
+- **Clarify**: answer the open questions, or mark them unknown or "prefer not to say".
+- **Converse**: ask about the case, add a fact, correct a fact (kept in a correction history), or ask "what if" without changing the record. Answers cite their sources.
+- **Add evidence**: PDFs with selectable text, .txt or .md files. Passages are linked to your facts.
+- **Inspect sources**: open any statute or judgment to see the exact stored text and version.
+- **Re-run**: use corrections and new evidence. Earlier results stay until the new run finishes.
+
+## Legal corpus
+
+8 central statutes (including the Indian Contract Act 1872, the Consumer Protection Act 2019, the Bharatiya Nyaya Sanhita, Bharatiya Nagarik Suraksha Sanhita and Bharatiya Sakshya Adhiniyam) and 20 Supreme Court judgments, about 8,300 searchable passages. The corpus is built from official sources, published as a GitHub release and checked against [corpus-manifest.json](apps/api/corpus-manifest.json) when the API starts. See [docs/LEGAL_CORPUS.md](docs/LEGAL_CORPUS.md).
+
+## Running it online (free plans)
+
+| Part | Service | Role |
+| --- | --- | --- |
+| Web app | Vercel | Next.js 15, React 19, Tailwind |
+| API and research jobs | Render (free, Singapore) | FastAPI; long analyses run in the background |
+| Accounts, database, files | Supabase | Google sign-in, PostgreSQL case store, private document bucket |
+| Models and search vectors | Cloudflare Workers AI (free) | GLM 4.7 Flash, with GPT-OSS 120B and Gemma fallbacks chosen by benchmark; BGE-M3 embeddings |
+
+Per-user and daily limits keep it inside the free allowances. Setup, variables and the order of work are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ACCOUNT_SETUP.md](docs/ACCOUNT_SETUP.md).
+
+On your own computer it runs with one user, keeps cases in local files and uses free NVIDIA Build models (licensed for testing only), or a scripted offline mode with no key at all.
 
 ## Quick start (Windows, PowerShell)
 
@@ -77,28 +127,42 @@ Manual live script (about five minutes):
 
 All settings are environment variables, read from `apps\api\.env`. See [.env.example](.env.example) for the full list: key, retrieval profile, run and per-role deadlines, data and corpus paths, CORS origins and log level.
 
-## Architecture
+## Code map
 
 ```
-apps/web    Next.js 15 workspace (React 19, Tailwind)
+apps/web    Next.js 15 workspace (React 19, Tailwind) and the public site
 apps/api    FastAPI service
   app/agent         analysis graph: intake, open questions, issues, research loop,
-                    adversarial arguments, reasoning map, synthesis; role router
+                    adversarial arguments, reasoning graph, synthesis; role router
                     with deadlines, fallbacks and per-call diagnostics
   app/services      case lifecycle: background runs, follow-ups, clarifications
-  app/domain        append-only case assertion log and run ledger (SQLite, or PostgreSQL online)
-  app/legal         corpus, hybrid retrieval, case law, document evidence
-config/     model routing policies (free endpoints only)
+  app/domain        append-only case assertion log and run ledger (SQLite locally, PostgreSQL online)
+  app/legal         corpus, hybrid retrieval, case law, document evidence, validation
+config/     model routing policies, chosen from benchmarks (free endpoints only)
 data/legal  curated corpus (statutes and Supreme Court judgments)
 tests/e2e   Playwright acceptance suite
-docs/       design notes, API contract (docs/openapi-v2.json)
+docs/       design notes, benchmarks, API contract (docs/openapi-v2.json)
 ```
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/LEGAL_RETRIEVAL.md](docs/LEGAL_RETRIEVAL.md), [docs/CASE_REASONING_GRAPH.md](docs/CASE_REASONING_GRAPH.md), [docs/MODEL_ROUTING_V2.md](docs/MODEL_ROUTING_V2.md).
 
 ## Limitations
 
 - Not legal advice. Outputs are preliminary research to discuss with a lawyer.
-- The corpus covers 8 central statutes (including the Indian Contract Act, the Consumer Protection Act 2019, BNS, BNSS and BSA) and 20 Supreme Court judgments. It has no state rent-control or tenancy statutes, and the assessment says so when coverage is missing.
+- The corpus has no state rent-control or tenancy statutes and no High Court judgments. The assessment says so when coverage is missing.
 - Retrieval can surface loosely related provisions. The workspace separates authorities the analysis relied on from those merely retrieved.
-- Free NVIDIA endpoints can be slow or rate limited; runs are bounded by deadlines and fail honestly rather than hang.
+- Scanned PDFs and photos are not read yet (no OCR).
+- Free model endpoints can be slow or rate limited; runs are bounded by deadlines and fail honestly rather than hang. The free Render instance sleeps when idle, so the first request after a break can take about 50 seconds.
+
+## Where it goes next
+
+See [docs/ROADMAP.md](docs/ROADMAP.md). In short:
+
+1. **Wider legal coverage**: state rent-control and tenancy laws, High Court judgments, more central Acts.
+2. **Scanned documents**: OCR for image PDFs and photos of agreements and receipts.
+3. **Export**: the assessment as PDF or Word, to take to a lawyer.
+4. **Visual reasoning map**: an interactive graph from each fact to the law it touches.
+5. **Collaboration and search**: share a case with a lawyer or family member, search across your cases, compare similar matters.
+6. **Measured quality**: a larger benchmark of real dispute patterns to track retrieval and reasoning release by release.
 
 See [SECURITY.md](SECURITY.md) for data handling.
