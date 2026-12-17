@@ -43,6 +43,8 @@ Every stage after intake degrades instead of failing the whole run: a model fail
 
 ## What you can do in the workspace
 
+![The case workspace with a preliminary assessment](docs/media/workspace.png)
+
 - **Clarify**: answer the open questions, or mark them unknown or "prefer not to say".
 - **Converse**: ask about the case, add a fact, correct a fact (kept in a correction history), or ask "what if" without changing the record. Answers cite their sources.
 - **Add evidence**: PDFs with selectable text, .txt or .md files. Passages are linked to your facts.
