@@ -49,3 +49,6 @@ e2e_data/
 .swaneeti_data_offline/
 scripts/demo/raw/
 scripts/demo/raw-ad/
+scripts/demo/frames3/
+scripts/demo/timeline.json
+scripts/demo/*.wav

@@ -10,9 +10,9 @@ Swa.Neeti is a provenance-first legal research workspace for Indian civil disput
 
 ## Demo video
 
-**In 60 seconds:** [![Swa.Neeti in 60 seconds](docs/media/ad-poster.png)](docs/media/swa-neeti-ad.mp4)
+**In about a minute:** [![Swa.Neeti in about a minute](docs/media/ad-poster.png)](docs/media/swa-neeti-ad.mp4)
 
-[Watch the 60-second overview (MP4)](docs/media/swa-neeti-ad.mp4)
+[Watch the one-minute overview with music (MP4)](docs/media/swa-neeti-ad.mp4)
 
 **Full walkthrough:** [![Swa.Neeti demo: a 3.5 minute walkthrough](docs/media/demo-poster.png)](docs/media/swa-neeti-demo.mp4)
 
