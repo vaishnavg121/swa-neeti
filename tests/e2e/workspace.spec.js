@@ -42,12 +42,26 @@ test('creating a case starts one analysis and reaches a truthful status', async 
   await page.goto('/cases/new');
   await page.getByLabel('Describe what happened').fill(INTAKE);
   await page.getByRole('button', { name: /Start Analysis/i }).click();
+  // The research steps appear the moment the case is sent, before the server answers.
+  await expect(page.getByTestId('analysis-progress')).toBeVisible({ timeout: 1000 });
   await expect(page).toHaveURL(/\/cases\/[0-9a-f-]{36}$/, { timeout: 30000 });
   caseId = page.url().split('/').pop();
 
   const status = await waitForSettled(page);
   expect(['needs_clarification', 'analyzed']).toContain(status);
   await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toBeVisible();
+
+  // The direct answer comes first: what it is likely to be, both sides, and what to do.
+  const answer = page.getByTestId('case-answer');
+  await expect(answer).toBeVisible();
+  await expect(answer.getByTestId('answer-bottom-line')).not.toBeEmpty();
+  await expect(answer.getByTestId('answer-classification')).not.toBeEmpty();
+  await expect(answer.getByTestId('answer-your-side')).toBeVisible();
+  await expect(answer.getByTestId('answer-other-side')).toBeVisible();
+  await expect(answer.getByTestId('answer-options')).toBeVisible();
+  const answerBox = await answer.boundingBox();
+  const questionsBox = await page.getByTestId('clarifications').boundingBox();
+  if (questionsBox) expect(answerBox.y).toBeLessThan(questionsBox.y);
 
   const state = await apiCase(request, caseId);
   expect(state.run.status).toBe('COMPLETED');

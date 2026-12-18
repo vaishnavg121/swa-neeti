@@ -7,8 +7,9 @@ import type { CaseState, FollowUpIntent } from "@/lib/api";
 import { useAccountKey } from "@/lib/account";
 import { useCases } from "@/lib/cases-store";
 import { validateCaseDocument } from "@/lib/upload";
-import { useCaseWorkspace } from "@/lib/use-case-workspace";
+import { analysisStartedAt, useCaseWorkspace } from "@/lib/use-case-workspace";
 import { useStored } from "@/lib/use-stored";
+import { AnalysisProgress } from "./AnalysisProgress";
 import { CaseHeader } from "./CaseHeader";
 import { Clarifications } from "./Clarifications";
 import { Composer } from "./Composer";
@@ -21,14 +22,19 @@ import { RunStatus, hasFinishedResults } from "./RunStatus";
 import { InspectorProvider } from "./SourceInspector";
 
 export function Workspace({ caseId }: { caseId: string }) {
-  const { caseState, accept, loading, loadError, events, connected, refresh, runAnalysis } = useCaseWorkspace(caseId);
+  const { caseState, accept, loading, loadError, events, connected, since, refresh, runAnalysis } = useCaseWorkspace(caseId);
   const { reload } = useCases();
 
   // The sidebar shows the same title and status as the page.
   const listed = caseState && `${caseState.status}|${caseState.title}`;
   useEffect(() => { if (listed) void reload(); }, [listed, reload]);
 
-  if (loading) return <p role="status" className="px-6 py-16 text-center text-sm text-text-muted">Opening your case…</p>;
+  if (loading) {
+    // A case that was just sent keeps showing its progress while the page opens.
+    const sent = analysisStartedAt(caseId);
+    if (sent) return <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 lg:pt-10"><AnalysisProgress events={[]} since={sent} preparing="Opening your case" connected /></div>;
+    return <p role="status" className="px-6 py-16 text-center text-sm text-text-muted">Opening your case…</p>;
+  }
   if (!caseState) {
     return (
       <div className="mx-auto max-w-md px-6 py-24 text-center">
@@ -40,14 +46,14 @@ export function Workspace({ caseId }: { caseId: string }) {
   }
   return (
     <InspectorProvider caseState={caseState}>
-      <Content caseId={caseId} caseState={caseState} accept={accept} events={events} connected={connected} refresh={refresh} runAnalysis={runAnalysis} />
+      <Content caseId={caseId} caseState={caseState} accept={accept} events={events} connected={connected} since={since} refresh={refresh} runAnalysis={runAnalysis} />
     </InspectorProvider>
   );
 }
 
 type Live = ReturnType<typeof useCaseWorkspace>;
 
-function Content({ caseId, caseState, accept, events, connected, refresh, runAnalysis }: { caseId: string; caseState: CaseState } & Pick<Live, "accept" | "events" | "connected" | "refresh" | "runAnalysis">) {
+function Content({ caseId, caseState, accept, events, connected, since, refresh, runAnalysis }: { caseId: string; caseState: CaseState } & Pick<Live, "accept" | "events" | "connected" | "since" | "refresh" | "runAnalysis">) {
   const account = useAccountKey();
   const [text, setText] = useStored(`${account}.${caseId}.message`, "");
   const [intent, setIntent] = useState<FollowUpIntent>("auto");
@@ -125,7 +131,7 @@ function Content({ caseId, caseState, accept, events, connected, refresh, runAna
     <div className="mx-auto flex max-w-3xl flex-col gap-8 px-4 pb-32 pt-6 sm:px-6 lg:pt-10">
       <CaseHeader caseState={caseState} onRerun={rerun} onChanged={accept} />
       <Conversation caseState={caseState} finished={finished && !analyzing} pending={pending} failed={failed?.text ?? null} onRetry={() => { if (failed) void send(failed.text, failed.intent); }} onRerun={rerun} />
-      <div ref={status} className="empty:hidden"><RunStatus caseState={caseState} events={events} connected={connected} onRerun={rerun} /></div>
+      <div ref={status} className="empty:hidden"><RunStatus caseState={caseState} events={events} connected={connected} since={since} onRerun={rerun} /></div>
       <div ref={composer} className="-mt-2">
         <Composer text={text} onText={setText} intent={intent} onIntent={setIntent} sending={!!pending} uploading={uploading} notice={notice} onSend={() => void send(text, intent)} onFiles={(files) => void upload(files)} />
       </div>

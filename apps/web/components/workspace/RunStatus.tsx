@@ -16,10 +16,10 @@ export function hasFinishedResults(caseState: CaseState): boolean {
   return source !== run?.run_id || run?.status === "COMPLETED" || run?.status === "PARTIAL";
 }
 
-export function RunStatus({ caseState, events, connected, onRerun }: { caseState: CaseState; events: WorkspaceEvent[]; connected: boolean; onRerun: () => void }) {
+export function RunStatus({ caseState, events, connected, since, onRerun }: { caseState: CaseState; events: WorkspaceEvent[]; connected: boolean; since?: number | null; onRerun: () => void }) {
   const { status, run } = caseState;
   const results = hasFinishedResults(caseState);
-  if (status === "analyzing") return <AnalysisProgress caseState={caseState} events={events} startedAt={run?.started_at} connected={connected} />;
+  if (status === "analyzing") return <AnalysisProgress caseState={caseState} events={events} startedAt={events.length ? run?.started_at : null} since={since} connected={connected} />;
   if (status === "failed" || status === "interrupted") {
     const view = describeStatus(status);
     return (

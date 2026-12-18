@@ -6,6 +6,7 @@ import type { CaseState, FollowUpExchange } from "@/lib/api";
 import { INTENT_LABELS, plural } from "@/lib/status";
 import { RichText } from "@/components/ui/RichText";
 import { AuthorityChip, useInspector } from "./SourceInspector";
+import { CaseAnswer } from "./CaseAnswer";
 
 const SHOWN = 6;
 const LONG_INTAKE = 420;
@@ -44,11 +45,11 @@ export function Conversation({ caseState, finished, pending, failed, onRetry, on
           {intake.length > LONG_INTAKE && <button type="button" className="btn-text ml-1" aria-expanded={fullIntake} onClick={() => setFullIntake((v) => !v)}>{fullIntake ? "Show less" : "Show all"}</button>}
         </Mine>
         {finished && (
-          <div className="max-w-[92%] text-[15px] leading-relaxed text-text-secondary">
-            {caseState.case_summary && <p>{caseState.case_summary}</p>}
-            <p className="mt-2">
-              I found {plural(caseState.legal_issues?.length ?? 0, "legal issue")} and read {plural(caseState.retrieved_authorities?.length ?? 0, "source")}. <a href="#analysis" className="text-accent-brass underline-offset-4 hover:underline">Read the analysis</a>
-              {open > 0 && <>, or <a href="#questions" className="text-accent-brass underline-offset-4 hover:underline">answer {plural(open, "question")}</a> to sharpen it</>}.
+          <div className="flex flex-col gap-3">
+            <CaseAnswer caseState={caseState} />
+            {!caseState.case_answer && !caseState.legal_issues?.length && caseState.case_summary && <p className="text-[15px] leading-relaxed text-text-secondary">{caseState.case_summary}</p>}
+            <p className="text-[14px] leading-relaxed text-text-muted">
+              I found {plural(caseState.legal_issues?.length ?? 0, "legal issue")} and read {plural(caseState.retrieved_authorities?.length ?? 0, "source")}. Ask a follow-up below{open > 0 && <>, or <a href="#questions" className="text-accent-brass underline-offset-4 hover:underline">answer {plural(open, "question")}</a> to sharpen the answer</>}.
             </p>
           </div>
         )}

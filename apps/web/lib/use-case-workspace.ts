@@ -8,6 +8,22 @@ export type WorkspaceEvent = StreamEvent;
 
 const TERMINAL = new Set(["analysis_completed", "analysis_failed", "error"]);
 
+/** When the person pressed send for a new case, kept for the page that shows its progress. */
+const startKey = (caseId: string) => `swa-neeti.started.${caseId}`;
+export function markAnalysisStarted(caseId: string, at: number) {
+  try { window.sessionStorage.setItem(startKey(caseId), String(at)); } catch { /* storage unavailable */ }
+}
+export function analysisStartedAt(caseId: string): number | null {
+  try {
+    const value = Number(window.sessionStorage.getItem(startKey(caseId)));
+    // Only a recent press counts; an old value must not inflate the timer of a later run.
+    return value && Date.now() - value < 10 * 60_000 ? value : null;
+  } catch { return null; }
+}
+function clearAnalysisStarted(caseId: string) {
+  try { window.sessionStorage.removeItem(startKey(caseId)); } catch { /* storage unavailable */ }
+}
+
 /**
  * Owns the case state and the live connection to its analysis run.
  *
@@ -21,6 +37,7 @@ export function useCaseWorkspace(caseId: string) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [events, setEvents] = useState<WorkspaceEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [since, setSince] = useState<number | null>(null);
   const lastSequence = useRef(-1);
   const runId = useRef<string | null>(null);
   const abort = useRef<AbortController | null>(null);
@@ -89,9 +106,17 @@ export function useCaseWorkspace(caseId: string) {
     (async () => {
       try {
         const data = await refresh();
-        setLoading(false);
-        if (data.status === "draft") void connect("start");
-        else if (data.status === "analyzing") void connect("follow");
+        if (data.status === "draft") {
+          // Show the research steps at once instead of waiting for the server's first event.
+          setSince(analysisStartedAt(caseId) ?? Date.now());
+          setCaseState((old) => (old ? { ...old, status: "analyzing" } : old));
+          setLoading(false);
+          void connect("start");
+        } else {
+          setLoading(false);
+          if (data.status === "analyzing") { setSince(analysisStartedAt(caseId)); void connect("follow"); }
+          else clearAnalysisStarted(caseId);
+        }
       } catch (err) {
         if (!mounted.current) return;
         setLoadError(errorMessage(err, "This case could not be loaded. Please refresh the page."));
@@ -102,9 +127,10 @@ export function useCaseWorkspace(caseId: string) {
       mounted.current = false;
       abort.current?.abort();
     };
-  }, [refresh, connect]);
+  }, [caseId, refresh, connect]);
 
   const runAnalysis = useCallback(async () => {
+    setSince(Date.now());
     lastSequence.current = -1;
     runId.current = null;
     setEvents([]);
@@ -113,5 +139,7 @@ export function useCaseWorkspace(caseId: string) {
   }, [connect]);
 
   const analyzing = caseState?.status === "analyzing";
-  return { caseState, accept, loading, loadError, events, connected, analyzing, refresh, runAnalysis };
+  const status = caseState?.status;
+  useEffect(() => { if (status && status !== "draft" && status !== "analyzing") clearAnalysisStarted(caseId); }, [caseId, status]);
+  return { caseState, accept, loading, loadError, events, connected, analyzing, since, refresh, runAnalysis };
 }

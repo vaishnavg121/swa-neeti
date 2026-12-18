@@ -746,6 +746,41 @@ export interface components {
             /** Explanation */
             explanation: string;
         };
+        /**
+         * CaseAnswer
+         * @description The direct answer shown first: what the matter most likely is and where the user stands.
+         *
+         *     Written by the synthesis step from validated findings only, and checked like the summary.
+         */
+        CaseAnswer: {
+            /** Bottom Line */
+            bottom_line: string;
+            /**
+             * Likely Classification
+             * @default
+             */
+            likely_classification: string;
+            /**
+             * Core Problem
+             * @default
+             */
+            core_problem: string;
+            /**
+             * Outlook
+             * @default
+             */
+            outlook: string;
+            /** Your Side */
+            your_side?: string[];
+            /** Other Side */
+            other_side?: string[];
+            /** Options */
+            options?: string[];
+            /** Turning Points */
+            turning_points?: string[];
+            /** Authority Ids */
+            authority_ids?: string[];
+        };
         /** CaseCreatedResponse */
         CaseCreatedResponse: {
             /**
@@ -978,6 +1013,7 @@ export interface components {
             research_status: components["schemas"]["ResearchStatus"];
             /** Preliminary Synthesis */
             preliminary_synthesis?: string | null;
+            case_answer?: components["schemas"]["CaseAnswer"] | null;
             /**
              * Synthesis Status
              * @default not_started

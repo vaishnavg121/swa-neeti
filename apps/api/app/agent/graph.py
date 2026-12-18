@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
-from app.agent.research_nodes import LLMBasedPreliminarySynthesis, run_research_loop
+from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
 from app.providers.base import LLMProvider, LLMProviderError
@@ -233,20 +233,30 @@ async def execute_analysis(
 
         # 6. Synthesis -----------------------------------------------------------------
         state.preliminary_synthesis = None
+        state.case_answer = None
         if not state.issue_analyses:
             state.synthesis_status = "skipped"
         elif graph_is_valid:
             started = time.monotonic()
             yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "preliminary_synthesis", "Preparing the preliminary assessment", "Summarising only the validated findings, with their limitations.")
             try:
-                summary_text = await LLMBasedPreliminarySynthesis(provider).synthesize(state)
-                claim_validation = GroundedSynthesisValidator().validate(summary_text, state, reasoning_graph) if reasoning_graph else None
+                output = await LLMBasedPreliminarySynthesis(provider).synthesize_with_answer(state)
+                summary_text = strip_inline_ids(output.summary)
+                validator = GroundedSynthesisValidator()
+                claim_validation = validator.validate(summary_text, state, reasoning_graph) if reasoning_graph else None
                 if claim_validation and not claim_validation.valid:
                     state.synthesis_status = "rejected"
                     state.research_warnings.append("The generated summary cited unsupported material and was rejected; the structured findings below are shown instead.")
                 else:
                     state.preliminary_synthesis = summary_text.strip()
                     state.synthesis_status = "generated"
+                answer = build_case_answer(output.answer, state)
+                if answer:
+                    answer_check = validator.validate(answer_text(answer), state, reasoning_graph) if reasoning_graph else None
+                    if answer_check and not answer_check.valid:
+                        state.research_warnings.append("The direct answer cited unsupported material and was withheld; the findings below are shown instead.")
+                    else:
+                        state.case_answer = answer
                 yield _stage_marker("preliminary_synthesis", "completed", started)
             except _PROVIDER_ERRORS:
                 state.synthesis_status = "unavailable"

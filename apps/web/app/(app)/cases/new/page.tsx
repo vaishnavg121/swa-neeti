@@ -8,6 +8,8 @@ import { useAccountKey } from "@/lib/account";
 import { useCases } from "@/lib/cases-store";
 import { ACCEPTED_FILE_TYPES, validateCaseDocument } from "@/lib/upload";
 import { useStored } from "@/lib/use-stored";
+import { markAnalysisStarted } from "@/lib/use-case-workspace";
+import { AnalysisProgress } from "@/components/workspace/AnalysisProgress";
 
 const EXAMPLES = [
   { label: "Security deposit", text: "I paid a security deposit of ₹60,000 by bank transfer to my landlord in Pune under a written agreement that it would be returned within one month of vacating. I vacated on 31 January 2026 and he returned only ₹27,000, deducting for repainting and a power bill I say I already paid." },
@@ -23,6 +25,7 @@ export default function NewCasePage() {
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sentAt, setSentAt] = useState<number | null>(null);
   const attempt = useRef<{ text: string; key: string; caseId?: string; sent: number } | null>(null);
 
   const addFiles = (chosen: FileList | null) => {
@@ -39,14 +42,18 @@ export default function NewCasePage() {
     // A retry of the same text reuses its key, so it can never create a second case.
     if (attempt.current?.text !== text) attempt.current = { text, key: crypto.randomUUID(), sent: 0 };
     const current = attempt.current;
+    const pressed = Date.now();
+    setSentAt(pressed);
     try {
       setBusy("Saving your case…");
       current.caseId ??= (await createCase(text, current.key)).case_id;
+      markAnalysisStarted(current.caseId, pressed);
       while (current.sent < files.length) {
         setBusy(`Reading ${files[current.sent].name}…`);
         await uploadDocument(current.caseId, files[current.sent]);
         current.sent += 1;
       }
+      setBusy("Opening your case…");
       setIntake("");
       void reload();
       router.push(`/cases/${current.caseId}`);
@@ -87,6 +94,7 @@ export default function NewCasePage() {
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-semantic-danger">{error}</p>}
+      {busy && <div className="mt-5"><AnalysisProgress events={[]} since={sentAt} preparing={busy} connected /></div>}
       <p className="mt-3 text-[13px] text-text-muted">PDF with selectable text, TXT or Markdown. Swa.Neeti gives preliminary research support, not legal advice. Leave out names and details you would not want stored.</p>
 
       <h2 className="mt-12 font-display text-xl font-medium">Try an example</h2>

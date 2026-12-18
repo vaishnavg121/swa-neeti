@@ -333,6 +333,22 @@ class BalancedIssueAssessment(BaseModel):
     preliminary_assessment: str
 
 
+class CaseAnswer(BaseModel):
+    """The direct answer shown first: what the matter most likely is and where the user stands.
+
+    Written by the synthesis step from validated findings only, and checked like the summary.
+    """
+    bottom_line: str
+    likely_classification: str = ""
+    core_problem: str = ""
+    outlook: str = ""
+    your_side: list[str] = Field(default_factory=list)
+    other_side: list[str] = Field(default_factory=list)
+    options: list[str] = Field(default_factory=list)
+    turning_points: list[str] = Field(default_factory=list)
+    authority_ids: list[str] = Field(default_factory=list)
+
+
 class IssueAnalysis(BaseModel):
     issue_id: str
     issue: str
@@ -465,6 +481,7 @@ class CaseState(BaseModel):
     research_warnings: list[str] = Field(default_factory=list)
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
     preliminary_synthesis: str | None = None
+    case_answer: CaseAnswer | None = None
     synthesis_status: str = "not_started"  # not_started | generated | rejected | unavailable | skipped
     degraded_stages: list[str] = Field(default_factory=list)
     analysis_failure: str | None = None
