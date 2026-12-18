@@ -8,7 +8,7 @@ export type WorkspaceEvent = StreamEvent;
 export type WorkspaceConnection = "idle" | "starting" | "connecting" | "live" | "recovering" | "offline" | "paused";
 
 const TERMINAL = new Set(["analysis_completed", "analysis_failed", "error"]);
-const CHECKPOINTS = new Set(["case_intake", "missing_fact_analysis", "issue_spotting", "legal_research"]);
+const CHECKPOINTS = new Set(["case_intake", "reasoning_graph"]);
 const REQUEST_TIMEOUT = 20_000;
 const STREAM_TIMEOUT = 35_000; // The server sends a keep-alive every 15 seconds.
 const RECOVERY_WINDOW = 120_000;
@@ -213,7 +213,7 @@ export function useCaseWorkspace(caseId: string) {
           if (TERMINAL.has(event.type)) {
             terminal = true;
             controller.abort();
-          } else if (event.type === "run_started" ||
+          } else if (event.type === "run_started" || event.type === "issue_spotting_completed" ||
             (event.type === "stage_status" && event.metadata?.stage_status !== "running" && CHECKPOINTS.has(event.stage))) {
             checkpoint();
           }

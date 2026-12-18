@@ -14,8 +14,8 @@ async function openSection(page, key) {
   await expect(button).toHaveAttribute('aria-expanded', 'true');
 }
 
-async function createAnalysed(request) {
-  const created = await (await request.post(`${API}/api/cases`, { data: { intake: 'I lent my friend Rs 2,00,000 by bank transfer in March 2024 under a written agreement and he has not repaid it.' } })).json();
+async function createAnalysed(request, intake = 'I lent my friend Rs 2,00,000 by bank transfer in March 2024 under a written agreement and he has not repaid it.') {
+  const created = await (await request.post(`${API}/api/cases`, { data: { intake } })).json();
   await request.post(`${API}/api/cases/${created.case_id}/analyze`);
   for (let i = 0; i < 90; i++) {
     const state = (await (await request.get(`${API}/api/cases/${created.case_id}`)).json()).case;
@@ -113,6 +113,36 @@ test('completion is read from the case API after a terminal event and a failed r
   await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toBeVisible();
   expect(reads).toBe(3);
   expect(follows).toBe(1);
+});
+
+test('committed findings appear while final synthesis is still running', async ({ page, request }) => {
+  const state = await createAnalysed(request, 'I paid a security deposit of Rs 60,000 by bank transfer to my landlord in Pune under a written agreement that it would be returned within one month of vacating. I vacated on 31 January 2026 and he returned only Rs 27,000, deducting for repainting and a power bill I say I already paid.');
+  const base = `${API}/api/cases/${state.case_id}`;
+  const original = state.retrieved_authorities[0];
+  expect(original).toBeTruthy();
+  const validProposition = 'The retrieved source addresses an element of this claim.';
+  const pending = {
+    ...active(state),
+    reasoning_graph_summary: { ...state.reasoning_graph_summary, valid: true },
+    issue_analyses: [{ issue_id: 'issue-test', issue: 'Repayment obligation', authority_support: [
+      { proposition: 'Unsupported text from a draft analysis', chunk_ids: ['unknown-source'] },
+      { proposition: validProposition, chunk_ids: [original.id] },
+    ] }],
+  };
+  let latest = pending;
+  await page.route(base, (route) => route.fulfill({ headers: cors, json: { case: latest } }));
+  await page.route(`${base}/analysis/events?*`, (route) => sendEvents(route, event(state.run, 0, 'Checking the findings')));
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', 'analyzing');
+  const findings = page.getByTestId('available-findings');
+  await expect(findings).toContainText(validProposition);
+  await expect(findings.getByRole('button')).toHaveCount(1);
+  await expect(page.getByText('Unsupported text from a draft analysis')).toHaveCount(0);
+  await expect(page.getByTestId('case-answer')).toHaveCount(0);
+  latest = state;
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', state.status);
+  await expect(findings).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toBeVisible();
 });
 
 test('follow-only reconnects use the run cursor, discard duplicate events and reject stale run events', async ({ page, request }) => {

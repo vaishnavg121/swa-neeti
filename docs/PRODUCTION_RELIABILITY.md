@@ -31,4 +31,8 @@ The Chromium scenario uses two independent synthetic accounts, an actual Postgre
 
 The passing restart run measured 25 liveness requests at 2–9 ms, with a 3-ms median, while case creation waited 6.536 seconds on PostgreSQL. The event-loop watchdog observed a 14.2-ms maximum lag. The browser showed interruption 44.654 seconds after the process was killed, retained the draft, checkpoint and document, and completed one replacement run. The final usage ledger showed one charge. See [the sanitized measurements](../artifacts/reliability_report.json).
 
+## Release verification
+
+PR #4 merged as `a8298c4e58d15ecf002f8b5a5c23c987b458e46b`. Render reported that commit, a ready database, `live-cloudflare`, and the loaded corpus. Vercel reported the matching GitHub deployment as ready and assigned the public alias to it. The public sign-in page returned HTTP 200 and displayed the Google sign-in control. Four public `/health` calls took 618, 141, 119, and 101 ms. The server's maximum observed event-loop lag was 1.11 seconds in one process sample. These checks do not exercise authenticated production analysis, storage uploads, or the live BGE-M3 ranking path. [PR #4](https://github.com/vaishnavg121/swa-neeti/pull/4) · [Production CI](https://github.com/vaishnavg121/swa-neeti/actions/runs/50295280991)
+
 For deployment verification and rollback, see [Deployment](DEPLOYMENT.md).

@@ -90,9 +90,10 @@ async def execute_analysis(
     state.established_facts = intake.established_facts + carried
     state.evidence = intake.evidence
     state.updated_at = datetime.now(timezone.utc)
-    yield _stage_marker("case_intake", "completed", started)
-    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(intake.established_facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
+    intake_finished = _stage_marker("case_intake", "completed", started)
     await save()
+    yield intake_finished
+    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(intake.established_facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
 
     # 2. Missing information + issue identification (independent: run concurrently) -----
     started = time.monotonic()
@@ -141,8 +142,8 @@ async def execute_analysis(
             issue.requires_authoritative_research = True
             yield event(StreamEventType.LEGAL_ISSUE_IDENTIFIED, "issue_spotting", f"Issue: {issue.category}", issue.explanation, legal_issue_id=issue.id)
         yield _stage_marker("issue_spotting", "completed", started)
-    yield event(StreamEventType.ISSUE_SPOTTING_COMPLETED, "issue_spotting", "Issue identification complete", f"Identified {len(state.legal_issues)} preliminary issue(s).", issues=len(state.legal_issues))
     await save()
+    yield event(StreamEventType.ISSUE_SPOTTING_COMPLETED, "issue_spotting", "Issue identification complete", f"Identified {len(state.legal_issues)} preliminary issue(s).", issues=len(state.legal_issues))
 
     # 3. Research ---------------------------------------------------------------------
     if retrieval_tool and state.legal_issues:
@@ -229,8 +230,9 @@ async def execute_analysis(
                 state.support_matrices = []
                 state.degraded_stages.append("reasoning_graph")
                 state.research_warnings.append("Reasoning-map validation failed; the written summary was not generated.")
-            yield _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
+            graph_finished = _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
             await save()
+            yield graph_finished
 
         # 6. Synthesis -----------------------------------------------------------------
         state.preliminary_synthesis = None

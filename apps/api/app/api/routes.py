@@ -18,6 +18,7 @@ from app.domain.execution import run_database
 from app.domain.models_v2 import Assertion, AssertionLifecycle, AssertionSource, ProvenanceRef
 from app.domain.repositories_v2 import IdempotencyRepository, SqliteCanonicalCaseRepository
 from app.legal.case_retrieval import CaseLawRetrievalService
+from app.legal.embeddings import RequestQueryEmbeddings
 from app.legal.evidence import DocumentUploadRequest
 from app.legal.evidence_services import DocumentIngestionService
 from app.legal.reasoning_graph import CaseReasoningGraphBuilder, CaseReasoningGraphValidator, CaseGraphQueryService, DocumentFactReconciler, IssueSupportMatrix, ProvenanceTrace, ReasoningEdgeType, ReasoningNodeType, SourceCategory, SupportMatrixService, graph_node_id
@@ -83,6 +84,8 @@ def _case_service(v2_repo: SqliteCanonicalCaseRepository, evidence, usage: Usage
     corpus = runtime.legal_repository()
     case_law = runtime.case_law_repository()
     embedding_provider = runtime.embedding_provider()
+    if embedding_provider is not None:
+        embedding_provider = RequestQueryEmbeddings(embedding_provider)
     retrieval = LegalRetrievalService(corpus, embedding_provider)
     case_retrieval = CaseLawRetrievalService(case_law, embedding_provider)
     graph_builder = CaseReasoningGraphBuilder(evidence, corpus, case_law)

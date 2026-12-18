@@ -238,7 +238,9 @@ class CaseApplicationService:
         if latest and latest.status == "RUNNING" and latest.lease_expires_at and latest.lease_expires_at <= now:
             self.repository.interrupt_orphaned_runs(case_id)
             latest = self.repository.get_latest_analysis_run(case_id)
-        snapshot_run = self.repository.get_latest_snapshot_run(case_id)
+        snapshot_run = latest
+        if latest and (latest.status not in {"COMPLETED", "PARTIAL"} or not latest.result_snapshot):
+            snapshot_run = self.repository.get_latest_snapshot_run(case_id)
         state = self._state_from(canonical_case, snapshot_run)
         state.case_revision = canonical_case.revision
         controls = self.repository.get_case_controls(case_id)
@@ -284,10 +286,14 @@ class CaseApplicationService:
             provenance=[ProvenanceRef(source_id="user_input", source_type="user", exact_text=intake)],
         ))
         snippet = re.sub(r"\s+", " ", intake).strip()
+        title = (snippet[:72].rsplit(" ", 1)[0] + "…") if len(snippet) > 72 else snippet
         with self.repository._transaction():
             self.repository.create_case(case)
-            self.repository.set_case_summary(case.id, None, title=(snippet[:72].rsplit(" ", 1)[0] + "…") if len(snippet) > 72 else snippet)
-            return self._get_sync(case.id)
+            self.repository.set_case_summary(case.id, None, title=title)
+        state = self._state_from(case, None)
+        state.case_revision = case.revision
+        state.title = title if title != "New Case" else None
+        return state
 
     # ---- analysis ----------------------------------------------------------------------
     async def start_analysis(self, case_id: UUID, start_key: str | None = None) -> tuple[AnalysisJob, bool]:
