@@ -94,7 +94,7 @@ export default function NewCasePage() {
         </div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-semantic-danger">{error}</p>}
-      {busy && <div className="mt-5"><AnalysisProgress events={[]} since={sentAt} preparing={busy} connected /></div>}
+      {busy && <div className="mt-5"><AnalysisProgress events={[]} since={sentAt} preparing={busy} /></div>}
       <p className="mt-3 text-[13px] text-text-muted">PDF with selectable text, TXT or Markdown. Swa.Neeti gives preliminary research support, not legal advice. Leave out names and details you would not want stored.</p>
 
       <h2 className="mt-12 font-display text-xl font-medium">Try an example</h2>

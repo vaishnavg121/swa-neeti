@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { ApiError, getAccount, setSessionEnded, setTokenSource } from "@/lib/api";
 import type { Account } from "@/lib/api";
 import { clearStored } from "@/lib/use-stored";
@@ -35,7 +36,18 @@ function SignedIn({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const { auth } = createClient();
     const ended = () => { if (!signingOut.current) signInAgain(); };
-    setTokenSource(async () => (await auth.getSession()).data.session?.access_token ?? null);
+    let refreshing: Promise<string | null> | null = null;
+    setTokenSource(async (rejectedToken) => {
+      const { data, error } = await auth.getSession();
+      if (isAuthRetryableFetchError(error)) throw new ApiError("The sign-in service could not be reached. Try again in a moment.", 0);
+      const token = data.session?.access_token ?? null;
+      if (!token || token !== rejectedToken) return token;
+      refreshing ??= auth.refreshSession().then(({ data, error }) => {
+        if (isAuthRetryableFetchError(error)) throw new ApiError("The sign-in service could not be reached. Try again in a moment.", 0);
+        return data.session?.access_token ?? null;
+      }).finally(() => { refreshing = null; });
+      return refreshing;
+    });
     setSessionEnded(() => void auth.signOut({ scope: "local" }).finally(ended));
     void auth.getSession().then(({ data }) => (data.session ? setUserId(data.session.user.id) : ended()));
     const { data } = auth.onAuthStateChange((event, session) => {

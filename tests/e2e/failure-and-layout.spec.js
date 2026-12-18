@@ -2,6 +2,11 @@
 const { test, expect } = require('@playwright/test');
 
 const API = process.env.E2E_API_URL || 'http://127.0.0.1:8010';
+const cors = { 'Access-Control-Allow-Origin': '*' };
+const active = (state, run = state.run) => ({ ...state, status: 'analyzing', run: { ...run, status: 'RUNNING' } });
+const event = (run, sequence, title, type = 'facts_extracted') =>
+  `id: ${sequence}\nevent: ${type}\ndata: ${JSON.stringify({ type, stage: 'case_intake', title, summary: '', metadata: { run_id: run.run_id }, sequence, timestamp: run.started_at })}\n\n`;
+const sendEvents = (route, body) => route.fulfill({ headers: cors, contentType: 'text/event-stream', body });
 
 async function openSection(page, key) {
   const button = page.getByTestId(`section-${key}`);
@@ -62,10 +67,115 @@ test('a follow-up provider failure is shown honestly, not dropped', async ({ pag
   await expect(page.getByTestId('followup-input')).toHaveValue('How strong is my position?');
 });
 
-for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
+test('a dropped stream survives several unavailable status responses and shows interruption', async ({ page, request }) => {
+  const state = await createAnalysed(request);
+  const base = `${API}/api/cases/${state.case_id}`;
+  const running = active(state);
+  const interrupted = { ...state, status: 'interrupted', run: { ...running.run, status: 'INTERRUPTED', failure_type: 'PROCESS_RESTART' } };
+  let reads = 0;
+  let starts = 0;
+  await page.route(base, (route) => {
+    reads++;
+    if (reads === 1) return route.fulfill({ headers: cors, json: { case: running } });
+    if (reads < 5) return route.fulfill({ headers: cors, status: 503, json: { detail: 'Temporarily unavailable' } });
+    return route.fulfill({ headers: cors, json: { case: interrupted } });
+  });
+  await page.route(`${base}/analysis/events?*`, (route) => sendEvents(route, event(running.run, 0, 'Validated the facts')));
+  await page.route(`${base}/analyze/stream?*`, (route) => { starts++; return route.abort(); });
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByText('Reconnecting to the server…')).toBeVisible();
+  await page.getByTestId('followup-input').fill('An unsent draft');
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', 'interrupted', { timeout: 20000 });
+  await expect(page.getByText('Research was interrupted while the server restarted. Your case is saved.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+  await expect(page.getByTestId('followup-input')).toHaveValue('An unsent draft');
+  expect(reads).toBe(5);
+  expect(starts).toBe(0);
+});
+
+test('completion is read from the case API after a terminal event and a failed refresh', async ({ page, request }) => {
+  const state = await createAnalysed(request);
+  const base = `${API}/api/cases/${state.case_id}`;
+  let reads = 0;
+  let follows = 0;
+  await page.route(base, (route) => {
+    reads++;
+    if (reads === 1) return route.fulfill({ headers: cors, json: { case: active(state) } });
+    if (reads === 2) return route.fulfill({ headers: cors, status: 502 });
+    return route.fulfill({ headers: cors, json: { case: state } });
+  });
+  await page.route(`${base}/analysis/events?*`, (route) => {
+    follows++;
+    return sendEvents(route, event(state.run, 0, 'Analysis finished', 'analysis_completed'));
+  });
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', state.status);
+  await expect(page.getByRole('heading', { name: 'Preliminary assessment' })).toBeVisible();
+  expect(reads).toBe(3);
+  expect(follows).toBe(1);
+});
+
+test('follow-only reconnects use the run cursor, discard duplicate events and reject stale run events', async ({ page, request }) => {
+  const state = await createAnalysed(request);
+  const base = `${API}/api/cases/${state.case_id}`;
+  const first = active(state);
+  const next = active(state, { ...state.run, run_id: '00000000-0000-4000-8000-000000000001', started_at: new Date(Date.parse(state.run.started_at) + 1000).toISOString() });
+  const cursors = [];
+  await page.route(base, (route) => route.fulfill({ headers: cors, json: { case: cursors.length < 2 ? first : next } }));
+  await page.route(`${base}/analysis/events?*`, (route) => {
+    cursors.push(new URL(route.request().url()).searchParams.get('after'));
+    if (cursors.length === 1) return sendEvents(route, event(first.run, 0, 'First run found facts'));
+    if (cursors.length === 2) return sendEvents(route, event(first.run, 0, 'Replay should be ignored') + event(first.run, 1, 'First run continued'));
+    if (cursors.length === 3) return sendEvents(route, event(first.run, 2, 'Old run should be ignored'));
+    return sendEvents(route, event(next.run, 0, 'Replacement run found facts'));
+  });
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByTestId('analysis-progress')).toContainText('Replacement run found facts');
+  await openSection(page, 'activity');
+  await expect(page.getByRole('list', { name: 'Steps' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByText(/Replay should be ignored|Old run should be ignored/)).toHaveCount(0);
+  expect(cursors.slice(0, 4)).toEqual(['-1', '0', '-1', '-1']);
+});
+
+test('recovery waits for Retry-After even if the browser reports it is back online', async ({ page, request }) => {
+  const state = await createAnalysed(request);
+  const base = `${API}/api/cases/${state.case_id}`;
+  let reads = 0;
+  await page.clock.install();
+  await page.route(base, (route) => ++reads === 1
+    ? route.fulfill({ headers: { ...cors, 'Access-Control-Expose-Headers': 'Retry-After', 'Retry-After': '10' }, status: 503 })
+    : route.fulfill({ headers: cors, json: { case: state } }));
+  await page.goto(`/cases/${state.case_id}`);
+  await expect(page.getByRole('button', { name: 'Check connection' })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.clock.fastForward(5000);
+  expect(reads).toBe(1);
+  await page.clock.fastForward(6000);
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', state.status);
+  expect(reads).toBe(2);
+});
+
+test('an unconfirmed start is not repeated on refresh', async ({ page, request }) => {
+  const response = await request.post(`${API}/api/cases`, { data: { intake: 'My landlord in Pune has kept the security deposit after I returned the keys.' } });
+  expect(response.status()).toBe(201);
+  const { case_id: caseId } = await response.json();
+  let starts = 0;
+  await page.route(`${API}/api/cases/${caseId}/analyze/stream?*`, async (route) => {
+    starts++;
+    await route.abort('connectionreset');
+  });
+  await page.goto(`/cases/${caseId}`);
+  await expect(page.getByRole('button', { name: 'Retry analysis' })).toBeVisible();
+  await expect(page.getByTestId('case-status')).toHaveAttribute('data-status', 'draft');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Start analysis', exact: true })).toBeVisible();
+  expect(starts).toBe(1);
+});
+
+for (const [width, height] of [[1920, 1080], [1440, 900], [1280, 720], [1024, 768], [768, 1024], [390, 844]]) {
   test(`workspace and library fit a ${width}px viewport`, async ({ page, request }) => {
     const state = await createAnalysed(request);
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height });
     for (const url of ['/cases', `/cases/${state.case_id}`, '/cases/new', '/settings', '/']) {
       await page.goto(url);
       await page.waitForLoadState('networkidle');
@@ -76,5 +186,6 @@ for (const width of [1920, 1440, 1280, 1024, 768, 390]) {
     await expect(page.getByTestId('case-status')).toBeVisible();
     await expect(page.getByTestId('followup-input')).toBeVisible();
     await expect(page.getByTestId('section-facts')).toBeVisible();
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/workspace-${width}x${height}.png` });
   });
 }

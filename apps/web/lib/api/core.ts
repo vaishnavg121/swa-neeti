@@ -7,13 +7,13 @@ export const API_BASE_URL = getApiBaseUrl();
 
 /** Every failed request becomes one of these, with a message that can be shown as is. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: Record<string, unknown>) {
+  constructor(message: string, readonly status: number, readonly code?: string, readonly details?: Record<string, unknown>, readonly retryAfterMs?: number) {
     super(message);
     this.name = "ApiError";
   }
 }
 
-type TokenSource = () => Promise<string | null>;
+type TokenSource = (rejectedToken?: string) => Promise<string | null>;
 let tokenSource: TokenSource | null = null;
 /** Set by the sign-in provider; requests then carry the current access token. */
 export function setTokenSource(source: TokenSource | null) {
@@ -39,30 +39,41 @@ async function toError(response: Response): Promise<ApiError> {
   const payload = (await response.json().catch(() => null)) as { detail?: unknown } | null;
   const detail = payload?.detail;
   const fallback = FALLBACK[response.status] ?? "Something went wrong. Please try again.";
-  if (typeof detail === "string") return new ApiError(detail, response.status);
+  const retryAfter = response.headers.get("Retry-After")?.trim();
+  const delay = retryAfter ? (/^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000 : Date.parse(retryAfter) - Date.now()) : NaN;
+  const retryAfterMs = Number.isFinite(delay) ? Math.max(0, delay) : undefined;
+  if (typeof detail === "string") return new ApiError(detail, response.status, undefined, undefined, retryAfterMs);
   if (Array.isArray(detail)) {
     const first = detail[0] as { msg?: string } | undefined;
-    return new ApiError(first?.msg?.replace(/^Value error, /, "") ?? fallback, response.status);
+    return new ApiError(first?.msg?.replace(/^Value error, /, "") ?? fallback, response.status, undefined, undefined, retryAfterMs);
   }
   if (detail && typeof detail === "object") {
     const fields = detail as { message?: string; error?: string } & Record<string, unknown>;
-    return new ApiError(fields.message ?? fallback, response.status, fields.error, fields);
+    return new ApiError(fields.message ?? fallback, response.status, fields.error, fields, retryAfterMs);
   }
-  return new ApiError(fallback, response.status);
+  return new ApiError(fallback, response.status, undefined, undefined, retryAfterMs);
 }
 
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
-  const token = tokenSource ? await tokenSource() : null;
+  const source = tokenSource;
+  const token = source ? await source() : null;
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store", ...init, headers });
+    if (response.status === 401 && source && token && source === tokenSource && !init.signal?.aborted) {
+      const refreshed = await source(token);
+      if (refreshed && refreshed !== token && source === tokenSource) {
+        headers.set("Authorization", `Bearer ${refreshed}`);
+        response = await fetch(`${API_BASE_URL}${path}`, { cache: "no-store", ...init, headers });
+      }
+    }
   } catch (error) {
     if (init.signal?.aborted) throw error;
     throw new ApiError("Swa.Neeti could not be reached. Check your connection and try again.", 0);
   }
-  if (response.status === 401) sessionEnded?.();
+  if (response.status === 401 && !init.signal?.aborted && source === tokenSource) sessionEnded?.();
   if (!response.ok) throw await toError(response);
   return response;
 }

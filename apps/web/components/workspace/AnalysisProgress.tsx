@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle, CircleNotch, Circle, WarningCircle } from "@phosphor-icons/react";
 import type { CaseState } from "@/lib/api";
-import type { WorkspaceEvent } from "@/lib/use-case-workspace";
+import type { WorkspaceConnection, WorkspaceEvent } from "@/lib/use-case-workspace";
 import { STAGES, parseServerTime } from "@/lib/status";
 
 type StageState = "pending" | "running" | "done" | "degraded";
@@ -20,7 +20,7 @@ function formatSeconds(ms: number) {
  * before the server's analysis starts (saving the case, reading a file), and `since` is when
  * they pressed send, so the timer does not restart when the page changes.
  */
-export function AnalysisProgress({ caseState, events, startedAt, since, preparing, connected }: { caseState?: CaseState; events: WorkspaceEvent[]; startedAt?: string | null; since?: number | null; preparing?: string | null; connected: boolean }) {
+export function AnalysisProgress({ caseState, events, startedAt, since, preparing, connection, onCheck }: { caseState?: CaseState; events: WorkspaceEvent[]; startedAt?: string | null; since?: number | null; preparing?: string | null; connection?: WorkspaceConnection; onCheck?: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -43,7 +43,11 @@ export function AnalysisProgress({ caseState, events, startedAt, since, preparin
     return { states, durations };
   }, [events]);
 
-  const firstPending = preparing ? -1 : STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
+  const connectionMessage = connection === "offline" ? "Your browser is offline. We’ll check when you’re back online."
+    : connection === "paused" ? "The case status is unavailable. Check the connection to see whether research finished."
+    : connection === "recovering" ? "Reconnecting to the server…" : null;
+  const waitingForStatus = connectionMessage !== null;
+  const firstPending = preparing || waitingForStatus ? -1 : STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
   const latest = [...events].reverse().find((e) => e.type !== "stage_status" && e.type !== "run_started" && e.title);
   // What finished stages of this run have already saved; nothing here is an assessment.
   const issues = states.issue_spotting === "done" ? caseState?.legal_issues ?? [] : [];
@@ -56,13 +60,13 @@ export function AnalysisProgress({ caseState, events, startedAt, since, preparin
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[15px] font-medium">Researching your case</h2>
         <span aria-live="off" className="font-mono text-xs tabular-nums text-text-muted">
-          {formatSeconds(now - started)} elapsed{connected || preparing ? "" : " · reconnecting…"}
+          {formatSeconds(now - started)} elapsed
         </span>
       </div>
       <ol className="flex flex-col gap-2.5">
         {preparing && (
           <li className="flex items-center gap-3 text-sm" data-testid="progress-preparing">
-            <CircleNotch size={18} className="shrink-0 animate-spin text-accent-brass" aria-hidden />
+            <CircleNotch size={18} className="shrink-0 motion-safe:animate-spin text-accent-brass" aria-hidden />
             <span className="text-text-primary">{preparing.replace(/…$/, "")}</span>
             <span className="sr-only">in progress</span>
           </li>
@@ -74,7 +78,7 @@ export function AnalysisProgress({ caseState, events, startedAt, since, preparin
             <li key={stage.key} className="flex items-center gap-3 text-sm">
               {state === "done" && <CheckCircle size={18} weight="fill" className="shrink-0 text-semantic-success" aria-hidden />}
               {state === "degraded" && <WarningCircle size={18} weight="fill" className="shrink-0 text-semantic-warning" aria-hidden />}
-              {state === "running" && <CircleNotch size={18} className="shrink-0 animate-spin text-accent-brass" aria-hidden />}
+              {state === "running" && <CircleNotch size={18} className={`shrink-0 text-accent-brass ${waitingForStatus ? "" : "motion-safe:animate-spin"}`} aria-hidden />}
               {state === "pending" && <Circle size={18} className="shrink-0 text-border-default" aria-hidden />}
               <span className={state === "pending" ? "text-text-muted" : "text-text-primary"}>{stage.label}</span>
               <span className="sr-only">{state === "done" ? "done" : state === "degraded" ? "finished with gaps" : state === "running" ? "in progress" : "waiting"}</span>
@@ -85,9 +89,15 @@ export function AnalysisProgress({ caseState, events, startedAt, since, preparin
           );
         })}
       </ol>
-      {!latest && !preparing && (
+      {connectionMessage && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+          <p role="status" className="text-[13px] leading-relaxed text-text-secondary">{connectionMessage}</p>
+          {onCheck && <button type="button" className="btn-quiet" onClick={onCheck}>Check connection</button>}
+        </div>
+      )}
+      {!latest && !preparing && !waitingForStatus && (
         <p aria-live="polite" className="mt-4 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-secondary">
-          <span className="text-text-primary">Starting the analysis.</span> Connecting to the research service; the first step appears in a moment.
+          {connection === "connecting" ? "Checking the latest research activity…" : "Starting research…"}
         </p>
       )}
       {latest && (
@@ -96,7 +106,7 @@ export function AnalysisProgress({ caseState, events, startedAt, since, preparin
         </p>
       )}
       {issues.length > 0 && <p className="mt-2 text-[13px] text-text-secondary"><span className="text-text-primary">Issues found so far:</span> {issues.map((issue) => issue.category).join(", ")}</p>}
-      <p className="mt-3 text-[13px] text-text-muted">Most analyses take under two minutes. The research keeps running if you close or refresh this page.</p>
+      {!preparing && !waitingForStatus && now - started > 120_000 && <p role="status" className="mt-3 text-[13px] text-text-muted">Research is taking longer than usual.</p>}
     </section>
   );
 }
