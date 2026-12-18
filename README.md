@@ -6,11 +6,17 @@
 
 A legal research workspace for everyday disputes under Indian law, where every conclusion shows the facts and the law it stands on.
 
-[**Try it live**](https://swa-neeti.vercel.app) · [Watch the demo](docs/media/swa-neeti-demo.mp4) · [How it works](#how-it-works) · [Run it yourself](#run-it-on-your-own-computer)
+[**Try it live**](https://swa-neeti.vercel.app) · [Watch the demo](#demo) · [How it works](#how-it-works) · [Run it yourself](#run-it-on-your-own-computer)
 
-<a href="docs/media/swa-neeti-demo.mp4"><img src="docs/media/swa-neeti-demo.gif" alt="Swa.Neeti demo: describe a dispute, get a source-cited assessment, correct it and inspect the exact law" width="100%"></a>
+<a name="demo"></a>
 
-<sub>One-minute demo with sound (7 MB): <a href="docs/media/swa-neeti-demo.mp4">swa-neeti-demo.mp4</a> · recorded with an invented case</sub>
+</div>
+
+https://github.com/user-attachments/assets/dce2b29b-d538-4c71-8112-26a03fbc88fc
+
+<div align="center">
+
+<sub>75-second demo, sound on · recorded with an invented case · <a href="docs/media/swa-neeti-demo.mp4">download the MP4</a></sub>
 
 </div>
 
@@ -28,6 +34,7 @@ I built Swa.Neeti to make all of that visible. You describe what happened in you
 
 | | |
 |---|---|
+| **Get the answer first** | A short, plain answer at the top: what your matter is likely to be treated as, what it turns on, what each side can argue and what you can do next. |
 | **Describe it like you'd tell a friend** | Plain language in, structured case out: parties, dates, amounts and the documents you mention. |
 | **See arguments on both sides** | Points in your favour and against you, side by side, each tied to the provision or judgment it rests on. |
 | **Answer only what matters** | Swa.Neeti asks just the questions that could change the outcome. "I don't know" is a valid answer and is never treated as a fact. |
@@ -37,7 +44,7 @@ I built Swa.Neeti to make all of that visible. You describe what happened in you
 | **Add evidence** | Upload agreements, receipts and messages (PDF with selectable text, TXT, Markdown). Passages are matched to your facts. |
 | **Read the actual law** | One click on any source opens the exact stored text of the section or judgment, with its version. |
 
-<p align="center"><img src="docs/media/swa-neeti-workspace.png" alt="The Swa.Neeti case workspace with a preliminary assessment" width="100%"></p>
+<p align="center"><img src="docs/media/swa-neeti-workspace.png" alt="A Swa.Neeti case opening with its answer: how the matter is likely to be treated, what it turns on, and what each side can argue" width="100%"></p>
 
 ## How it works
 
