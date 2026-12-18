@@ -1,5 +1,6 @@
 import json
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Protocol, Optional, List
 from uuid import UUID
 
@@ -9,20 +10,24 @@ from app.domain.models_v2 import (
     ProvenanceRef, AssertionSource, AssertionLifecycle
 )
 from app.domain.db_v2 import StaleCaseRevisionError
+from app.domain.postgres import PostgresDatabase
 
 # Owner of everything on an installation without accounts.
 LOCAL_OWNER = "local"
+ANALYSIS_LEASE_SECONDS = 45
 
 
 @contextmanager
-def transaction(conn):
+def transaction(conn, *, immediate: bool = False):
     """All-or-nothing write on either database. SQLite runs in autocommit mode, so BEGIN is explicit."""
     if hasattr(conn, "transaction"):
         with conn.transaction():
             yield
         return
-    if not conn.in_transaction:
-        conn.execute("BEGIN")
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
     with conn:
         yield
 
@@ -42,7 +47,7 @@ def _overview(result_snapshot: str) -> str:
 
 
 class AnalysisRunMetadata:
-    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, retrieval_json: str = None):
+    def __init__(self, analysis_run_id: UUID, case_id: UUID, input_case_revision: int, status: str, provider: str = None, model: str = None, failure_type: str = None, research_status: str = None, started_at: str = None, completed_at: str = None, result_snapshot: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, retrieval_json: str = None, lease_expires_at: str | None = None):
         self.retrieval_json = retrieval_json
         self.failure_detail = failure_detail
         self.events_json = events_json
@@ -58,6 +63,7 @@ class AnalysisRunMetadata:
         self.started_at = started_at
         self.completed_at = completed_at
         self.result_snapshot = result_snapshot
+        self.lease_expires_at = lease_expires_at
 
 
 class CanonicalCaseRepository(Protocol):
@@ -97,6 +103,17 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
 
     def _transaction(self):
         return transaction(self.conn)
+
+    @contextmanager
+    def lock_case(self, case_id: UUID):
+        """Hold the case row across the active-run check and any new run insertion."""
+        with transaction(self.conn, immediate=True):
+            suffix = " FOR UPDATE" if isinstance(self.conn, PostgresDatabase) else ""
+            self.conn.execute(
+                f"SELECT case_revision FROM cases WHERE case_id = ? AND owner_id = ?{suffix}",
+                (str(case_id), self.owner_id),
+            )
+            yield
 
     def _increment_revision(self, cursor, case_id: UUID, expected_revision: int) -> None:
         cursor.execute(
@@ -290,16 +307,20 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
                 VALUES (?, ?, ?)
             """, (str(scenario.id), str(scenario.base_case_id), scenario.scenario_type.value))
 
-    def begin_analysis_run(self, run: AnalysisRunMetadata) -> None:
+    def begin_analysis_run(self, run: AnalysisRunMetadata, *, leased: bool = False, usage_event_id: str | None = None, start_key: str | None = None) -> None:
         with self._transaction():
             cursor = self.conn.cursor()
             cursor.execute("""
-                INSERT INTO analysis_runs (analysis_run_id, case_id, input_case_revision, status, provider, model, failure_type, research_status, started_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-            """, (str(run.analysis_run_id), str(run.case_id), run.input_case_revision, run.status, run.provider, run.model, run.failure_type, run.research_status))
+                INSERT INTO analysis_runs (analysis_run_id, case_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, lease_expires_at, usage_event_id, start_key)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?)
+            """, (
+                str(run.analysis_run_id), str(run.case_id), run.input_case_revision, run.status,
+                run.provider, run.model, run.failure_type, run.research_status,
+                self._new_lease_expiration() if leased else None, usage_event_id, start_key,
+            ))
 
-    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None, failure_type: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, research_status: str = None, retrieval_json: str = None) -> None:
-        """Move a run to a terminal (or updated) status. Optional fields are only written when given."""
+    def complete_analysis_run(self, run_id: UUID, status: str, result_snapshot: str = None, failure_type: str = None, failure_detail: str = None, events_json: str = None, diagnostics_json: str = None, research_status: str = None, retrieval_json: str = None) -> bool:
+        """Settle an unfinished run once and return its unused quota in the same transaction."""
         sets = ["status = ?", "completed_at = CURRENT_TIMESTAMP"]
         params: list = [status]
         for column, value in (("result_snapshot", result_snapshot), ("overview_json", _overview(result_snapshot) if result_snapshot else None), ("failure_type", failure_type), ("failure_detail", failure_detail),
@@ -309,15 +330,24 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
                 params.append(value)
         params.append(str(run_id))
         with self._transaction():
-            self.conn.execute(f"UPDATE analysis_runs SET {', '.join(sets)} WHERE analysis_run_id = ?", params)
+            rows = self.conn.execute(
+                f"""UPDATE analysis_runs SET {', '.join(sets)}
+                    WHERE analysis_run_id = ? AND status IN ('RUNNING', 'PENDING', 'PLANNED')
+                    RETURNING usage_event_id""",
+                params,
+            ).fetchall()
+            if status in ("FAILED", "INTERRUPTED"):
+                self._refund_analysis_usage(rows)
+            return bool(rows)
 
-    def checkpoint_analysis_run(self, run_id: UUID, result_snapshot: str, events_json: str | None = None, retrieval_json: str | None = None) -> None:
+    def checkpoint_analysis_run(self, run_id: UUID, result_snapshot: str, events_json: str | None = None, retrieval_json: str | None = None) -> bool:
         """Persist validated partial results of a still-running analysis."""
         with self._transaction():
-            self.conn.execute(
+            cursor = self.conn.execute(
                 "UPDATE analysis_runs SET result_snapshot = ?, overview_json = ?, events_json = COALESCE(?, events_json), retrieval_json = COALESCE(?, retrieval_json) WHERE analysis_run_id = ? AND status = 'RUNNING'",
                 (result_snapshot, _overview(result_snapshot), events_json, retrieval_json, str(run_id)),
             )
+            return cursor.rowcount > 0
 
     def update_run_retrieval(self, run_id: UUID, retrieval_json: str) -> None:
         with self._transaction():
@@ -328,25 +358,65 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
         with self._transaction():
             self.conn.execute("UPDATE analysis_runs SET result_snapshot = ?, overview_json = ? WHERE analysis_run_id = ?", (result_snapshot, _overview(result_snapshot), str(run_id)))
 
-    def interrupt_orphaned_runs(self) -> int:
-        """At process start no analysis task exists, so RUNNING/PENDING rows are orphans."""
-        with self._transaction():
-            cursor = self.conn.execute("UPDATE analysis_runs SET status = 'INTERRUPTED', failure_type = COALESCE(failure_type, 'PROCESS_RESTART'), completed_at = CURRENT_TIMESTAMP WHERE status IN ('RUNNING', 'PENDING', 'PLANNED')")
-            return cursor.rowcount
+    @staticmethod
+    def _new_lease_expiration() -> str:
+        return (datetime.now(timezone.utc) + timedelta(seconds=ANALYSIS_LEASE_SECONDS)).strftime("%Y-%m-%d %H:%M:%S")
 
-    _RUN_COLUMNS = "analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot, failure_detail, events_json, diagnostics_json, retrieval_json"
+    def renew_analysis_lease(self, run_id: UUID) -> bool:
+        with self._transaction():
+            cursor = self.conn.execute(
+                "UPDATE analysis_runs SET lease_expires_at = ? WHERE analysis_run_id = ? AND status = 'RUNNING' AND lease_expires_at > CURRENT_TIMESTAMP",
+                (self._new_lease_expiration(), str(run_id)),
+            )
+            return cursor.rowcount > 0
+
+    def _refund_analysis_usage(self, rows: list) -> None:
+        receipts = [(event_id,) for (event_id,) in rows if event_id]
+        for receipt in receipts:
+            self.conn.execute("DELETE FROM usage_events WHERE event_id = ? AND kind = 'analysis'", receipt)
+
+    def interrupt_orphaned_runs(self, case_id: UUID | None = None) -> int:
+        """Recover expired leases without interrupting another deployment's live runs."""
+        case_filter = " AND case_id = ?" if case_id is not None else ""
+        with self._transaction():
+            rows = self.conn.execute(
+                f"""UPDATE analysis_runs
+                    SET status = 'INTERRUPTED', failure_type = COALESCE(failure_type, 'PROCESS_RESTART'), completed_at = CURRENT_TIMESTAMP
+                    WHERE status IN ('RUNNING', 'PENDING', 'PLANNED')
+                      AND (lease_expires_at <= CURRENT_TIMESTAMP OR lease_expires_at IS NULL){case_filter}
+                    RETURNING usage_event_id""",
+                (str(case_id),) if case_id is not None else (),
+            ).fetchall()
+            self._refund_analysis_usage(rows)
+            return len(rows)
+
+    _RUN_COLUMNS = "analysis_run_id, input_case_revision, status, provider, model, failure_type, research_status, started_at, completed_at, result_snapshot, failure_detail, events_json, diagnostics_json, retrieval_json, lease_expires_at"
 
     def _run_from_row(self, case_id: UUID, row) -> AnalysisRunMetadata:
         return AnalysisRunMetadata(
             analysis_run_id=UUID(row[0]), case_id=case_id, input_case_revision=row[1], status=row[2], provider=row[3], model=row[4],
             failure_type=row[5], research_status=row[6], started_at=row[7], completed_at=row[8], result_snapshot=row[9],
-            failure_detail=row[10], events_json=row[11], diagnostics_json=row[12], retrieval_json=row[13],
+            failure_detail=row[10], events_json=row[11], diagnostics_json=row[12], retrieval_json=row[13], lease_expires_at=row[14],
         )
 
     def get_latest_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
         # rowid is monotonic insertion order; timestamps have one-second resolution and
         # previously let a failed run shadow a retry created in the same second.
         row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
+        return self._run_from_row(case_id, row) if row else None
+
+    def get_unfinished_analysis_run(self, case_id: UUID) -> Optional[AnalysisRunMetadata]:
+        row = self.conn.execute(
+            f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND status IN ('RUNNING', 'PENDING', 'PLANNED') ORDER BY rowid DESC LIMIT 1",
+            (str(case_id),),
+        ).fetchone()
+        return self._run_from_row(case_id, row) if row else None
+
+    def get_analysis_run_by_start_key(self, case_id: UUID, start_key: str) -> Optional[AnalysisRunMetadata]:
+        row = self.conn.execute(
+            f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND start_key = ?",
+            (str(case_id), start_key),
+        ).fetchone()
         return self._run_from_row(case_id, row) if row else None
 
     def get_analysis_run(self, case_id: UUID, run_id: UUID) -> Optional[AnalysisRunMetadata]:
@@ -365,13 +435,14 @@ class SqliteCanonicalCaseRepository(CanonicalCaseRepository):
             row = self.conn.execute(f"SELECT {self._RUN_COLUMNS} FROM analysis_runs WHERE case_id = ? AND result_snapshot IS NOT NULL ORDER BY rowid DESC LIMIT 1", (str(case_id),)).fetchone()
         return self._run_from_row(case_id, row) if row else None
 
-    def set_case_summary(self, case_id: UUID, summary: str | None, title: str | None = None) -> None:
+    def set_case_summary(self, case_id: UUID, summary: str | None, title: str | None = None, *, expected_revision: int | None = None) -> None:
         """Store derived text. A title the user chose is never replaced by a derived one."""
         with self._transaction():
             self.conn.execute("""
                 UPDATE cases SET summary = ?, title = CASE WHEN ? IS NOT NULL AND title_source != 'user' THEN ? ELSE title END,
                                  updated_at = CURRENT_TIMESTAMP WHERE case_id = ? AND owner_id = ?
-            """, (summary, title, title, str(case_id), self.owner_id))
+                                 AND case_revision = COALESCE(?, case_revision)
+            """, (summary, title, title, str(case_id), self.owner_id, expected_revision))
 
     def get_case_controls(self, case_id: UUID) -> dict:
         row = self.conn.execute("SELECT title, pinned, archived FROM cases WHERE case_id = ? AND owner_id = ?", (str(case_id), self.owner_id)).fetchone()

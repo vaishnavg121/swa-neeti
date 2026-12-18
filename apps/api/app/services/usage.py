@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from app.core.config import Settings
 from app.domain.accounts import AccountRepository, UsageLimitError
+from app.domain.repositories_v2 import transaction
 
 _PER_USER = {"analysis": "analyses_per_user_per_day", "message": "messages_per_user_per_day", "upload": "uploads_per_user_per_day"}
 _NAMES = {"analysis": "analyses", "message": "messages", "upload": "document uploads"}
@@ -19,12 +20,17 @@ class UsageLimiter:
     def consume(self, kind: str) -> str | None:
         """Count one use, or refuse. Returns a receipt that ``refund`` accepts."""
         limit = self.limit(kind)
-        if limit and self.account.used_today(kind) >= limit:
-            raise UsageLimitError(f"You have used all {limit} {_NAMES[kind]} for today. The allowance renews at 5:30 AM India time.")
         shared = self.settings.analyses_per_day if kind == "analysis" else 0
-        if shared and self.account.used_today_by_everyone(kind) >= shared:
-            raise UsageLimitError("Swa.Neeti has reached its free research capacity for today. Your case is saved. Please try again after 5:30 AM India time.")
-        return self.account.record_use(kind) if limit or shared else None
+        if not limit and not shared:
+            return None
+        with transaction(self.account.conn):
+            if kind == "analysis":
+                self.account.lock_analysis_allowance(bool(shared))
+            if limit and self.account.used_today(kind) >= limit:
+                raise UsageLimitError(f"You have used all {limit} {_NAMES[kind]} for today. The allowance renews at 5:30 AM India time.")
+            if shared and self.account.used_today_by_everyone(kind) >= shared:
+                raise UsageLimitError("Swa.Neeti has reached its free research capacity for today. Your case is saved. Please try again after 5:30 AM India time.")
+            return self.account.record_use(kind)
 
     def refund(self, receipt: str | None) -> None:
         if receipt:

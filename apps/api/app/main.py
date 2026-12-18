@@ -7,6 +7,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg import OperationalError
+from psycopg.errors import QueryCanceled
+from psycopg_pool import PoolTimeout
 
 from app.api.account_routes import router as account_router
 from app.api.routes import router
@@ -14,6 +17,7 @@ from app.api.legal_routes import router as legal_router
 from app.core.auth import check_production
 from app.core.config import get_settings
 from app.domain.accounts import AccountDeletedError, UsageLimitError, purge_expired
+from app.domain.execution import run_database
 from app.services.supabase import StorageError
 
 logging.basicConfig(level=os.getenv("SWANEETI_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -21,41 +25,95 @@ logger = logging.getLogger("app.main")
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    from app.domain.db_v2 import apply_migrations, get_v2_connection
-    from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+async def lifespan(app: FastAPI):
     from app.runtime import get_runtime
     from app.services.analysis_jobs import get_job_manager
-    check_production(get_settings())
-    conn = get_runtime().database()
-    if conn is None:
-        conn = get_v2_connection()
-        apply_migrations(conn)
+    settings = get_settings()
+    check_production(settings)
+    jobs = get_job_manager()
+    hosted = bool(settings.database_url)
+    app.state.database_status = "starting"
+    app.state.event_loop_lag_ms = 0
+    app.state.event_loop_max_lag_ms = 0
+    if not hosted:
+        await asyncio.to_thread(_local_maintenance, True)
+        await _prepare_storage(get_runtime())
+        app.state.database_status = "ready"
+    tasks = [
+        asyncio.create_task(_maintain_database(app, hosted)),
+        asyncio.create_task(_watch_event_loop(app)),
+    ]
+    if hosted:
+        tasks.append(asyncio.create_task(_prepare_storage(get_runtime())))
+    if _should_warm():
+        tasks.append(asyncio.create_task(_warm_retrieval()))
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await jobs.shutdown(settings.shutdown_grace_seconds)
+        await asyncio.wait(tasks, timeout=1)
+
+
+async def _prepare_storage(runtime) -> None:
+    try:
+        storage = await asyncio.to_thread(runtime.document_storage)
+        await storage.prepare()
+    except StorageError as exc:
+        logger.error("[STORAGE_UNAVAILABLE] error=%s", type(exc).__name__)
+
+
+def _maintenance(conn, initial: bool) -> None:
+    from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
     orphaned = SqliteCanonicalCaseRepository(conn).interrupt_orphaned_runs()
     if orphaned:
-        logger.warning("[STARTUP] marked %s orphaned analysis run(s) as INTERRUPTED", orphaned)
-    purge_expired(conn)
-    conn.close()
+        logger.warning("[ANALYSIS_LEASES_EXPIRED] interrupted=%s", orphaned)
+    if initial:
+        purge_expired(conn)
+
+
+def _local_maintenance(initial: bool) -> None:
+    from app.domain.db_v2 import apply_migrations, get_v2_connection
+    conn = get_v2_connection()
     try:
-        await get_runtime().document_storage().prepare()
-    except StorageError as exc:  # uploads fail with a clear message until it is back; the rest works
-        logger.error("[STORAGE_UNAVAILABLE] %s", exc)
-    warmup = asyncio.create_task(_warm_retrieval()) if _should_warm() else None
-    watchdog = asyncio.create_task(_watch_event_loop()) if _should_warm() else None
-    yield
-    for task in (warmup, watchdog):
-        if task and not task.done():
-            task.cancel()
-    await get_job_manager().shutdown(get_settings().shutdown_grace_seconds)
+        if initial:
+            apply_migrations(conn)
+        _maintenance(conn, initial)
+    finally:
+        conn.close()
 
 
-async def _watch_event_loop(interval: float = 0.5, report_after: float = 1.0) -> None:
+async def _maintain_database(app: FastAPI, hosted: bool) -> None:
+    from app.runtime import get_runtime
+    initial = hosted
+    if not hosted:
+        await asyncio.sleep(5)
+    while True:
+        try:
+            if hosted:
+                conn = await get_runtime().database_async()
+                await run_database(conn, _maintenance, conn, initial)
+            else:
+                await asyncio.to_thread(_local_maintenance, False)
+            app.state.database_status = "ready"
+            initial = False
+        except Exception as exc:
+            if app.state.database_status != "unavailable":
+                logger.warning("[DATABASE_UNAVAILABLE] error=%s", type(exc).__name__)
+            app.state.database_status = "unavailable"
+        await asyncio.sleep(5)
+
+
+async def _watch_event_loop(app: FastAPI, interval: float = 0.5, report_after: float = 1.0) -> None:
     """Log whenever the event loop was frozen. A frozen loop cannot answer the host's health
     check, and the host then restarts the server and kills running analyses."""
     while True:
         started = time.monotonic()
         await asyncio.sleep(interval)
-        lag = time.monotonic() - started - interval
+        lag = max(0, time.monotonic() - started - interval)
+        app.state.event_loop_lag_ms = round(lag * 1000, 1)
+        app.state.event_loop_max_lag_ms = max(app.state.event_loop_lag_ms, app.state.event_loop_max_lag_ms)
         if lag >= report_after:
             logger.warning("[LOOP_BLOCKED] event loop frozen for %.1fs", lag)
 
@@ -104,7 +162,12 @@ app = FastAPI(title="Swa Neeti API", version="0.2.0", lifespan=lifespan, **({"do
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    started = time.monotonic()
     response = await call_next(request)
+    elapsed = time.monotonic() - started
+    if elapsed >= 0.5:
+        route = getattr(request.scope.get("route"), "path", "<unmatched>")
+        logger.info("[REQUEST] method=%s route=%s status=%s response_ms=%.0f", request.method, route, response.status_code, elapsed * 1000)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers.setdefault("Cache-Control", "no-store")  # answers hold private case data
     return response
@@ -117,6 +180,7 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
 app.include_router(router)
 app.include_router(legal_router)
@@ -125,7 +189,19 @@ app.include_router(account_router)
 
 @app.exception_handler(UsageLimitError)
 async def usage_limit(_: Request, exc: UsageLimitError) -> JSONResponse:
-    return JSONResponse(status_code=429, content={"detail": {"error": "LIMIT_REACHED", "message": str(exc)}})
+    headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
+    return JSONResponse(status_code=429, content={"detail": {"error": "LIMIT_REACHED", "message": str(exc)}}, headers=headers)
+
+
+@app.exception_handler(PoolTimeout)
+@app.exception_handler(OperationalError)
+@app.exception_handler(QueryCanceled)
+async def database_unavailable(_: Request, exc: Exception) -> JSONResponse:
+    logger.warning("[DATABASE_REQUEST_FAILED] error=%s", type(exc).__name__)
+    return JSONResponse(
+        status_code=503, content={"detail": "Case storage is temporarily unavailable. Please try again shortly."},
+        headers={"Retry-After": "2"},
+    )
 
 
 @app.exception_handler(AccountDeletedError)
@@ -145,8 +221,31 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/health/runtime")
-async def runtime_health() -> dict[str, object]:
+async def runtime_health(request: Request) -> dict[str, object]:
     """Configuration readiness without secrets: provider mode, corpus coverage, retrieval mode."""
+    from app.services.analysis_jobs import get_job_manager
+
+    def memory_kib() -> int | None:
+        try:
+            import resource
+        except ImportError:
+            return None
+        peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return peak_rss // 1024 if os.sys.platform == "darwin" else peak_rss
+
+    details = await asyncio.to_thread(_runtime_details)
+    details.update({
+        "database_status": getattr(request.app.state, "database_status", "starting"),
+        "event_loop_lag_ms": getattr(request.app.state, "event_loop_lag_ms", 0),
+        "event_loop_max_lag_ms": getattr(request.app.state, "event_loop_max_lag_ms", 0),
+        "active_analyses": get_job_manager().running(),
+        "peak_memory_kib": memory_kib(),
+        "commit": os.getenv("RENDER_GIT_COMMIT"),
+    })
+    return details
+
+
+def _runtime_details() -> dict[str, object]:
     from app.runtime import get_runtime
     from app.providers.deterministic import DeterministicProvider
     from app.providers.factory import UnconfiguredProvider

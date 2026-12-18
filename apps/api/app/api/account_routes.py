@@ -7,6 +7,7 @@ from app.api.routes import get_account, get_case_service, get_document_storage, 
 from app.core.auth import User, current_user
 from app.core.config import get_settings
 from app.domain.accounts import AccountRepository
+from app.domain.execution import run_database
 from app.services.cases_v2 import CaseApplicationService
 from app.services.supabase import delete_sign_in
 from app.services.usage import UsageLimiter
@@ -70,13 +71,16 @@ def _response(user: User, account: AccountRepository, usage: UsageLimiter) -> Ac
 
 @router.get("/account", response_model=AccountResponse)
 async def read_account(user: User = Depends(current_user), account: AccountRepository = Depends(get_account), usage: UsageLimiter = Depends(get_usage)) -> AccountResponse:
-    return _response(user, account, usage)
+    return await run_database(account.conn, _response, user, account, usage)
 
 
 @router.patch("/account", response_model=AccountResponse)
 async def update_account(payload: UpdateAccountRequest, user: User = Depends(current_user), account: AccountRepository = Depends(get_account), usage: UsageLimiter = Depends(get_usage)) -> AccountResponse:
-    account.set_display_name(payload.display_name)
-    return _response(user, account, usage)
+    def update() -> AccountResponse:
+        account.set_display_name(payload.display_name)
+        return _response(user, account, usage)
+
+    return await run_database(account.conn, update)
 
 
 @router.delete("/account", status_code=204)
@@ -86,11 +90,13 @@ async def delete_account(user: User = Depends(current_user), account: AccountRep
 
     Each step can be repeated, so a request that stops half-way is finished by sending it again.
     """
-    for item in service.repository.list_cases():
+    cases = await service._io(service.repository.list_cases)
+    for item in cases:
         case_id = UUID(item["case_id"])
-        await storage.delete(user.id, case_id, [document.document_id for document in evidence.list_documents(case_id)])
+        documents = await run_database(evidence, evidence.list_documents, case_id)
+        await storage.delete(user.id, case_id, [document.document_id for document in documents])
         await service.delete(case_id)
     if user.is_local:
         return
     await delete_sign_in(get_settings(), user.id)
-    account.delete_everything()
+    await run_database(account.maintenance, account.delete_everything)

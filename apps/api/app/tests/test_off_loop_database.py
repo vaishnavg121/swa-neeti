@@ -8,19 +8,23 @@ import threading
 import pytest
 
 from app.domain.db_v2 import apply_migrations, get_v2_connection
+from app.domain.execution import run_in_database_worker
 from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
 from app.providers.deterministic import DeterministicProvider
 from app.services.cases_v2 import CaseApplicationService
 
 
-class PostgresDatabase:
-    """Stands in for app.domain.postgres.PostgresDatabase: same type name, SQLite underneath."""
+class WorkerDatabase:
+    """Exercises the off-loop capability using a lightweight SQLite test connection."""
 
     def __init__(self, conn):
         self._conn = conn
 
     def __getattr__(self, name):
         return getattr(self._conn, name)
+
+    async def run(self, fn, *args, **kwargs):
+        return await run_in_database_worker(fn, *args, **kwargs)
 
     def __enter__(self):
         return self._conn.__enter__()
@@ -52,7 +56,7 @@ def _service(repository):
 
 
 def test_remote_database_reads_run_in_a_worker_thread(connection):
-    repository = RecordingRepository(PostgresDatabase(connection))
+    repository = RecordingRepository(WorkerDatabase(connection))
     service = _service(repository)
 
     async def scenario():

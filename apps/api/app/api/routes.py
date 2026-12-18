@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -13,6 +14,7 @@ from app.core.auth import User, current_user
 from app.core.config import get_settings
 from app.domain.accounts import AccountRepository
 from app.domain.db_v2 import apply_migrations, get_v2_connection
+from app.domain.execution import run_database
 from app.domain.models_v2 import Assertion, AssertionLifecycle, AssertionSource, ProvenanceRef
 from app.domain.repositories_v2 import IdempotencyRepository, SqliteCanonicalCaseRepository
 from app.legal.case_retrieval import CaseLawRetrievalService
@@ -32,10 +34,9 @@ from app.services.usage import UsageLimiter
 router = APIRouter(prefix="/api/cases", tags=["cases"], dependencies=[Depends(current_user)])
 
 
-# These are coroutines so that a connection is opened and used on one thread only.
 async def get_connections(user: User = Depends(current_user)):
     """(connection limited to this user, unrestricted connection for maintenance)."""
-    database = get_runtime().database()
+    database = await get_runtime().database_async()
     if database is not None:
         return database.for_user(user.id), database
     conn = get_v2_connection()
@@ -60,15 +61,24 @@ async def get_v2_repository(user: User = Depends(current_user), connections=Depe
     return SqliteCanonicalCaseRepository(connections[0], user.id)
 
 
-async def get_evidence_repository(user: User = Depends(current_user)):
-    return get_runtime().evidence_repository(user.id)
+async def get_evidence_repository(user: User = Depends(current_user), connections=Depends(get_connections)):
+    conn, maintenance = connections
+    if conn is not maintenance:
+        from app.legal.evidence_repositories import PostgresEvidenceRepository
+        return PostgresEvidenceRepository(conn)
+    runtime = get_runtime()
+    return await asyncio.to_thread(runtime.evidence_repository, user.id)
 
 
 async def get_document_storage():
-    return get_runtime().document_storage()
+    return await asyncio.to_thread(get_runtime().document_storage)
 
 
 async def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage)) -> CaseApplicationService:
+    return await asyncio.to_thread(_case_service, v2_repo, evidence, usage)
+
+
+def _case_service(v2_repo: SqliteCanonicalCaseRepository, evidence, usage: UsageLimiter) -> CaseApplicationService:
     runtime = get_runtime()
     corpus = runtime.legal_repository()
     case_law = runtime.case_law_repository()
@@ -112,7 +122,7 @@ async def _case_or_404(case_id: UUID, service: CaseApplicationService = Depends(
 
 @router.get("", response_model=list[CaseListItem])
 async def list_cases(repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)):
-    return repo.list_cases()
+    return await run_database(repo.conn, repo.list_cases)
 
 
 # Containment edges (judgment to its paragraphs, document to its excerpts) are left out of the
@@ -134,22 +144,41 @@ def _build_validated_graph(state, evidence):
 
 @router.post("", response_model=CaseCreatedResponse, status_code=201)
 async def create_case(request: Request, payload: CreateCaseRequest, service: CaseApplicationService = Depends(get_case_service), idem_repo: IdempotencyRepository = Depends(get_idempotency_repository), account: AccountRepository = Depends(get_account), usage: UsageLimiter = Depends(get_usage)) -> CaseCreatedResponse:
-    account.ensure_profile()
     key = request.headers.get("Idempotency-Key")
-    done = _already_done(idem_repo, key, "create_case", _fingerprint(payload.model_dump_json()))
-    if done:
-        return CaseCreatedResponse.model_validate_json(done["response_payload"])
-    try:
-        usage.check_new_case()
-        case = await service.create(payload.intake, payload.jurisdiction)
-        response = CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
-        if key:
-            idem_repo.complete_record(key, 201, response.model_dump_json())
-        return response
-    except BaseException:
-        if key:
-            idem_repo.release(key)
-        raise
+    fingerprint = _fingerprint(payload.model_dump_json())
+
+    if getattr(service.repository, "conn", None) is not idem_repo.conn:
+        # Alternate case services can store cases independently of the retry records.
+        await run_database(account.conn, account.ensure_profile)
+        done = await run_database(idem_repo.conn, _already_done, idem_repo, key, "create_case", fingerprint)
+        if done:
+            return CaseCreatedResponse.model_validate_json(done["response_payload"])
+        try:
+            await run_database(account.conn, usage.check_new_case)
+            case = await service.create(payload.intake, payload.jurisdiction)
+            response = CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
+            if key:
+                await run_database(idem_repo.conn, idem_repo.complete_record, key, 201, response.model_dump_json())
+            return response
+        except BaseException:
+            if key:
+                await run_database(idem_repo.conn, idem_repo.release, key)
+            raise
+
+    def create() -> CaseCreatedResponse:
+        with service.repository._transaction():
+            account.ensure_profile()
+            done = _already_done(idem_repo, key, "create_case", fingerprint)
+            if done:
+                return CaseCreatedResponse.model_validate_json(done["response_payload"])
+            usage.check_new_case()
+            case = service._create(payload.intake)
+            response = CaseCreatedResponse(case_id=case.case_id, status=case.status.value)
+            if key:
+                idem_repo.complete_record(key, 201, response.model_dump_json())
+            return response
+
+    return await service._io(create)
 
 
 @router.get("/{case_id}", response_model=CaseResponse)
@@ -173,9 +202,10 @@ async def update_case(case_id: UUID, payload: UpdateCaseRequest, service: CaseAp
 async def delete_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence=Depends(get_evidence_repository), storage=Depends(get_document_storage), user: User = Depends(current_user)) -> None:
     """Permanently delete a case with its conversation, analyses and uploaded documents."""
     try:
-        service._require_case(case_id)
+        await service._io(service._require_case, case_id)
         # Files first: if the store cannot be reached nothing is deleted and the person can try again.
-        await storage.delete(user.id, case_id, [item.document_id for item in evidence.list_documents(case_id)])
+        documents = await run_database(evidence, evidence.list_documents, case_id)
+        await storage.delete(user.id, case_id, [item.document_id for item in documents])
         await service.delete(case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
@@ -185,7 +215,7 @@ async def delete_case(case_id: UUID, service: CaseApplicationService = Depends(g
 async def retrieval_record(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     """The searches behind the displayed results: terms, scores and ranks as computed."""
     try:
-        return service.retrieval_record(case_id)
+        return await service._io(service.retrieval_record, case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
 
@@ -194,7 +224,7 @@ async def retrieval_record(case_id: UUID, service: CaseApplicationService = Depe
 async def analysis_activity(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     """Progress events of the latest analysis run."""
     try:
-        return service.activity_record(case_id)
+        return await service._io(service.activity_record, case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
 
@@ -232,55 +262,61 @@ async def upload_document(case_id: UUID, request: Request, service: CaseApplicat
     await _case_or_404(case_id, service)
     filename, media_type = _document_name(request.headers.get("x-filename"))
     content = await _read_limited(request, get_settings().max_upload_mb * 1024 * 1024)
-    receipt = usage.consume("upload")
-    embedding_provider = get_runtime().embedding_provider()
+    embedding_provider = await asyncio.to_thread(get_runtime().embedding_provider)
+    receipt = await run_database(usage.account.conn, usage.consume, "upload")
     ingestion = DocumentIngestionService(evidence_repository, embedding_provider=embedding_provider)
     try:
         response = await ingestion.upload_document(DocumentUploadRequest(case_id=case_id, file_content=content, original_filename=filename, media_type=media_type))
     except ValueError as exc:
-        usage.refund(receipt)
+        await run_database(usage.account.conn, usage.refund, receipt)
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if not any("identical content" in warning for warning in response.warnings):
         try:
             await storage.save(user.id, case_id, response.document_id, content, media_type)
         except Exception:
-            evidence_repository.delete_document(case_id, response.document_id)
-            usage.refund(receipt)
+            await run_database(evidence_repository, evidence_repository.delete_document, case_id, response.document_id)
+            await run_database(usage.account.conn, usage.refund, receipt)
             raise
         await ingestion.extract_candidate_facts(case_id, response.document_id)
 
-    canonical_case = service.repository.get_case(case_id)
-    if not canonical_case:
-        raise HTTPException(status_code=404, detail="Case not found.")
-    service.repository.append_assertion(
-        case_id,
-        Assertion(
-            id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.ACTIVE,
-            provenance=[ProvenanceRef(source_id=str(response.document_id), source_type="evidence")],
-        ),
-        canonical_case.revision,
-    )
+    def record_upload():
+        with service.repository.lock_case(case_id):
+            canonical_case = service.repository.get_case(case_id)
+            if not canonical_case:
+                raise HTTPException(status_code=404, detail="Case not found.")
+            service.repository.append_assertion(
+                case_id,
+                Assertion(
+                    id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.ACTIVE,
+                    provenance=[ProvenanceRef(source_id=str(response.document_id), source_type="evidence")],
+                ),
+                canonical_case.revision,
+            )
+            document = evidence_repository.get_document(response.document_id)
+            if document and embedding_provider is None and document.extraction_status.value == "extracted":
+                document.warnings.append("Local BGE-M3 indexing is unavailable in this runtime; lexical evidence retrieval remains active.")
+                evidence_repository.save_document(document)
+            return document
 
-    document = evidence_repository.get_document(response.document_id)
-    if document and embedding_provider is None and document.extraction_status.value == "extracted":
-        document.warnings.append("Local BGE-M3 indexing is unavailable in this runtime; lexical evidence retrieval remains active.")
-        evidence_repository.save_document(document)
+    document = await service._io(record_upload)
     return {**response.model_dump(mode="json"), "document": document.model_dump(mode="json") if document else None}
 
 
 @router.get("/{case_id}/documents", response_model=DocumentListResponse)
 async def list_documents(case_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence_repository=Depends(get_evidence_repository)) -> dict[str, object]:
     await _case_or_404(case_id, service)
-    documents = sorted(evidence_repository.list_documents(case_id), key=lambda item: item.uploaded_at, reverse=True)
+    documents = await run_database(evidence_repository, evidence_repository.list_documents, case_id)
+    documents = sorted(documents, key=lambda item: item.uploaded_at, reverse=True)
     return {"documents": [item.model_dump(mode="json", exclude={"provenance"}) for item in documents]}
 
 
 @router.get("/{case_id}/documents/{document_id}/source", response_model=DocumentSourceResponse)
 async def document_source(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence_repository=Depends(get_evidence_repository)) -> dict[str, object]:
     await _case_or_404(case_id, service)
-    document = evidence_repository.get_document(document_id)
+    document = await run_database(evidence_repository, evidence_repository.get_document, document_id)
     if not document or document.case_id != case_id: raise HTTPException(status_code=404, detail="Document not found.")
-    chunks = sorted(evidence_repository.list_chunks(case_id, document_id), key=lambda item: item.sequence)
+    chunks = await run_database(evidence_repository, evidence_repository.list_chunks, case_id, document_id)
+    chunks = sorted(chunks, key=lambda item: item.sequence)
     return {"document": document.model_dump(mode="json", exclude={"provenance"}), "source_sections": [{"chunk_id": str(item.chunk_id), "sequence": item.sequence, "page_start": item.page_start, "page_end": item.page_end, "line_start": item.line_start, "line_end": item.line_end, "exact_text": item.exact_text, "evidence_type": item.evidence_type.value} for item in chunks]}
 
 
@@ -288,7 +324,7 @@ async def document_source(case_id: UUID, document_id: UUID, service: CaseApplica
 async def download_document(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence_repository=Depends(get_evidence_repository), storage=Depends(get_document_storage), user: User = Depends(current_user)) -> Response:
     """The original file, for its owner only. It is never given a public address."""
     await _case_or_404(case_id, service)
-    document = evidence_repository.get_document(document_id)
+    document = await run_database(evidence_repository, evidence_repository.get_document, document_id)
     if not document or document.case_id != case_id:
         raise HTTPException(status_code=404, detail="Document not found.")
     content = await storage.read(user.id, case_id, document_id)
@@ -300,24 +336,33 @@ async def download_document(case_id: UUID, document_id: UUID, service: CaseAppli
 
 @router.delete("/{case_id}/documents/{document_id}", status_code=204)
 async def delete_document(case_id: UUID, document_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence_repository=Depends(get_evidence_repository), storage=Depends(get_document_storage), user: User = Depends(current_user)):
-    canonical_case = service.repository.get_case(case_id)
-    if not canonical_case:
-        raise HTTPException(status_code=404, detail="Case not found.")
-    document = evidence_repository.get_document(document_id)
+    await _case_or_404(case_id, service)
+    document = await run_database(evidence_repository, evidence_repository.get_document, document_id)
     if not document or document.case_id != case_id:
         raise HTTPException(status_code=404, detail="Document not found.")
     await storage.delete(user.id, case_id, [document_id])
-    evidence_repository.delete_document(case_id, document_id)
-    service.repository.append_assertion(
-        case_id,
-        Assertion(id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.WITHDRAWN),
-        canonical_case.revision
-    )
+
+    def withdraw() -> None:
+        with service.repository.lock_case(case_id):
+            canonical_case = service.repository.get_case(case_id)
+            if not canonical_case or not evidence_repository.delete_document(case_id, document_id):
+                return
+            service.repository.append_assertion(
+                case_id,
+                Assertion(id=uuid4(), case_id=case_id, source=AssertionSource.EVIDENCE_DERIVED, lifecycle=AssertionLifecycle.WITHDRAWN),
+                canonical_case.revision,
+            )
+
+    await service._io(withdraw)
 
 
 @router.get("/{case_id}/evidence", response_model=EvidenceCardsResponse)
 async def evidence_cards(case_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence_repository=Depends(get_evidence_repository)) -> dict[str, object]:
     state = await _case_or_404(case_id, service)
+    return await run_database(evidence_repository, _evidence_cards, case_id, state, evidence_repository)
+
+
+def _evidence_cards(case_id, state, evidence_repository) -> dict[str, object]:
     documents = {item.document_id: item for item in evidence_repository.list_documents(case_id)}
     links_by_chunk: dict[UUID, list[str]] = {}
     for link in evidence_repository.list_fact_evidence_links(case_id):
@@ -336,14 +381,16 @@ async def evidence_cards(case_id: UUID, service: CaseApplicationService = Depend
 
 @router.get("/{case_id}/reasoning-graph", response_model=ReasoningGraphSummaryResponse)
 async def reasoning_graph_summary(case_id: UUID, service: CaseApplicationService = Depends(get_case_service), evidence=Depends(get_evidence_repository)) -> dict[str, object]:
-    state = await _case_or_404(case_id, service); graph, validation, reconciliations = _build_validated_graph(state, evidence)
+    state = await _case_or_404(case_id, service)
+    graph, validation, reconciliations = await run_database(evidence, _build_validated_graph, state, evidence)
     matrices = [SupportMatrixService().generate(graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
     return {"graph_version": graph.graph_version, "source_revision": graph.source_revision, "stale": state.analysis_stale, "node_count": len(graph.nodes), "edge_count": len(graph.edges), "node_counts": {kind.value: sum(node.node_type == kind for node in graph.nodes.values()) for kind in ReasoningNodeType}, "edge_counts": {kind.value: sum(edge.edge_type == kind for edge in graph.edges.values()) for kind in ReasoningEdgeType}, "source_counts": {category.value: sum(node.source_category == category for node in graph.nodes.values()) for category in SourceCategory}, "validation": validation.model_dump(mode="json"), "reconciliations": [item.model_dump(mode="json") for item in reconciliations], "support_matrices": matrices, "performance": {"build_ms": graph.build_ms, "validation_ms": graph.validation_ms, "support_matrix_ms": round(sum(item.get("generated_ms", 0) for item in matrices), 3)}}
 
 
 @router.get("/{case_id}/issues/{issue_id}/support", response_model=IssueSupportMatrix)
 async def issue_support(case_id: UUID, issue_id: str, service: CaseApplicationService = Depends(get_case_service), evidence=Depends(get_evidence_repository)) -> dict[str, object]:
-    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state, evidence)
+    state = await _case_or_404(case_id, service)
+    graph, _, _ = await run_database(evidence, _build_validated_graph, state, evidence)
     try: return SupportMatrixService().generate(graph, issue_id).model_dump(mode="json")
     except KeyError as exc: raise HTTPException(status_code=404, detail="Issue not found.") from exc
 
@@ -351,7 +398,8 @@ async def issue_support(case_id: UUID, issue_id: str, service: CaseApplicationSe
 @router.get("/{case_id}/issues/{issue_id}/graph", response_model=ProvenanceTrace)
 async def issue_graph(case_id: UUID, issue_id: str, service: CaseApplicationService = Depends(get_case_service), evidence=Depends(get_evidence_repository)) -> dict[str, object]:
     """Validated nodes and relationships around one issue, for the reasoning view."""
-    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state, evidence)
+    state = await _case_or_404(case_id, service)
+    graph, _, _ = await run_database(evidence, _build_validated_graph, state, evidence)
     try: trace = CaseGraphQueryService(graph, max_depth=2, max_nodes=60).trace_provenance(graph_node_id(ReasoningNodeType.ISSUE, issue_id), ISSUE_VIEW_EDGES)
     except KeyError as exc: raise HTTPException(status_code=404, detail="Issue not found.") from exc
     return trace.model_dump(mode="json")
@@ -359,7 +407,8 @@ async def issue_graph(case_id: UUID, issue_id: str, service: CaseApplicationServ
 
 @router.get("/{case_id}/provenance/{node_id}", response_model=ProvenanceTrace)
 async def provenance_trace(case_id: UUID, node_id: str, service: CaseApplicationService = Depends(get_case_service), evidence=Depends(get_evidence_repository)) -> dict[str, object]:
-    state = await _case_or_404(case_id, service); graph, _, _ = _build_validated_graph(state, evidence)
+    state = await _case_or_404(case_id, service)
+    graph, _, _ = await run_database(evidence, _build_validated_graph, state, evidence)
     try: trace = CaseGraphQueryService(graph).trace_provenance(unquote(node_id))
     except KeyError as exc: raise HTTPException(status_code=404, detail="Reasoning node not found.") from exc
     return trace.model_dump(mode="json")
@@ -369,16 +418,16 @@ async def _change_once(request: Request, idem_repo: IdempotencyRepository, opera
     """Run a change to a case. A repeated Idempotency-Key returns the current case instead of doing it twice."""
     key = request.headers.get("Idempotency-Key")
     try:
-        if _already_done(idem_repo, key, operation, fingerprint):
+        if await run_database(idem_repo.conn, _already_done, idem_repo, key, operation, fingerprint):
             return CaseResponse(case=await service.get(case_id))
         try:
             state = await change()
         except BaseException:
             if key:
-                idem_repo.release(key)
+                await run_database(idem_repo.conn, idem_repo.release, key)
             raise
         if key:
-            idem_repo.complete_record(key, 200, json.dumps({"case_id": str(case_id)}))
+            await run_database(idem_repo.conn, idem_repo.complete_record, key, 200, json.dumps({"case_id": str(case_id)}))
         return CaseResponse(case=state)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
@@ -413,23 +462,30 @@ async def follow_up_case(case_id: UUID, request: Request, payload: FollowUpReque
     """Answer a bounded follow-up question inside the case workspace."""
     async def change():
         await service.get(case_id)  # an unknown case must not use up the allowance
-        receipt = usage.consume("message")
+        receipt = await run_database(usage.account.conn, usage.consume, "message")
         try:
             return await service.answer_followup(case_id, payload.text, payload.intent.value)
         except BaseException:
-            usage.refund(receipt)
+            await run_database(usage.account.conn, usage.refund, receipt)
             raise
     return await _change_once(request, idem_repo, "follow_up_case", _fingerprint(str(case_id), payload.model_dump_json()), service, case_id, change)
 
 
 @router.post("/{case_id}/analyze", response_model=CaseResponse, status_code=202)
-async def analyze_case(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
+async def analyze_case(case_id: UUID, request: Request, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     """Start (or attach to) the background analysis and return immediately."""
     try:
-        await service.start_analysis(case_id)
+        await service.start_analysis(case_id, _analysis_start_key(request))
         return CaseResponse(case=await service.get(case_id))
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
+
+
+def _analysis_start_key(request: Request) -> str | None:
+    key = request.headers.get("Idempotency-Key")
+    if key and len(key) > 200:
+        raise HTTPException(status_code=422, detail="The Idempotency-Key is too long.")
+    return key
 
 
 def encode_sse(event_name: str, payload: dict[str, object]) -> str:
@@ -454,13 +510,13 @@ def _sse_response(source) -> StreamingResponse:
 
 
 @router.post("/{case_id}/analyze/stream")
-async def analyze_case_stream(case_id: UUID, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
+async def analyze_case_stream(case_id: UUID, request: Request, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
     """Start or attach to the case's analysis and stream progress. Closing the stream does not stop the analysis."""
     if not hasattr(service, "start_analysis"):
         return _sse_response(service.analyze_stream(case_id))
     try:
         # Started before the stream opens, so a refusal is an ordinary error response.
-        job, _ = await service.start_analysis(case_id)
+        job, _ = await service.start_analysis(case_id, _analysis_start_key(request))
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     return _sse_response(service.jobs.subscribe(job, after=after))
@@ -470,7 +526,7 @@ async def analyze_case_stream(case_id: UUID, after: int = -1, service: CaseAppli
 async def analysis_events(case_id: UUID, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
     """Re-attach to a running analysis (e.g. after a page refresh). Ends immediately if none is active."""
     try:
-        service._require_case(case_id)
+        await service._io(service._require_case, case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     return _sse_response(service.follow_stream(case_id, after=after))
@@ -480,6 +536,6 @@ async def analysis_events(case_id: UUID, after: int = -1, service: CaseApplicati
 async def analysis_diagnostics(case_id: UUID, service: CaseApplicationService = Depends(get_case_service)) -> dict[str, object]:
     """Developer diagnostics for the latest run: stage timeline and model-call manifest (no prompts or outputs)."""
     try:
-        return service.run_diagnostics(case_id)
+        return await service._io(service.run_diagnostics, case_id)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
