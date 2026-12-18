@@ -98,7 +98,15 @@ export function useCaseWorkspace(caseId: string) {
       if (abort.current === controller) setConnected(false);
     }
     if (controller.signal.aborted || !mounted.current) return;
-    const latest = await refresh().catch(() => null);
+    // The stream ends when the run ends, but also when the server restarts. Keep asking for the
+    // case until the server answers, so the page never stays on "reconnecting" for good.
+    let latest: CaseState | null = null;
+    for (let attempt = 0, wait = 2000; attempt < 40; attempt += 1, wait = Math.min(wait * 2, 15_000)) {
+      latest = await refresh().catch(() => null);
+      if (latest || controller.signal.aborted || !mounted.current || abort.current !== controller) break;
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+    }
+    if (!latest || controller.signal.aborted || !mounted.current || abort.current !== controller) return;
     if (!sawTerminal && latest?.status === "analyzing") {
       // The run is still going but the stream ended: poll briefly, then re-attach.
       window.setTimeout(() => { if (mounted.current) void connect("follow"); }, 2500);
