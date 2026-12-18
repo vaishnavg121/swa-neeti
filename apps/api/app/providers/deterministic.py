@@ -2,7 +2,7 @@ import re
 from uuid import uuid4
 
 from app.agent.nodes import IntakeExtraction, IssueSpottingOutput, MissingFactsOutput
-from app.agent.research_nodes import FollowUpAnswerOutput, PreliminarySynthesisOutput
+from app.agent.research_nodes import CaseAnswerOutput, FollowUpAnswerOutput, PreliminarySynthesisOutput
 from app.domain.models import (
     AuthoritySupport,
     CaseEvent,
@@ -56,7 +56,7 @@ class DeterministicProvider:
         if schema is ResearchSufficiency:
             return self._sufficiency(text, user_prompt)
         if schema is PreliminarySynthesisOutput:
-            return PreliminarySynthesisOutput(summary=self._synthesis(text, user_prompt))
+            return PreliminarySynthesisOutput(summary=self._synthesis(text, user_prompt), answer=self._answer(user_prompt))
         if schema is FollowUpAnswerOutput:
             return self._follow_up(user_prompt)
         if schema is str:
@@ -211,6 +211,27 @@ class DeterministicProvider:
 
     def _synthesis(self, text: str, user_prompt: str) -> str:
         return "Preliminary legal research analysis based on Indian Contract Act 1872 and BNS 2023. Corpus does not include evidence law, procedural law, or case law. Analysis is authority-grounded but preliminary."
+
+    def _answer(self, user_prompt: str) -> "CaseAnswerOutput":
+        def section(name: str) -> list[str]:
+            body = user_prompt.split(f"{name}:\n", 1)[-1].split("\n\n", 1)[0] if f"{name}:\n" in user_prompt else ""
+            return [line[2:].strip() for line in body.splitlines() if line.startswith("- ") and line[2:].strip() != "None."]
+        issues = [line.split(":", 1)[0] for line in section("LEGAL ISSUES IDENTIFIED")]
+        facts = section("CURRENT FACTS (these include the user's later corrections and prevail over the summary wherever they differ)")
+        missing = section("UNRESOLVED FACTS")
+        ids = re.findall(r"^- \[([^\]]+)\]", user_prompt, re.MULTILINE)
+        kind = issues[0] if issues else "a civil dispute"
+        return CaseAnswerOutput(
+            bottom_line=f"On your account, this is most likely {kind.lower()}. Your position depends mainly on proving what was agreed and what was paid.",
+            likely_classification="; ".join(issues[:3]) or "Civil dispute",
+            core_problem="Whether the records you have show the agreement you describe.",
+            outlook="Too early to say: the key terms still need to be confirmed.",
+            your_side=facts[:3],
+            other_side=["The other side may say the terms were different from your account."],
+            options=["Collect the agreement, payment records and messages, with their dates.", "Send a written demand that sets out what you are owed.", "Take these documents to a lawyer or legal aid clinic before acting."],
+            turning_points=[f"If {question.rstrip('?').lower()} is answered, the assessment could change." for question in missing[:2]],
+            authority_ids=ids[:3],
+        )
 
     def _follow_up(self, user_prompt: str) -> "FollowUpAnswerOutput":
         authority_ids = re.findall(r"\[([^\]]+)\]", user_prompt.split("FOLLOW-UP QUESTION:")[0])

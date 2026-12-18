@@ -30,8 +30,21 @@ from app.domain.models import (
 )
 
 
+class CaseAnswerOutput(BaseModel):
+    bottom_line: str = ""
+    likely_classification: str = ""
+    core_problem: str = ""
+    outlook: str = ""
+    your_side: list[str] = []
+    other_side: list[str] = []
+    options: list[str] = []
+    turning_points: list[str] = []
+    authority_ids: list[str] = []
+
+
 class PreliminarySynthesisOutput(BaseModel):
     summary: str
+    answer: CaseAnswerOutput | None = None
 
 
 class FollowUpAnswerOutput(BaseModel):
@@ -234,13 +247,22 @@ class LLMBasedPreliminarySynthesis:
         self.provider = provider
 
     async def synthesize(self, state: CaseState) -> str:
+        return (await self.synthesize_with_answer(state)).summary
+
+    async def synthesize_with_answer(self, state: CaseState) -> PreliminarySynthesisOutput:
         analyses_text = "\n\n".join(
             f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
             for a in state.issue_analyses
         )
         authorities_text = "\n".join(
-            f"- {auth.citation}: {auth.provenance}" for auth in state.retrieved_authorities
+            f"- [{auth.id}] {auth.citation or auth.title}: {auth.provenance}" for auth in state.retrieved_authorities
         ) or "No authorities."
+        issues_text = "\n".join(f"- {issue.category}: {issue.explanation}" for issue in state.legal_issues) or "None."
+        disputed_text = "\n".join(f"- {fact.statement}" for fact in state.disputed_facts) or "None."
+        sides_text = "\n\n".join(
+            f"ISSUE: {a.issue}\nPOINTS FOR THE USER: {'; '.join(a.supporting_facts) or 'None recorded'}\nPOINTS FOR THE OTHER SIDE / WEAKNESSES: {'; '.join(a.adverse_facts) or 'None recorded'}\nWHAT THE LAW REQUIRES: {'; '.join(a.applicable_principles) or 'Not stated'}"
+            for a in state.issue_analyses
+        ) or "None."
         gaps_text = "\n".join(f"- {gap.description}: {gap.reason}" for gap in state.research_gaps) or "No gaps."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
         matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if state.support_matrices else "No validated support matrix is available."
@@ -251,8 +273,17 @@ class LLMBasedPreliminarySynthesis:
 CURRENT FACTS (these include the user's later corrections and prevail over the summary wherever they differ):
 {current_facts}
 
+LEGAL ISSUES IDENTIFIED:
+{issues_text}
+
+DISPUTED FACTS:
+{disputed_text}
+
 ISSUE ANALYSES:
 {analyses_text}
+
+BOTH SIDES, PER ISSUE:
+{sides_text}
 
 RETRIEVED AUTHORITIES:
 {authorities_text}
@@ -268,14 +299,14 @@ RESEARCH STATUS: {state.research_status.value}
 VALIDATED ISSUE SUPPORT MATRICES:
 {matrices_text}{documents_section()}
 
-Produce a concise preliminary legal research analysis summary. Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
+Produce `summary` (a concise preliminary legal research analysis summary) and `answer` (the direct answer the user reads first). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
 
         result = await self.provider.structured(
             system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
             user_prompt=user_prompt,
             schema=PreliminarySynthesisOutput,
         )
-        return result.summary
+        return result
 
 
 class LLMBasedFollowUpAnswerer:
@@ -842,6 +873,46 @@ def _act_key(citation: str) -> str:
             name = name.split(suffix)[0]
             break
     return name.replace("the ", "").strip()
+
+
+def strip_inline_ids(text: str | None) -> str:
+    """Internal ids are never shown to the user; cited sources appear as chips instead."""
+    return _INLINE_ID_SPAN.sub("", text or "").replace(" .", ".").replace(" ,", ",").strip()
+
+
+def _clean_points(items: list[str], limit: int = 5) -> list[str]:
+    out: list[str] = []
+    for item in items or []:
+        text = strip_inline_ids(str(item)).lstrip("-•* ").strip()
+        if text and text not in out:
+            out.append(text[:400])
+    return out[:limit]
+
+
+def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "CaseAnswer | None":
+    """Tidy the model's direct answer and keep only authority ids that research retained."""
+    from app.domain.models import CaseAnswer
+
+    if raw is None or not strip_inline_ids(raw.bottom_line):
+        return None
+    known = {authority.id: authority for authority in state.retrieved_authorities}
+    everything = " ".join([raw.bottom_line, raw.likely_classification, raw.core_problem, *raw.your_side, *raw.other_side, *raw.options])
+    inline = [token for token in _INLINE_ID.findall(everything) if token in known]
+    return CaseAnswer(
+        bottom_line=strip_inline_ids(raw.bottom_line)[:900],
+        likely_classification=strip_inline_ids(raw.likely_classification)[:300],
+        core_problem=strip_inline_ids(raw.core_problem)[:600],
+        outlook=strip_inline_ids(raw.outlook)[:300],
+        your_side=_clean_points(raw.your_side),
+        other_side=_clean_points(raw.other_side),
+        options=_clean_points(raw.options),
+        turning_points=_clean_points(raw.turning_points, 4),
+        authority_ids=resolve_cited_authorities(list(raw.authority_ids) + inline, everything, known),
+    )
+
+
+def answer_text(answer: "CaseAnswer") -> str:
+    return "\n".join([answer.bottom_line, answer.likely_classification, answer.core_problem, answer.outlook, *answer.your_side, *answer.other_side, *answer.options, *answer.turning_points])
 
 
 def resolve_cited_authorities(raw_ids: list[str], answer: str, known: dict[str, "LegalAuthority"]) -> list[str]:

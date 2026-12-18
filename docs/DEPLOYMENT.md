@@ -18,7 +18,7 @@ The online version uses free plans only. Create the accounts first: [ACCOUNT_SET
 4. **Connect them.** Put the web address in `SWANEETI_CORS_ORIGINS` on Render. In Supabase, under **Authentication > URL Configuration**, set it as the Site URL and add `<web address>/**` to the redirect URLs. In Google Cloud add it to the authorised JavaScript origins.
 5. **Check.** `<API address>/health/runtime` must show `live-cloudflare` and the corpus counts. Then sign in and run one made-up case.
 
-Deployments are started by hand, in Render with **Manual Deploy**. A new version lets running analyses finish for up to 25 seconds (the free plan stops the old instance 30 seconds after the new one starts). One that does not finish is marked as interrupted and can be started again; results that were already checked are kept.
+Render deploys every push to `main` automatically; **Manual Deploy** is still there for a redeploy. A new version lets running analyses finish for up to 25 seconds (the free plan stops the old instance 30 seconds after the new one starts). One that does not finish is marked as interrupted and can be started again; results that were already checked are kept.
 
 ## Variables
 
@@ -101,4 +101,4 @@ Delete them in the dashboard under **Storage**, not with SQL, which would leave 
 
 ## Opening it to everybody
 
-Keep `SWANEETI_ALLOWED_EMAILS` filled in until all of these hold: sign-in and separation between users were tested on the live site, the file bucket is private, the privacy page matches the providers in use, the limits above are active, account deletion was tested on the live site, and the inference provider's terms allow public use.
+The live site has been open to every Google account since 18 December 2026: `SWANEETI_ALLOWED_EMAILS` is unset on Render, and the Google sign-in app is published (In production) rather than in Testing. To go back to an invite list, set `SWANEETI_ALLOWED_EMAILS` on Render to the allowed addresses, separated by commas, and redeploy. The per-user and daily limits above keep usage within the free plans.

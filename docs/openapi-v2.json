@@ -2013,6 +2013,70 @@
         ],
         "title": "CandidateFactReconciliation"
       },
+      "CaseAnswer": {
+        "properties": {
+          "bottom_line": {
+            "type": "string",
+            "title": "Bottom Line"
+          },
+          "likely_classification": {
+            "type": "string",
+            "title": "Likely Classification",
+            "default": ""
+          },
+          "core_problem": {
+            "type": "string",
+            "title": "Core Problem",
+            "default": ""
+          },
+          "outlook": {
+            "type": "string",
+            "title": "Outlook",
+            "default": ""
+          },
+          "your_side": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Your Side"
+          },
+          "other_side": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Other Side"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "turning_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Turning Points"
+          },
+          "authority_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Authority Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "bottom_line"
+        ],
+        "title": "CaseAnswer",
+        "description": "The direct answer shown first: what the matter most likely is and where the user stands.\n\nWritten by the synthesis step from validated findings only, and checked like the summary."
+      },
       "CaseCreatedResponse": {
         "properties": {
           "case_id": {
@@ -2754,6 +2818,16 @@
               }
             ],
             "title": "Preliminary Synthesis"
+          },
+          "case_answer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CaseAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "synthesis_status": {
             "type": "string",

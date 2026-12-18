@@ -13,8 +13,14 @@ function formatSeconds(ms: number) {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
 }
 
-/** Live stage list driven by the server's stage events, with an elapsed timer. */
-export function AnalysisProgress({ caseState, events, startedAt, connected }: { caseState: CaseState; events: WorkspaceEvent[]; startedAt?: string | null; connected: boolean }) {
+/**
+ * Live stage list driven by the server's stage events, with an elapsed timer.
+ *
+ * It is shown from the moment the person presses send: `preparing` names a step that runs
+ * before the server's analysis starts (saving the case, reading a file), and `since` is when
+ * they pressed send, so the timer does not restart when the page changes.
+ */
+export function AnalysisProgress({ caseState, events, startedAt, since, preparing, connected }: { caseState?: CaseState; events: WorkspaceEvent[]; startedAt?: string | null; since?: number | null; preparing?: string | null; connected: boolean }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);
@@ -37,21 +43,30 @@ export function AnalysisProgress({ caseState, events, startedAt, connected }: { 
     return { states, durations };
   }, [events]);
 
-  const firstPending = STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
+  const firstPending = preparing ? -1 : STAGES.findIndex((s) => !states[s.key] || states[s.key] === "running");
   const latest = [...events].reverse().find((e) => e.type !== "stage_status" && e.type !== "run_started" && e.title);
   // What finished stages of this run have already saved; nothing here is an assessment.
-  const issues = states.issue_spotting === "done" ? caseState.legal_issues ?? [] : [];
-  const started = (parseServerTime(startedAt) ?? parseServerTime(events[0]?.timestamp))?.getTime() ?? now;
+  const issues = states.issue_spotting === "done" ? caseState?.legal_issues ?? [] : [];
+  const serverStart = (parseServerTime(startedAt) ?? parseServerTime(events[0]?.timestamp))?.getTime();
+  // The click is the true start. Without one (a refresh re-attaching to a run), the server's clock.
+  const started = since ?? serverStart ?? now;
 
   return (
-    <section aria-label="Analysis progress" className="rounded-lg border border-accent-brass/30 bg-shell-secondary px-5 py-5">
+    <section aria-label="Analysis progress" data-testid="analysis-progress" className="rounded-lg border border-accent-brass/30 bg-shell-secondary px-5 py-5">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-[15px] font-medium">Researching your case</h2>
         <span aria-live="off" className="font-mono text-xs tabular-nums text-text-muted">
-          {formatSeconds(now - started)} elapsed{connected ? "" : " · reconnecting…"}
+          {formatSeconds(now - started)} elapsed{connected || preparing ? "" : " · reconnecting…"}
         </span>
       </div>
       <ol className="flex flex-col gap-2.5">
+        {preparing && (
+          <li className="flex items-center gap-3 text-sm" data-testid="progress-preparing">
+            <CircleNotch size={18} className="shrink-0 animate-spin text-accent-brass" aria-hidden />
+            <span className="text-text-primary">{preparing.replace(/…$/, "")}</span>
+            <span className="sr-only">in progress</span>
+          </li>
+        )}
         {STAGES.map((stage, index) => {
           let state = states[stage.key] ?? "pending";
           if (state === "pending" && index === firstPending) state = "running";
@@ -70,6 +85,11 @@ export function AnalysisProgress({ caseState, events, startedAt, connected }: { 
           );
         })}
       </ol>
+      {!latest && !preparing && (
+        <p aria-live="polite" className="mt-4 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-secondary">
+          <span className="text-text-primary">Starting the analysis.</span> Connecting to the research service; the first step appears in a moment.
+        </p>
+      )}
       {latest && (
         <p aria-live="polite" className="mt-4 border-t border-border-subtle pt-3 text-[13px] leading-relaxed text-text-secondary">
           <span className="text-text-primary">{latest.title}.</span> {latest.summary}
