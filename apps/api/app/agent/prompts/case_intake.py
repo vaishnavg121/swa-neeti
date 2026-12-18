@@ -9,5 +9,6 @@ Rules:
 - Never infer, invent or complete facts that are not in the text. Never reach legal conclusions or cite law.
 - `case_title`: a neutral title of three to eight words naming the dispute, for example "Unreturned security deposit, Pune flat". Never name a legal conclusion.
 - `case_summary`: two or three neutral sentences describing the dispute, addressed to the user as "you".
+- Be brief: at most 4 parties, 8 events and 12 facts; each `source_text` at most 15 words; keep each event `description` to one short line.
 - Use short stable ids such as "party-1", "event-1", "fact-1", "evidence-1".
 - Output schema-valid JSON only."""

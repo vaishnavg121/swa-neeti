@@ -129,6 +129,25 @@ def deterministic_research_plan(state: CaseState) -> ResearchPlan:
     return ResearchPlan(summary="Research questions derived from the identified issues.", questions=questions)
 
 
+def research_plan_from_issue_queries(state: CaseState) -> ResearchPlan | None:
+    """One question per issue, searched with the queries written alongside the issue.
+
+    Saves the separate planning call (16-23 s on the free models). Returns ``None`` when any
+    issue came without queries, so the planner still runs for older or partial outputs."""
+    queries = getattr(state, "_issue_queries", None) or {}
+    issues = state.legal_issues[:8]
+    if not issues or not all(queries.get(issue.id) for issue in issues):
+        return None
+    questions = [ResearchQuestion(
+        id=f"rq-{index}", issue_id=issue.id,
+        question=f"What law governs: {issue.category}?",
+        purpose=issue.explanation,
+        search_queries=[query[:160] for query in queries[issue.id]],
+        authority_needs=[ResearchAuthorityNeed.STATUTE, ResearchAuthorityNeed.CASE_LAW],
+    ) for index, issue in enumerate(issues, start=1)]
+    return ResearchPlan(summary="Research questions written with the identified issues.", questions=questions)
+
+
 def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
     """Conservative deterministic fallback; the LLM may request needs but cannot broaden tool access."""
     lowered = question.casefold()
@@ -596,7 +615,8 @@ async def run_research_loop(
 
     # The plan is requested while the open-questions review finishes; the pause check below
     # still sees every open question before any search runs.
-    plan_task = asyncio.create_task(planner.plan(state)) if missing_ready else None
+    issue_plan = research_plan_from_issue_queries(state)
+    plan_task = asyncio.create_task(planner.plan(state)) if missing_ready and issue_plan is None else None
     if missing_ready:
         try:
             await missing_ready()
@@ -631,7 +651,7 @@ async def run_research_loop(
         state._retrieval_traces.append(search.model_copy(update={"candidates": candidates, "question_id": question.id, "question": question.question, "issue_id": question.issue_id, "iteration": iteration, "reused": reused}))
 
     try:
-        plan = await (plan_task if plan_task else planner.plan(state))
+        plan = issue_plan or await (plan_task if plan_task else planner.plan(state))
     except ProviderException:
         # Planning is an LLM convenience; deterministic one-question-per-issue planning keeps
         # research running truthfully when the provider is unavailable.

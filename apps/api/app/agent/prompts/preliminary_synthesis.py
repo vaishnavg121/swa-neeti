@@ -18,4 +18,4 @@ Rules for everything you write:
 - `turning_points`: 1 to 4 open facts that would most change the answer, phrased as what would change ("If the money was described as a gift in any message, ...").
 - `authority_ids`: ids of the supplied authorities the answer relies on.
 
-`summary`: 120 to 220 words of plain prose. Mention material adverse points, the most important missing information, and corpus or research limitations when research is incomplete."""
+`summary`: 80 to 150 words of plain prose; do not repeat the answer. Mention material adverse points, the most important missing information, and corpus or research limitations when research is incomplete."""

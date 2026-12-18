@@ -1,7 +1,7 @@
 import re
 from uuid import uuid4
 
-from app.agent.nodes import IntakeExtraction, IssueSpottingOutput, MissingFactsOutput
+from app.agent.nodes import IntakeExtraction, IssueSpottingOutput, MissingFactsOutput, SpottedIssue
 from app.agent.research_nodes import CaseAnswerOutput, FollowUpAnswerOutput, PreliminarySynthesisOutput
 from app.domain.models import (
     AuthoritySupport,
@@ -111,7 +111,7 @@ class DeterministicProvider:
             add("issue-electronic-evidence", "Electronic or transaction evidence", "Messages and transaction records may be relevant to establishing what was communicated or paid.")
         if any(word in lower for word in ("lied", "false", "deceiv", "fraud", "dishonest")):
             add("issue-inducement", "Possible dishonest inducement question", "The account may raise a question about intent at the time of inducement; factual and authoritative research is required.")
-        return IssueSpottingOutput(legal_issues=issues)
+        return IssueSpottingOutput(legal_issues=[SpottedIssue.model_validate(issue.model_dump()) for issue in issues])
 
     def _research_plan(self, text: str) -> ResearchPlan:
         lower = text.lower()

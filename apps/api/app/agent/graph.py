@@ -20,7 +20,7 @@ from app.agent.adversarial import AdversarialReasoningService
 from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.execution import run_database
-from app.domain.models import CaseState, CaseStatus, ResearchStatus
+from app.domain.models import CaseState, CaseStatus, LegalIssue, ResearchStatus
 from app.providers.base import LLMProvider, LLMProviderError
 from app.agent.routing.provider import ProviderException
 from app.schemas.events import AgentStreamEvent, StreamEventType
@@ -155,7 +155,9 @@ async def execute_analysis(
         state.research_warnings.append("Legal issues could not be identified because the inference provider was unavailable; legal research was not run.")
         yield _stage_marker("issue_spotting", "degraded", started)
     else:
-        state.legal_issues = issues_result.legal_issues[:8]
+        spotted = issues_result.legal_issues[:8]
+        state._issue_queries = {issue.id: [q for q in getattr(issue, "search_queries", []) if q.strip()][:3] for issue in spotted}
+        state.legal_issues = [LegalIssue.model_validate(issue.model_dump(exclude={"search_queries"})) for issue in spotted]
         for issue in state.legal_issues:
             issue.preliminary = True
             issue.requires_authoritative_research = True
