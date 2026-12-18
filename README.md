@@ -153,7 +153,6 @@ All settings are environment variables in `apps\api\.env`; see [.env.example](.e
 4. **Visual reasoning map**: an interactive view from each fact to the law it touches.
 5. **Collaboration and search**: share a case with a lawyer or family member, and search across your cases.
 6. **Measured quality**: a larger benchmark of real dispute patterns, tracked release by release.
-7. **Open sign-up**, once limits and capacity are proven. The live site is invite-only for now.
 
 The full plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 

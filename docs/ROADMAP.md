@@ -21,4 +21,4 @@
 4. **Visual reasoning map.** An interactive view of the reasoning graph, from each fact to the requirement and authority it touches.
 5. **Collaboration and search.** Share a case with a lawyer or family member, search across your own cases, and compare similar matters.
 6. **Measured quality.** A larger benchmark of real dispute patterns, tracked release by release for retrieval, citation support and reasoning.
-7. **Open access.** Move from invite-only to public sign-up once limits, abuse protection and model capacity are proven.
+7. **Open access.** Done: sign-up is open to every Google account, with the per-user and daily limits kept in place.
