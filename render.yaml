@@ -11,7 +11,8 @@ services:
     # The free plan stops an old version 30 seconds after a new one starts,
     # so running research gets 25 seconds to finish (maxShutdownDelaySeconds is paid only).
     healthCheckPath: /health
-    autoDeployTrigger: "off"
+    branch: main
+    autoDeployTrigger: commit
     envVars:
       - key: PYTHON_VERSION
         value: 3.14.10
@@ -37,7 +38,7 @@ services:
         value: "10"
       - key: MAX_RUNNING_ANALYSES
         value: "2"
-      # People who may sign in while the site is invite-only, separated by commas.
+      # Optional invite list, separated by commas. Left unset, anyone with a Google account can sign in.
       - key: SWANEETI_ALLOWED_EMAILS
         sync: false
       - key: SWANEETI_CORS_ORIGINS
