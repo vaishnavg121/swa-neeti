@@ -40,6 +40,8 @@ from app.schemas.events import AgentStreamEvent, StreamEventType
 from app.services.analysis_jobs import AnalysisJob, get_job_manager
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, ClarificationQuestionNotFoundError
 
+_START_LOCK = asyncio.Lock()
+
 logger = logging.getLogger("app.services.cases_v2")
 
 UNKNOWN_ANSWERS = {"i don't know", "i dont know", "i do not know", "don't know", "dont know", "not sure", "unknown", "no idea", "unsure", "can't remember", "cannot remember", "i don't remember"}
@@ -192,6 +194,19 @@ class CaseApplicationService:
         self.jobs = get_job_manager()
 
     # ---- reading -----------------------------------------------------------------------
+    @property
+    def _offload_io(self) -> bool:
+        # PostgreSQL statements are network round trips (the database may be far from the
+        # server). Run on the event loop they freeze every request, health checks included,
+        # long enough for the host to restart the server mid-analysis. SQLite stays inline:
+        # it shares one connection and answers in microseconds.
+        return type(getattr(self.repository, "conn", None)).__name__ == "PostgresDatabase"
+
+    async def _io(self, fn, *args, **kwargs):
+        if self._offload_io:
+            return await asyncio.to_thread(fn, *args, **kwargs)
+        return fn(*args, **kwargs)
+
     def _require_case(self, case_id: UUID) -> CanonicalCase:
         canonical_case = self.repository.get_case(case_id)
         if not canonical_case:
@@ -209,6 +224,16 @@ class CaseApplicationService:
         return CaseState(case_id=canonical_case.id, raw_intake=raw_intake, original_description=description)
 
     async def get(self, case_id: UUID) -> CaseState:
+        return await self._io(self._get_sync, case_id)
+
+    def _get_sync(self, case_id: UUID) -> CaseState:
+        if self._offload_io:
+            # One connection checkout and one commit for all the reads instead of one per statement.
+            with self.repository._transaction():
+                return self._read_case(case_id)
+        return self._read_case(case_id)
+
+    def _read_case(self, case_id: UUID) -> CaseState:
         canonical_case = self._require_case(case_id)
         latest = self.repository.get_latest_analysis_run(case_id)
         snapshot_run = self.repository.get_latest_snapshot_run(case_id)
@@ -262,24 +287,27 @@ class CaseApplicationService:
     # ---- analysis ----------------------------------------------------------------------
     async def start_analysis(self, case_id: UUID) -> tuple[AnalysisJob, bool]:
         """Start (or attach to) the background analysis for the case's current revision."""
-        canonical_case = self._require_case(case_id)
-        active = self.jobs.active(case_id)
-        if active:
-            return active, False
-        limit = get_settings().max_running_analyses
-        if limit and self.jobs.running() >= limit:
-            raise UsageLimitError("Swa.Neeti is busy with other analyses. Your case is saved. Please try again in a few minutes.")
-        receipt = self.usage.consume("analysis") if self.usage else None
-        run_id = uuid4()
-        self.repository.begin_analysis_run(AnalysisRunMetadata(analysis_run_id=run_id, case_id=case_id, input_case_revision=canonical_case.revision, status="RUNNING"))
-        job, created = await self.jobs.start(case_id, run_id, canonical_case.revision, self._run_job)
-        job.receipt = receipt
-        return job, created
+        canonical_case = await self._io(self._require_case, case_id)
+        # The database calls below yield the event loop; the lock keeps two start requests
+        # from both passing the "already running?" check and recording two runs.
+        async with _START_LOCK:
+            active = self.jobs.active(case_id)
+            if active:
+                return active, False
+            limit = get_settings().max_running_analyses
+            if limit and self.jobs.running() >= limit:
+                raise UsageLimitError("Swa.Neeti is busy with other analyses. Your case is saved. Please try again in a few minutes.")
+            receipt = await self._io(self.usage.consume, "analysis") if self.usage else None
+            run_id = uuid4()
+            await self._io(self.repository.begin_analysis_run, AnalysisRunMetadata(analysis_run_id=run_id, case_id=case_id, input_case_revision=canonical_case.revision, status="RUNNING"))
+            job, created = await self.jobs.start(case_id, run_id, canonical_case.revision, self._run_job)
+            job.receipt = receipt
+            return job, created
 
     async def _run_job(self, job: AnalysisJob) -> None:
         case_id, run_id = job.case_id, job.run_id
-        canonical_case = self._require_case(case_id)
-        previous = self.repository.get_latest_snapshot_run(case_id)
+        canonical_case = await self._io(self._require_case, case_id)
+        previous = await self._io(self.repository.get_latest_snapshot_run, case_id)
         state = self._state_from(canonical_case, previous)
         state.case_revision = canonical_case.revision
         calls: list = []
@@ -296,7 +324,7 @@ class CaseApplicationService:
             return json.dumps([item.model_dump(mode="json") for item in state._retrieval_traces])
 
         async def checkpoint(_: CaseState) -> None:
-            self.repository.checkpoint_analysis_run(run_id, snapshot(), job.events_json(), retrieval())
+            await self._io(self.repository.checkpoint_analysis_run, run_id, snapshot(), job.events_json(), retrieval())
 
         def diagnostics(outcome: str) -> str:
             return json.dumps({
@@ -318,9 +346,9 @@ class CaseApplicationService:
                         continue  # published below, after persistence
                     job.publish(item)
             outcome = "PARTIAL" if state.degraded_stages else "COMPLETED"
-            self.repository.complete_analysis_run(run_id, outcome, snapshot(), research_status=state.research_status.value, events_json=job.events_json(), diagnostics_json=diagnostics(outcome), retrieval_json=retrieval())
+            await self._io(self.repository.complete_analysis_run, run_id, outcome, snapshot(), research_status=state.research_status.value, events_json=job.events_json(), diagnostics_json=diagnostics(outcome), retrieval_json=retrieval())
             if state.case_summary:
-                self.repository.set_case_summary(case_id, state.case_summary, title=state.suggested_title)
+                await self._io(self.repository.set_case_summary, case_id, state.case_summary, title=state.suggested_title)
             final = await self.get(case_id)
             job.publish(event(StreamEventType.ANALYSIS_COMPLETED, "complete", "Analysis finished" if outcome == "COMPLETED" else "Analysis finished with gaps",
                               "Preliminary research support, not legal advice." if outcome == "COMPLETED" else "Some stages could not be completed; validated results are shown.",

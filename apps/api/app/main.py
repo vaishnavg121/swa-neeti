@@ -41,10 +41,23 @@ async def lifespan(_: FastAPI):
     except StorageError as exc:  # uploads fail with a clear message until it is back; the rest works
         logger.error("[STORAGE_UNAVAILABLE] %s", exc)
     warmup = asyncio.create_task(_warm_retrieval()) if _should_warm() else None
+    watchdog = asyncio.create_task(_watch_event_loop()) if _should_warm() else None
     yield
-    if warmup and not warmup.done():
-        warmup.cancel()
+    for task in (warmup, watchdog):
+        if task and not task.done():
+            task.cancel()
     await get_job_manager().shutdown(get_settings().shutdown_grace_seconds)
+
+
+async def _watch_event_loop(interval: float = 0.5, report_after: float = 1.0) -> None:
+    """Log whenever the event loop was frozen. A frozen loop cannot answer the host's health
+    check, and the host then restarts the server and kills running analyses."""
+    while True:
+        started = time.monotonic()
+        await asyncio.sleep(interval)
+        lag = time.monotonic() - started - interval
+        if lag >= report_after:
+            logger.warning("[LOOP_BLOCKED] event loop frozen for %.1fs", lag)
 
 
 def _should_warm() -> bool:
