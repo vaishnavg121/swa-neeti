@@ -136,3 +136,50 @@ async def test_m4_stream_runs_after_research_with_valid_order() -> None:
     assert StreamEventType.BALANCED_ASSESSMENT_COMPLETED in types
     assert types.index(StreamEventType.AUTHORITY_RETRIEVED) < types.index(StreamEventType.ARGUMENT_ANALYSIS_STARTED)
     assert state.legal_arguments and state.case_turn_scenarios
+
+
+@pytest.mark.asyncio
+async def test_searches_run_concurrently_with_the_same_results() -> None:
+    import asyncio
+
+    class SlowTool:
+        def __init__(self, inner):
+            self.inner, self.running, self.peak = inner, 0, 0
+
+        async def _slow(self, call):
+            self.running += 1
+            self.peak = max(self.peak, self.running)
+            await asyncio.sleep(0.01)
+            try:
+                return await call
+            finally:
+                self.running -= 1
+
+        async def search_legal_authorities(self, query):
+            return await self._slow(self.inner.search_legal_authorities(query))
+
+        async def search_case_law(self, query):
+            return await self._slow(self.inner.search_case_law(query))
+
+    inner = await retrieval_tool()
+    sequential, parallel = state_with_issue("Repayment or contractual dispute"), state_with_issue("Repayment or contractual dispute")
+    async for _ in run_research_loop(sequential, DeterministicProvider(), SlowTool(inner), max_parallel_searches=1):
+        pass
+    tool = SlowTool(inner)
+    async for _ in run_research_loop(parallel, DeterministicProvider(), tool):
+        pass
+    assert [a.id for a in parallel.retrieved_authorities] == [a.id for a in sequential.retrieved_authorities]
+    assert tool.peak > 1
+
+
+@pytest.mark.asyncio
+async def test_open_questions_arriving_with_the_plan_still_pause_research() -> None:
+    state = state_with_issue("Repayment or contractual dispute")
+
+    async def missing_ready() -> None:
+        state.missing_facts = [MissingFact(id="gift-loan", question="Was the transfer a gift or a loan?", reason="Changes the obligation.", materiality=Materiality.HIGH)]
+
+    async for _ in run_research_loop(state, DeterministicProvider(), await retrieval_tool(), missing_ready=missing_ready):
+        pass
+    assert state.research_status == ResearchStatus.BLOCKED
+    assert not state.retrieved_authorities

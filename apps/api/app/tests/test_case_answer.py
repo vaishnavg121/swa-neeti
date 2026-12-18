@@ -63,3 +63,15 @@ async def test_answer_citing_an_unretrieved_section_is_withheld():
     state = await service.get(case.case_id)
     assert state.case_answer is None
     assert any("direct answer" in warning for warning in state.research_warnings)
+
+
+def test_synthesis_without_a_direct_answer_is_rejected_so_it_is_retried():
+    import pytest
+    from pydantic import ValidationError
+    from app.agent.research_nodes import PreliminarySynthesisOutput
+
+    with pytest.raises(ValidationError):
+        PreliminarySynthesisOutput.model_validate({"summary": "Only a summary."})
+    with pytest.raises(ValidationError):
+        PreliminarySynthesisOutput.model_validate({"summary": "Only a summary.", "answer": {"bottom_line": " "}})
+    assert list(PreliminarySynthesisOutput.model_json_schema()["properties"])[0] == "answer"

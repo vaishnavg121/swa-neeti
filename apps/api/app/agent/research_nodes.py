@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 from app.agent.nodes import documents_section
+import asyncio
 import re
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
@@ -43,8 +45,19 @@ class CaseAnswerOutput(BaseModel):
 
 
 class PreliminarySynthesisOutput(BaseModel):
+    # ``answer`` comes first and is required: models write fields in schema order, and with it
+    # optional and last, short syntheses stopped after the summary and the user got no direct
+    # answer (2 of 3 local NVIDIA runs, 2026-12-18). A reply without it fails validation, so the
+    # router retries it like any other malformed output.
+    answer: CaseAnswerOutput
     summary: str
-    answer: CaseAnswerOutput | None = None
+
+    @field_validator("answer")
+    @classmethod
+    def _answer_has_bottom_line(cls, value: CaseAnswerOutput) -> CaseAnswerOutput:
+        if not value.bottom_line.strip():
+            raise ValueError("answer.bottom_line is empty")
+        return value
 
 
 class FollowUpAnswerOutput(BaseModel):
@@ -135,7 +148,7 @@ class LLMBasedLegalAnalyst:
     precedent), which keeps prompts small, and every returned authority link is validated
     against the supplied ids: unsupported links are removed, never repaired.
     """
-    def __init__(self, provider: LLMProvider, max_concurrency: int = 3, max_authorities_per_issue: int = 8):
+    def __init__(self, provider: LLMProvider, max_concurrency: int = 6, max_authorities_per_issue: int = 8):
         self.provider = provider
         self.max_concurrency = max_concurrency
         self.max_authorities_per_issue = max_authorities_per_issue
@@ -299,7 +312,7 @@ RESEARCH STATUS: {state.research_status.value}
 VALIDATED ISSUE SUPPORT MATRICES:
 {matrices_text}{documents_section()}
 
-Produce `summary` (a concise preliminary legal research analysis summary) and `answer` (the direct answer the user reads first). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
+Produce `answer` first (the direct answer the user reads first; it is required and must include `bottom_line`), then `summary` (a concise preliminary legal research analysis summary). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
 
         result = await self.provider.structured(
             system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
@@ -516,6 +529,16 @@ def _classify_gap(
     return None
 
 
+def semaphore_bound(limit: int):
+    """Wrap awaitables so at most ``limit`` run at once."""
+    semaphore = asyncio.Semaphore(max(1, limit))
+
+    async def bounded(awaitable):
+        async with semaphore:
+            return await awaitable
+    return bounded
+
+
 async def run_research_loop(
     state: CaseState,
     provider: LLMProvider,
@@ -524,6 +547,8 @@ async def run_research_loop(
     max_queries_per_question: int = 3,
     max_authorities_per_question: int = 3,
     max_total_authorities: int = 20,
+    max_parallel_searches: int = 6,
+    missing_ready: "Callable[[], Awaitable[None]] | None" = None,
 ) -> None:
     """Main research execution loop with gap-aware branch termination."""
     planner = LLMBasedResearchPlanner(provider)
@@ -569,8 +594,19 @@ async def run_research_loop(
                 break
         return retained
 
+    # The plan is requested while the open-questions review finishes; the pause check below
+    # still sees every open question before any search runs.
+    plan_task = asyncio.create_task(planner.plan(state)) if missing_ready else None
+    if missing_ready:
+        try:
+            await missing_ready()
+        except BaseException:
+            plan_task.cancel()
+            raise
     blocking = blocking_missing_facts(state)
     if blocking:
+        if plan_task:
+            plan_task.cancel()
         state.research_status = ResearchStatus.BLOCKED
         gap = ResearchGap(
             id="gap-blocking-facts",
@@ -595,7 +631,7 @@ async def run_research_loop(
         state._retrieval_traces.append(search.model_copy(update={"candidates": candidates, "question_id": question.id, "question": question.question, "issue_id": question.issue_id, "iteration": iteration, "reused": reused}))
 
     try:
-        plan = await planner.plan(state)
+        plan = await (plan_task if plan_task else planner.plan(state))
     except ProviderException:
         # Planning is an LLM convenience; deterministic one-question-per-issue planning keeps
         # research running truthfully when the provider is unavailable.
@@ -646,11 +682,36 @@ async def run_research_loop(
         yield ResearchActivity("iteration", f"Research iteration {iteration}", f"Researching {len(active_questions)} question(s).", {"iteration": iteration})
         iteration_gaps: list[ResearchGap] = []
 
+        # Questions without planner queries get theirs together, then every search this
+        # iteration needs runs concurrently. The loop below reads the results from the caches
+        # in its usual order, so events, traces and retained authorities are unchanged.
+        needs_queries = [question for question in active_questions if not question.search_queries]
+        if needs_queries:
+            generated = await asyncio.gather(*(generate_search_queries(provider, question, max_queries_per_question) for question in needs_queries))
+            for question, queries in zip(needs_queries, generated):
+                question.search_queries = queries
+        statute_texts: list[str] = []
+        case_texts: list[str] = []
+        budget = max_retrieval_calls - total_retrieval_calls
+        for question in active_questions:
+            for search_text in question.search_queries[:max_queries_per_question]:
+                if ResearchAuthorityNeed.STATUTE in question.authority_needs and search_text not in cache and search_text not in statute_texts and budget > 0:
+                    statute_texts.append(search_text)
+                    budget -= 1
+                if ResearchAuthorityNeed.CASE_LAW in question.authority_needs and search_text not in case_cache and search_text not in case_texts and budget > 0:
+                    case_texts.append(search_text)
+                    budget -= 1
+        searches = semaphore_bound(max_parallel_searches)
+        statute_packets, case_packets = await asyncio.gather(
+            asyncio.gather(*(searches(retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text, limit=max_authorities_per_question))) for text in statute_texts)),
+            asyncio.gather(*(searches(retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))) for text in case_texts)),
+        )
+        fresh_statutes = dict(zip(statute_texts, statute_packets))
+        fresh_cases = dict(zip(case_texts, case_packets))
+
         for question in active_questions:
             question.status = ResearchQuestionStatus("in_progress")
             question_states[question.id] = ResearchQuestionStatus.IN_PROGRESS
-            if not question.search_queries:
-                question.search_queries = await generate_search_queries(provider, question, max_queries_per_question)
 
             question_retrieved_any = False
             for search_text in question.search_queries[:max_queries_per_question]:
@@ -663,7 +724,9 @@ async def run_research_loop(
                     packet = cache.get(search_text)
                     reused = packet is not None
                     if packet is None:
-                        packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
+                        packet = fresh_statutes.pop(search_text, None)
+                        if packet is None:
+                            packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
                         cache[search_text] = packet
                         total_retrieval_calls += 1
                     retained = retain(packet)
@@ -685,7 +748,9 @@ async def run_research_loop(
                     case_packet = case_cache.get(search_text)
                     case_reused = case_packet is not None
                     if case_packet is None:
-                        case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
+                        case_packet = fresh_cases.pop(search_text, None)
+                        if case_packet is None:
+                            case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
                         case_cache[search_text] = case_packet
                         total_retrieval_calls += 1
                     retained_cases = case_packet.results[:max_authorities_per_question]

@@ -7,9 +7,7 @@ Rules for everything you write:
 - Plain language a non-lawyer understands. No headings or markdown inside the strings.
 - Output schema-valid JSON only.
 
-`summary`: 120 to 220 words of plain prose. Mention material adverse points, the most important missing information, and corpus or research limitations when research is incomplete.
-
-`answer`: the direct answer, shown above everything else.
+`answer` (write it first; it is required): the direct answer, shown above everything else.
 - `bottom_line`: two or three sentences that answer "where do I stand and what is this?" Say what the matter most probably is and how it looks on the user's own account, conditioned on that account being proved (for example "On your account, this is most likely a civil claim to recover a loan, and your position looks reasonably strong if the WhatsApp messages show he agreed to repay."). Give a probable reading; never state that anyone will certainly win, lose, or is liable.
 - `likely_classification`: one short line naming the kind of matter in Indian law, most likely first, with alternatives the facts could also fit (for example "Civil recovery of money lent; possibly cheating if he never meant to repay"). Name a statute or section only if it appears in the supplied authorities.
 - `core_problem`: one or two sentences on what the dispute actually turns on.
@@ -18,4 +16,6 @@ Rules for everything you write:
 - `other_side`: 2 to 5 short points the other party is likely to argue, or weaknesses in the user's account.
 - `options`: 2 to 5 practical steps the user can take, in order (for example gather a document, send a written demand, approach a named forum the authorities support, consult a lawyer). Mention a time limit only if the supplied material supports it.
 - `turning_points`: 1 to 4 open facts that would most change the answer, phrased as what would change ("If the money was described as a gift in any message, ...").
-- `authority_ids`: ids of the supplied authorities the answer relies on."""
+- `authority_ids`: ids of the supplied authorities the answer relies on.
+
+`summary`: 120 to 220 words of plain prose. Mention material adverse points, the most important missing information, and corpus or research limitations when research is incomplete."""

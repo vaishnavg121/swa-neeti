@@ -99,37 +99,56 @@ async def execute_analysis(
     started = time.monotonic()
     yield event(StreamEventType.MISSING_FACT_ANALYSIS_STARTED, "missing_fact_analysis", "Reviewing facts and open questions", "Looking for information that could materially change the analysis.")
     yield event(StreamEventType.ISSUE_SPOTTING_STARTED, "issue_spotting", "Identifying legal issues", "Issues stay preliminary until authority is retrieved.")
-    missing_result, issues_result = await asyncio.gather(
-        run_missing_fact_analysis(provider, state.raw_intake),
-        run_issue_spotting(provider, state.raw_intake),
-        return_exceptions=True,
-    )
+    # Research needs the issues, not the open questions: open questions finish alongside the
+    # research plan and are applied before research decides whether to pause for them.
+    missing_task = asyncio.create_task(run_missing_fact_analysis(provider, state.raw_intake))
+    try:
+        issues_result = await run_issue_spotting(provider, state.raw_intake)
+    except Exception as exc:  # handled below like the concurrent result it used to be
+        issues_result = exc
     answered = {record.question_id for record in state.clarifications}
-    if isinstance(missing_result, BaseException):
-        if not isinstance(missing_result, _PROVIDER_ERRORS):
-            raise missing_result
-        state.degraded_stages.append("missing_fact_analysis")
-        state.research_warnings.append("Open questions could not be identified because the inference provider was unavailable.")
-        yield _stage_marker("missing_fact_analysis", "degraded", started)
-    else:
-        # Questions the user already answered "I don't know" stay recorded as unknown across
-        # re-runs instead of silently disappearing or being asked again as new.
-        previous_unknown = [item for item in prior_missing if item.status.value == "unknown"]
-        known_questions = {item.question.strip().lower() for item in previous_unknown}
-        fresh = [item for item in missing_result.missing_facts if item.id not in answered and item.question.strip().lower() not in known_questions]
-        taken_ids = {item.id for item in previous_unknown}
-        for item in fresh:
-            if item.id in taken_ids:
-                item.id = f"{item.id}-r{len(taken_ids)}"
-            taken_ids.add(item.id)
-        state.missing_facts = fresh + previous_unknown
-        for item in state.missing_facts:
-            yield event(StreamEventType.MISSING_FACT_IDENTIFIED, "missing_fact_analysis", "Open question identified", item.question, missing_fact_id=item.id, materiality=item.materiality.value)
-        yield _stage_marker("missing_fact_analysis", "completed", started)
-    yield event(StreamEventType.MISSING_FACT_ANALYSIS_COMPLETED, "missing_fact_analysis", "Open-question review complete", f"{len(state.missing_facts)} open question(s).", questions=len(state.missing_facts))
+    missing_events: list[AgentStreamEvent] = []
+    missing_applied = False
+
+    def apply_missing(missing_result) -> None:
+        if isinstance(missing_result, BaseException):
+            if not isinstance(missing_result, _PROVIDER_ERRORS):
+                raise missing_result
+            state.degraded_stages.append("missing_fact_analysis")
+            state.research_warnings.append("Open questions could not be identified because the inference provider was unavailable.")
+            missing_events.append(_stage_marker("missing_fact_analysis", "degraded", started))
+        else:
+            # Questions the user already answered "I don't know" stay recorded as unknown across
+            # re-runs instead of silently disappearing or being asked again as new.
+            previous_unknown = [item for item in prior_missing if item.status.value == "unknown"]
+            known_questions = {item.question.strip().lower() for item in previous_unknown}
+            fresh = [item for item in missing_result.missing_facts if item.id not in answered and item.question.strip().lower() not in known_questions]
+            taken_ids = {item.id for item in previous_unknown}
+            for item in fresh:
+                if item.id in taken_ids:
+                    item.id = f"{item.id}-r{len(taken_ids)}"
+                taken_ids.add(item.id)
+            state.missing_facts = fresh + previous_unknown
+            for item in state.missing_facts:
+                missing_events.append(event(StreamEventType.MISSING_FACT_IDENTIFIED, "missing_fact_analysis", "Open question identified", item.question, missing_fact_id=item.id, materiality=item.materiality.value))
+            missing_events.append(_stage_marker("missing_fact_analysis", "completed", started))
+        missing_events.append(event(StreamEventType.MISSING_FACT_ANALYSIS_COMPLETED, "missing_fact_analysis", "Open-question review complete", f"{len(state.missing_facts)} open question(s).", questions=len(state.missing_facts)))
+
+    async def await_missing() -> None:
+        nonlocal missing_applied
+        if missing_applied:
+            return
+        (result,) = await asyncio.gather(missing_task, return_exceptions=True)
+        missing_applied = True
+        apply_missing(result)
+
+    def drain_missing():
+        while missing_events:
+            yield missing_events.pop(0)
 
     if isinstance(issues_result, BaseException):
         if not isinstance(issues_result, _PROVIDER_ERRORS):
+            missing_task.cancel()
             raise issues_result
         state.degraded_stages.append("issue_spotting")
         state.legal_issues = []
@@ -170,9 +189,14 @@ async def execute_analysis(
             "sufficiency_started": StreamEventType.SUFFICIENCY_CHECK_STARTED,
             "sufficiency": StreamEventType.SUFFICIENCY_CHECK_COMPLETED,
         }
-        async for activity in run_research_loop(state, provider, retrieval_tool):
+        async for activity in run_research_loop(state, provider, retrieval_tool, missing_ready=await_missing):
+            for item in drain_missing():
+                yield item
             stage = "requirement_analysis" if activity.kind in ("analysis_started", "issue_analysis", "sufficiency_started", "sufficiency") else "legal_research"
             yield event(event_types.get(activity.kind, StreamEventType.RESEARCH_GAP_DETECTED), stage, activity.title, activity.summary, **activity.metadata)
+        await await_missing()
+        for item in drain_missing():
+            yield item
         # A research pause for a material clarification is a deliberate outcome (the case then
         # needs the user's input), not a degraded stage.
         if state.legal_issues and len(state.issue_analyses) < len(state.legal_issues) and state.research_status != ResearchStatus.BLOCKED:
@@ -269,6 +293,9 @@ async def execute_analysis(
     elif not retrieval_tool:
         state.research_warnings.append("Legal research is not configured in this runtime.")
 
+    await await_missing()
+    for item in drain_missing():
+        yield item
     state.status = CaseStatus.NEEDS_CLARIFICATION if state.missing_facts else CaseStatus.ANALYZED
     state.updated_at = datetime.now(timezone.utc)
     research_summary = f"Research status: {state.research_status.value}." if retrieval_tool else "Authoritative legal research has not been run."
