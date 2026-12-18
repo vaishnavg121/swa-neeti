@@ -8,6 +8,7 @@ __pycache__/
 .next/
 .next-e2e/
 .next-e2e-accounts/
+.next-e2e-restart/
 node_modules/
 .pnpm-store/
 coverage/
@@ -46,4 +47,5 @@ e2e_data/
 
 # Local launcher output
 .logs/
+.dev/e2e-*/
 .swaneeti_data_offline/

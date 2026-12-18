@@ -6,7 +6,7 @@ The online version uses free plans only. Create the accounts first: [ACCOUNT_SET
 |---|---|---|
 | Web app (Next.js) | Vercel | Already signed in on the owner's computer |
 | API and research jobs (FastAPI) | Render, free instance, Singapore | Analyses take minutes, which serverless functions cut off |
-| Sign-in, database, private files | Supabase, Singapore | One project for all three |
+| Sign-in, database, private files | Supabase | One project for all three. Check the deployed project's region in Supabase settings |
 | Search vectors and language models | Cloudflare Workers AI | The API server has 512 MB of memory, too little for BGE-M3 |
 | Legal corpus | GitHub release | Downloaded and checked when the API is built |
 
@@ -18,7 +18,7 @@ The online version uses free plans only. Create the accounts first: [ACCOUNT_SET
 4. **Connect them.** Put the web address in `SWANEETI_CORS_ORIGINS` on Render. In Supabase, under **Authentication > URL Configuration**, set it as the Site URL and add `<web address>/**` to the redirect URLs. In Google Cloud add it to the authorised JavaScript origins.
 5. **Check.** `<API address>/health/runtime` must show `live-cloudflare` and the corpus counts. Then sign in and run one made-up case.
 
-Render deploys every push to `main` automatically; **Manual Deploy** is still there for a redeploy. A new version lets running analyses finish for up to 25 seconds (the free plan stops the old instance 30 seconds after the new one starts). One that does not finish is marked as interrupted and can be started again; results that were already checked are kept.
+The blueprint auto-deploys commits to `main`. Vercel's production project also tracks `main`. The API budgets five seconds for Uvicorn requests, fifteen seconds for running analyses, and up to eight seconds for interruption writes. When a process dies before it can write those outcomes, the next worker recovers the runs after their leases expire. The last validated checkpoints remain available.
 
 ## Variables
 
@@ -35,7 +35,7 @@ Render deploys every push to `main` automatically; **Manual Deploy** is still th
 | `SWANEETI_CORS_ORIGINS` | web address, without a final `/` | you |
 | `SWANEETI_ALLOWED_EMAILS` | people who may sign in. Empty lets everybody in | you |
 | `MAX_UPLOAD_MB`, `MAX_CASES_PER_USER`, `ANALYSES_PER_USER_PER_DAY`, `ANALYSES_PER_DAY`, `MESSAGES_PER_USER_PER_DAY`, `UPLOADS_PER_USER_PER_DAY`, `MAX_RUNNING_ANALYSES` | limits | file |
-| `SHUTDOWN_GRACE_SECONDS` | `25` (the free plan allows 30 seconds to shut down) | file |
+| `SHUTDOWN_GRACE_SECONDS` | `15`, within the 30-second shutdown budget | file |
 
 `SWANEETI_PHONE_SIGN_IN` stays unset until a text message provider is paid for and tested.
 
@@ -98,6 +98,8 @@ Delete them in the dashboard under **Storage**, not with SQL, which would leave 
 - **API**: in Render open **Events** and choose **Rollback** on an earlier deployment. Database migrations only add to the schema.
 - **Web app**: in Vercel promote an earlier deployment.
 - **Corpus**: each version has its own file and manifest, so an earlier API version downloads the corpus it was made for.
+
+Check the Render deployment commit under `/health/runtime` and the Vercel deployment's Git source commit after switching either service. Recheck the corpus and sign in with a synthetic test case. The analysis lease migration only adds columns and indexes. A rollback to a pre-lease API brings back that release's restart behavior, so prefer to roll back when no research jobs are active.
 
 ## Opening it to everybody
 
