@@ -19,6 +19,7 @@ from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_
 from app.agent.adversarial import AdversarialReasoningService
 from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
+from app.domain.execution import run_database
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
 from app.providers.base import LLMProvider, LLMProviderError
 from app.agent.routing.provider import ProviderException
@@ -65,7 +66,7 @@ async def execute_analysis(
     state.research_warnings = []
     state.analysis_failure = None
     evidence_repository = getattr(reasoning_graph_builder, "evidence_repository", None)
-    CASE_DOCUMENTS.set(case_documents_text(evidence_repository, state.case_id))
+    CASE_DOCUMENTS.set(await run_database(evidence_repository, case_documents_text, evidence_repository, state.case_id))
 
     async def save() -> None:
         if checkpoint:
@@ -209,13 +210,13 @@ async def execute_analysis(
         if reasoning_graph_builder and graph_validator and fact_reconciler:
             started = time.monotonic()
             yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
-            reconciliations = fact_reconciler.reconcile(state, reasoning_graph_builder.evidence_repository)
+            reconciliations = await run_database(evidence_repository, fact_reconciler.reconcile, state, evidence_repository)
             for item in reconciliations:
                 yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
             yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
-            reasoning_graph = reasoning_graph_builder.build(state, reconciliations)
+            reasoning_graph = await run_database(evidence_repository, reasoning_graph_builder.build, state, reconciliations)
             yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
-            validation = graph_validator.validate(reasoning_graph, reasoning_graph_builder.evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
+            validation = await run_database(evidence_repository, graph_validator.validate, reasoning_graph, evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
             graph_is_valid = validation.valid
             state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
             yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validated", "The reasoning map is valid." if validation.valid else "Unsupported relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)

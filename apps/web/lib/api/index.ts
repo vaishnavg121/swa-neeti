@@ -35,7 +35,7 @@ export const renameAccount = (display_name: string) => apiJson<Account>("/api/ac
 export const deleteAccount = () => apiJson<void>("/api/account", { method: "DELETE" });
 
 export const listCases = () => apiJson<CaseSummary[]>("/api/cases");
-export const getCase = (caseId: string) => apiJson<CaseResponse>(base(caseId)).then(caseOf);
+export const getCase = (caseId: string, signal?: AbortSignal) => apiJson<CaseResponse>(base(caseId), { signal }).then(caseOf);
 export const createCase = (intake: string, idempotencyKey: string) =>
   apiJson<Schemas["CaseCreatedResponse"]>("/api/cases", { method: "POST", json: { intake }, headers: { "Idempotency-Key": idempotencyKey } });
 export const updateCase = (caseId: string, changes: { title?: string; pinned?: boolean; archived?: boolean }) =>
@@ -63,30 +63,37 @@ export const getRetrieval = (caseId: string) => apiJson<RetrievalRecord>(`${base
 export const getActivity = (caseId: string) => apiJson<ActivityRecord>(`${base(caseId)}/analysis/activity`);
 export const getIssueGraph = (caseId: string, issueId: string) => apiJson<IssueGraph>(`${base(caseId)}/issues/${encodeURIComponent(issueId)}/graph`);
 
-async function readEvents(response: Response, onEvent: (event: StreamEvent) => void) {
+async function readEvents(response: Response, onEvent: (event: StreamEvent) => void, onActivity?: () => void) {
   if (!response.body) throw new Error("The analysis stream could not be opened.");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
-    const parts = buffer.split("\n\n");
-    buffer = parts.pop() ?? "";
-    for (const part of parts) {
-      const data = part.split("\n").find((line) => line.startsWith("data: "))?.slice(6);
-      if (data) onEvent(JSON.parse(data) as StreamEvent);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (value?.length) onActivity?.(); // Includes the server's SSE keep-alive comments.
+      buffer += decoder.decode(value ?? new Uint8Array(), { stream: !done });
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() ?? "";
+      for (const part of parts) {
+        const data = part.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+        if (data) onEvent(JSON.parse(data) as StreamEvent);
+      }
+      if (done) return;
     }
-    if (done) break;
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
 }
 
-type StreamOptions = { after: number; signal: AbortSignal };
+type StreamOptions = { after: number; signal: AbortSignal; onActivity?: () => void };
 /** Start the analysis, or attach to the one already running. Closing the stream never stops it. */
-export async function streamAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal }: StreamOptions) {
-  await readEvents(await apiFetch(`${base(caseId)}/analyze/stream?after=${after}`, { method: "POST", headers: { Accept: "text/event-stream" }, signal }), onEvent);
+export async function streamAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal, onActivity, idempotencyKey }: StreamOptions & { idempotencyKey: string }) {
+  const headers = { Accept: "text/event-stream", "Idempotency-Key": idempotencyKey };
+  await readEvents(await apiFetch(`${base(caseId)}/analyze/stream?after=${after}`, { method: "POST", headers, signal }), onEvent, onActivity);
 }
 /** Attach to a running analysis. Ends at once when nothing is running. */
-export async function followAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal }: StreamOptions) {
-  await readEvents(await apiFetch(`${base(caseId)}/analysis/events?after=${after}`, { headers: { Accept: "text/event-stream" }, signal }), onEvent);
+export async function followAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal, onActivity }: StreamOptions) {
+  await readEvents(await apiFetch(`${base(caseId)}/analysis/events?after=${after}`, { headers: { Accept: "text/event-stream" }, signal }), onEvent, onActivity);
 }

@@ -121,6 +121,26 @@ test('an expired access token is renewed, and an ended session returns to sign-i
   await expect(page).toHaveURL(/\/sign-in\?/);
 });
 
+test('a case status request rejected by the API retries with a refreshed session', async ({ page }) => {
+  await signIn(page, 'Asha Rao');
+  const before = await tokenOf(page);
+  const url = `${API}/api/cases/${caseUrl.split('/').pop()}`;
+  let rejected = false;
+  await page.route(url, async (route) => {
+    if (!rejected) {
+      rejected = true;
+      await route.fulfill({ status: 401, headers: { 'Access-Control-Allow-Origin': '*' }, json: { detail: 'Session expired.' } });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto(caseUrl);
+  await expect(page.getByTestId('case-status')).toBeVisible();
+  await expect(page).toHaveURL(caseUrl);
+  expect(rejected).toBe(true);
+  expect(await tokenOf(page)).not.toBe(before);
+});
+
 test('phone sign-in checks the number and the code', async ({ page, request }) => {
   test.skip(process.env.SWANEETI_PHONE_SIGN_IN !== 'true', 'phone sign-in is off');
   await page.goto('/sign-in');

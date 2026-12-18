@@ -1,0 +1,19 @@
+{
+  "environment": "Windows, Chromium, disposable PostgreSQL 17.12, deterministic inference, local sign-in and storage fixtures",
+  "scenario": "Two active cases during a 6.5-second PostgreSQL table lock, followed by abrupt API termination and restart",
+  "initial_liveness_ms": 2474,
+  "restarted_liveness_ms": 2382,
+  "blocked_case_creation_ms": 6536,
+  "health_samples_ms": [9, 8, 4, 3, 3, 4, 4, 4, 4, 3, 3, 3, 7, 3, 3, 4, 3, 3, 3, 4, 2, 3, 6, 4, 3],
+  "maximum_event_loop_lag_ms": 14.2,
+  "failed_status_requests_before_restart": 2,
+  "interruption_visible_after_termination_ms": 44654,
+  "replacement_runs": 1,
+  "net_analysis_charges_after_retry": 1,
+  "earlier_attempts": [
+    "Timed out because the test matched the stream URL without its query string",
+    "Timed out because concurrent suites shared a Playwright trace directory",
+    "Reached retry and finished analysis with quota counters disabled in the test fixture"
+  ],
+  "result": "PASSED"
+}

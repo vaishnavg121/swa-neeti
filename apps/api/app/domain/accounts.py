@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from app.domain.repositories_v2 import transaction
+from app.domain.postgres import PostgresDatabase
 
 
 class AccountDeletedError(RuntimeError):
@@ -13,6 +14,10 @@ class AccountDeletedError(RuntimeError):
 
 class UsageLimitError(RuntimeError):
     """The person, or the whole service, has used its allowance. The message can be shown as is."""
+
+    def __init__(self, message: str, *, retry_after: int | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class AccountRepository:
@@ -49,6 +54,16 @@ class AccountRepository:
 
     def used_today_by_everyone(self, kind: str) -> int:
         return int(self.maintenance.execute("SELECT COUNT(*) FROM usage_events WHERE kind = ? AND created_at >= ?", (kind, _today())).fetchone()[0])
+
+    def lock_analysis_allowance(self, shared: bool) -> None:
+        """Serialize competing reservations until the scoped transaction commits."""
+        if isinstance(self.conn, PostgresDatabase):
+            # A shared allowance contends globally. A per-user allowance alone
+            # only contends when that person starts multiple cases.
+            self.conn.execute(
+                "SELECT pg_advisory_xact_lock(7240118, hashtext(?))",
+                ("everyone" if shared else self.user_id,),
+            )
 
     def record_use(self, kind: str) -> str:
         event_id = str(uuid4())

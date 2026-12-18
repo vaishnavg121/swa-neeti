@@ -22,7 +22,8 @@ import { RunStatus, hasFinishedResults } from "./RunStatus";
 import { InspectorProvider } from "./SourceInspector";
 
 export function Workspace({ caseId }: { caseId: string }) {
-  const { caseState, accept, loading, loadError, events, connected, since, refresh, runAnalysis } = useCaseWorkspace(caseId);
+  const live = useCaseWorkspace(caseId);
+  const { caseState, loading, loadError, connection, checkConnection } = live;
   const { reload } = useCases();
 
   // The sidebar shows the same title and status as the page.
@@ -32,28 +33,32 @@ export function Workspace({ caseId }: { caseId: string }) {
   if (loading) {
     // A case that was just sent keeps showing its progress while the page opens.
     const sent = analysisStartedAt(caseId);
-    if (sent) return <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 lg:pt-10"><AnalysisProgress events={[]} since={sent} preparing="Opening your case" connected /></div>;
+    if (sent) return <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 lg:pt-10"><AnalysisProgress events={[]} since={sent} preparing="Opening your case" /></div>;
     return <p role="status" className="px-6 py-16 text-center text-sm text-text-muted">Opening your case…</p>;
   }
   if (!caseState) {
+    const canCheck = connection !== "idle";
     return (
       <div className="mx-auto max-w-md px-6 py-24 text-center">
-        <h1 className="font-display text-3xl font-medium">This case is not available</h1>
-        <p className="mt-2 text-sm text-text-secondary">{loadError ?? "It may have been deleted."}</p>
-        <Link href="/cases" className="btn-quiet mt-6">Back to my cases</Link>
+        <h1 className="font-display text-3xl font-medium">{canCheck ? "We couldn’t open your case yet" : "This case is not available"}</h1>
+        <p role="status" className="mt-2 text-sm text-text-secondary">{connection === "offline" ? "Your browser is offline." : loadError ?? "It may have been deleted."}</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          {canCheck && <button type="button" className="btn-primary" onClick={checkConnection}>Check connection</button>}
+          <Link href="/cases" className="btn-quiet">Back to my cases</Link>
+        </div>
       </div>
     );
   }
   return (
     <InspectorProvider caseState={caseState}>
-      <Content caseId={caseId} caseState={caseState} accept={accept} events={events} connected={connected} since={since} refresh={refresh} runAnalysis={runAnalysis} />
+      <Content {...live} caseId={caseId} caseState={caseState} />
     </InspectorProvider>
   );
 }
 
 type Live = ReturnType<typeof useCaseWorkspace>;
 
-function Content({ caseId, caseState, accept, events, connected, since, refresh, runAnalysis }: { caseId: string; caseState: CaseState } & Pick<Live, "accept" | "events" | "connected" | "since" | "refresh" | "runAnalysis">) {
+function Content({ caseId, caseState, accept, events, connection, since, refresh, runAnalysis, checkConnection, startError }: Omit<Live, "caseState"> & { caseId: string; caseState: CaseState }) {
   const account = useAccountKey();
   const [text, setText] = useStored(`${account}.${caseId}.message`, "");
   const [intent, setIntent] = useState<FollowUpIntent>("auto");
@@ -64,7 +69,7 @@ function Content({ caseId, caseState, accept, events, connected, since, refresh,
   const [evidence, setEvidence] = useState<EvidenceData>({ documents: [], cards: [], error: null });
   const composer = useRef<HTMLDivElement>(null);
   const status = useRef<HTMLDivElement>(null);
-  const analyzing = caseState.status === "analyzing";
+  const analyzing = caseState.status === "analyzing" || connection !== "idle";
   const finished = hasFinishedResults(caseState);
 
   const loadEvidence = useCallback(async () => {
@@ -129,14 +134,14 @@ function Content({ caseId, caseState, accept, events, connected, since, refresh,
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-8 px-4 pb-32 pt-6 sm:px-6 lg:pt-10">
-      <CaseHeader caseState={caseState} onRerun={rerun} onChanged={accept} />
+      <CaseHeader caseState={caseState} analyzing={analyzing} onRerun={rerun} onChanged={accept} />
       <Conversation caseState={caseState} finished={finished && !analyzing} pending={pending} failed={failed?.text ?? null} onRetry={() => { if (failed) void send(failed.text, failed.intent); }} onRerun={rerun} />
-      <div ref={status} className="empty:hidden"><RunStatus caseState={caseState} events={events} connected={connected} since={since} onRerun={rerun} /></div>
+      <div ref={status} className="empty:hidden"><RunStatus caseState={caseState} events={events} connection={connection} since={since} startError={startError} onRerun={rerun} onCheck={checkConnection} /></div>
       <div ref={composer} className="-mt-2">
         <Composer text={text} onText={setText} intent={intent} onIntent={setIntent} sending={!!pending} uploading={uploading} notice={notice} onSend={() => void send(text, intent)} onFiles={(files) => void upload(files)} />
       </div>
       <Clarifications caseState={caseState} analyzing={analyzing} onUpdated={accept} onRefresh={refresh} onRerun={rerun} />
-      {finished && <LegalAnalysis caseState={caseState} documentCount={evidence.documents.length} />}
+      {finished && <div id="case-assessment" className="scroll-mt-20"><LegalAnalysis caseState={caseState} documentCount={evidence.documents.length} /></div>}
       <ResearchSections caseState={caseState} finished={finished} events={events} evidence={evidence} uploading={uploading} onFiles={(files) => void upload(files)} onEvidenceChanged={() => { void loadEvidence(); void refresh().catch(() => null); }} />
     </div>
   );

@@ -3,7 +3,6 @@ conversation during a run, and document passages that stay traceable."""
 import asyncio
 import json
 import sqlite3
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -228,10 +227,12 @@ async def test_statute_search_record_matches_the_returned_results():
 
 @pytest.mark.asyncio
 async def test_search_record_is_stored_with_the_run_and_not_in_the_snapshot(conn):
+    from app.legal.repositories import InMemoryLegalCorpusRepository
+
     trace = RetrievalTrace(corpus="statutes", query="deposit refund", ranking_method="m", candidates=[TraceCandidate(authority_id="a", label="Section 73")])
 
     class Service:
-        repository = SimpleNamespace(documents={}, chunks={}, list_documents=lambda: [])
+        repository = InMemoryLegalCorpusRepository()
 
         async def search(self, query):
             from app.legal.retrieval import InterpretedQuery, LegalRetrievalPacket, QueryCategory, RetrievalDiagnostics

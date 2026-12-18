@@ -28,6 +28,7 @@ class EvidenceRepository(Protocol):
     def get_document(self, document_id: UUID) -> CaseDocument | None: ...
     def list_documents(self, case_id: UUID) -> list[CaseDocument]: ...
     def save_version(self, version: DocumentVersion) -> None: ...
+    def save_extraction(self, document: CaseDocument, version: DocumentVersion, chunks: list[EvidenceChunk] | None = None) -> None: ...
     def get_version(self, version_id: UUID) -> DocumentVersion | None: ...
     def save_chunks(self, chunks: list[EvidenceChunk]) -> None: ...
     def get_chunk(self, chunk_id: UUID) -> EvidenceChunk | None: ...
@@ -60,6 +61,12 @@ class InMemoryEvidenceRepository:
 
     def save_version(self, version: DocumentVersion) -> None:
         self.versions[version.version_id] = version
+
+    def save_extraction(self, document: CaseDocument, version: DocumentVersion, chunks: list[EvidenceChunk] | None = None) -> None:
+        self.save_document(document)
+        self.save_version(version)
+        if chunks:
+            self.save_chunks(chunks)
 
     def get_version(self, version_id: UUID) -> DocumentVersion | None:
         return self.versions.get(version_id)
@@ -228,6 +235,13 @@ class PostgresEvidenceRepository(_WriteThrough):
         super().__init__()
         self.database = database
         self._loaded: set[UUID] = set()
+
+    async def run(self, fn, *args, **kwargs):
+        return await self.database.run(fn, *args, **kwargs)
+
+    def save_extraction(self, document: CaseDocument, version: DocumentVersion, chunks: list[EvidenceChunk] | None = None) -> None:
+        with self.database.transaction():
+            super().save_extraction(document, version, chunks)
 
     def _load(self, case_id: UUID) -> None:
         if case_id in self._loaded:

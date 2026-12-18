@@ -13,17 +13,20 @@ import pytest
 
 from app.agent.routing.adapters import NvidiaProvider, parse_json_object
 from app.agent.routing.models import FailureType, ModelProfile, ModelRole
+from app.core.config import Settings
+from app.domain.accounts import AccountRepository
 from app.domain.db_v2 import apply_migrations
 from app.domain.models import FactStatus, MaterialFact
 from app.domain.repositories_v2 import AnalysisRunMetadata, SqliteCanonicalCaseRepository
 from app.providers.deterministic import DeterministicProvider
-from app.services.analysis_jobs import reset_job_manager
+from app.services.analysis_jobs import AnalysisJob, AnalysisJobManager, reset_job_manager
 from app.services.cases_v2 import (
     AnalysisInProgressError,
     CaseApplicationService,
     classify_follow_up,
     find_correction_target,
 )
+from app.services.usage import UsageLimiter
 
 DEPOSIT = "I paid a security deposit of Rs 60,000 to my landlord in Pune. He refuses to return it after I vacated."
 
@@ -98,6 +101,20 @@ async def test_second_start_attaches_to_active_run(service):
 
 
 @pytest.mark.asyncio
+async def test_sse_delivers_a_terminal_event_published_during_replay():
+    jobs = AnalysisJobManager()
+    job = AnalysisJob(case_id=uuid4(), run_id=uuid4(), input_revision=1)
+    job.publish({"type": "run_started"})
+    stream = jobs.subscribe(job)
+    assert (await anext(stream))["sequence"] == 0
+    job.publish({"type": "analysis_completed"})
+    job.done = True
+    for subscriber in job.subscribers:
+        subscriber.put_nowait(None)
+    assert [item["type"] async for item in stream] == ["analysis_completed"]
+
+
+@pytest.mark.asyncio
 async def test_orphaned_running_row_is_interrupted_not_ready(service):
     state = await service.create(DEPOSIT)
     service.repository.begin_analysis_run(AnalysisRunMetadata(analysis_run_id=uuid4(), case_id=state.case_id, input_case_revision=1, status="RUNNING"))
@@ -106,6 +123,53 @@ async def test_orphaned_running_row_is_interrupted_not_ready(service):
     assert service.repository.interrupt_orphaned_runs() == 1
     run = service.repository.get_latest_analysis_run(state.case_id)
     assert run.status == "INTERRUPTED" and run.failure_type == "PROCESS_RESTART"
+
+
+@pytest.mark.asyncio
+async def test_foreign_worker_keeps_a_fresh_lease_and_expired_run_refunds_once(service):
+    first_jobs = service.jobs
+    worker_started = asyncio.Event()
+    blocked = asyncio.Event()
+
+    async def slow_runner(job):
+        worker_started.set()
+        await blocked.wait()
+
+    service._run_job = slow_runner
+    account = AccountRepository(service.repository.conn, service.repository.owner_id, service.repository.conn)
+    service.usage = UsageLimiter(account, Settings(analyses_per_user_per_day=1))
+    state = await service.create(DEPOSIT)
+    first, _ = await service.start_analysis(state.case_id, "first")
+    await worker_started.wait()
+
+    service.jobs = AnalysisJobManager()  # A replacement process has no local task.
+    try:
+        assert service.repository.interrupt_orphaned_runs() == 0
+        assert (await service.get(state.case_id)).status.value == "analyzing"
+        attached, created = await service.start_analysis(state.case_id, "first")
+        assert attached.run_id == first.run_id and not created
+        assert account.used_today("analysis") == 1
+
+        service.repository.conn.execute(
+            "UPDATE analysis_runs SET lease_expires_at = '2000-01-01 00:00:00' WHERE analysis_run_id = ?",
+            (str(first.run_id),),
+        )
+        service.repository.conn.commit()
+        assert (await service.get(state.case_id)).status.value == "interrupted"
+        assert service.repository.interrupt_orphaned_runs() == 0
+        assert not service.repository.complete_analysis_run(first.run_id, "COMPLETED")
+        assert account.used_today("analysis") == 0
+        replacement, created = await service.start_analysis(state.case_id, "retry")
+        assert replacement.run_id != first.run_id and created
+        again, created = await service.start_analysis(state.case_id, "retry")
+        assert again.run_id == replacement.run_id and not created
+        assert account.used_today("analysis") == 1
+        assert service.repository.interrupt_orphaned_runs() == 0
+        assert account.used_today("analysis") == 1
+    finally:
+        blocked.set()
+        await first_jobs.shutdown(5)
+        await service.jobs.shutdown(5)
 
 
 @pytest.mark.asyncio

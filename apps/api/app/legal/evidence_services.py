@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from uuid import UUID
+
+from app.domain.execution import run_database
+from app.legal.acquisition import RawLegalArtifact
 
 from app.legal.evidence import (
     CaseDocument,
@@ -28,6 +33,9 @@ from app.legal.evidence_extractors import (
 from app.legal.evidence_repositories import EvidenceRepository
 from app.legal.embeddings import EmbeddingProvider
 from app.legal.models import StoredEmbedding
+
+
+_document_workers = ThreadPoolExecutor(max_workers=2, thread_name_prefix="swaneeti-document")
 
 
 class DocumentIngestionService:
@@ -93,7 +101,7 @@ class DocumentIngestionService:
         sha256_hash = self._compute_hash(request.file_content)
 
         # Check for duplicate
-        existing_docs = self.repository.list_documents(request.case_id)
+        existing_docs = await run_database(self.repository, self.repository.list_documents, request.case_id)
         for doc in existing_docs:
             if doc.sha256 == sha256_hash:
                 return DocumentUploadResponse(
@@ -127,20 +135,16 @@ class DocumentIngestionService:
         document.version_id = version.version_id
         document.provenance = None  # Will be set after extraction
 
-        self.repository.save_document(document)
-        self.repository.save_version(version)
+        await run_database(self.repository, self.repository.save_extraction, document, version)
 
         # Extract text
         await self._extract_and_index(document, version, request.file_content, request.media_type)
 
-        updated_doc = self.repository.get_document(document.document_id)
-        updated_version = self.repository.get_version(version.version_id)
-
         return DocumentUploadResponse(
             document_id=document.document_id,
             version_id=version.version_id,
-            extraction_status=updated_version.extraction_status if updated_version else DocumentExtractionStatus.FAILED,
-            inspection_status=updated_version.inspection_status if updated_version else DocumentInspectionStatus.UPLOADED,
+            extraction_status=version.extraction_status,
+            inspection_status=version.inspection_status,
             warnings=document.warnings,
         )
 
@@ -151,8 +155,6 @@ class DocumentIngestionService:
         content: bytes,
         media_type: str,
     ) -> None:
-        from app.legal.acquisition import RawLegalArtifact
-
         artifact = RawLegalArtifact(
             source_url=f"user_upload://{document.document_id}",
             local_path=None,
@@ -161,23 +163,22 @@ class DocumentIngestionService:
             media_type=media_type,
         )
 
-        extractor = EvidenceTextExtractor()
         try:
-            extracted = extractor.extract(artifact)
+            extracted, chunks = await asyncio.get_running_loop().run_in_executor(
+                _document_workers, self._extract_chunks, document, version, artifact
+            )
         except Exception:
             version.extraction_status = DocumentExtractionStatus.FAILED
             document.extraction_status = DocumentExtractionStatus.FAILED
             document.warnings.append("Text extraction failed; no evidence was indexed.")
-            self.repository.save_document(document)
-            self.repository.save_version(version)
+            await run_database(self.repository, self.repository.save_extraction, document, version)
             return
 
         if not extracted.has_extractable_text:
             version.extraction_status = DocumentExtractionStatus.OCR_REQUIRED
             document.extraction_status = DocumentExtractionStatus.OCR_REQUIRED
             document.warnings.append("No extractable text found; OCR required")
-            self.repository.save_document(document)
-            self.repository.save_version(version)
+            await run_database(self.repository, self.repository.save_extraction, document, version)
             return
 
         version.extraction_status = DocumentExtractionStatus.EXTRACTED
@@ -187,6 +188,27 @@ class DocumentIngestionService:
         document.inspection_status = DocumentInspectionStatus.EXTRACTED
         document.page_count = extracted.total_pages
 
+        # Provider I/O happens outside the repository write.
+        if self.embedding_provider and chunks:
+            try:
+                texts = [c.normalized_text for c in chunks]
+                vectors = await self.embedding_provider.embed_texts(texts, input_type="passage")
+                for chunk, vector in zip(chunks, vectors, strict=True):
+                    from app.legal.models import EmbeddingSpace
+                    space = EmbeddingSpace(
+                        profile_id=self.embedding_provider.profile_id,
+                        provider=self.embedding_provider.provider,
+                        model=self.embedding_provider.model,
+                        dimension=len(vector),
+                    )
+                    chunk.embeddings[space.profile_id] = StoredEmbedding(space=space, vector=vector)
+            except Exception:
+                document.warnings.append("Dense evidence indexing failed; lexical evidence retrieval remains active.")
+
+        await run_database(self.repository, self.repository.save_extraction, document, version, chunks)
+
+    def _extract_chunks(self, document: CaseDocument, version: DocumentVersion, artifact: RawLegalArtifact) -> tuple[ExtractedDocument, list[EvidenceChunk]]:
+        extracted = self.extractor.extract(artifact)
         # Create chunks from extracted pages
         chunks = []
         for page in extracted.pages:
@@ -195,7 +217,7 @@ class DocumentIngestionService:
                 continue
 
             text_chunks = chunk_text(page_text)
-            for seq, chunk_text_content in enumerate(text_chunks):
+            for chunk_text_content in text_chunks:
                 normalized = normalize_text(chunk_text_content)
                 chunk = EvidenceChunk(
                     chunk_id=self._generate_id(),
@@ -213,33 +235,7 @@ class DocumentIngestionService:
                     evidence_type=self._detect_evidence_type(document.original_filename, chunk_text_content),
                 )
                 chunks.append(chunk)
-
-        # Generate embeddings if provider available
-        if self.embedding_provider and chunks:
-            try:
-                texts = [c.normalized_text for c in chunks]
-                vectors = await self.embedding_provider.embed_texts(texts, input_type="passage")
-                for chunk, vector in zip(chunks, vectors, strict=True):
-                    from app.legal.models import EmbeddingSpace
-                    space = EmbeddingSpace(
-                        profile_id=self.embedding_provider.profile_id,
-                        provider=self.embedding_provider.provider,
-                        model=self.embedding_provider.model,
-                        dimension=len(vector),
-                    )
-                    chunk.embeddings[space.profile_id] = StoredEmbedding(space=space, vector=vector)
-            except Exception:
-                document.warnings.append("Dense evidence indexing failed; lexical evidence retrieval remains active.")
-
-        self.repository.save_chunks(chunks)
-
-        # Update provenance
-        document.provenance = None  # Will be computed on demand
-
-        # Update repository - save updated document and version with new status
-        self.repository.save_document(document)
-        self.repository.save_version(version)
-        self.repository.save_chunks(chunks)
+        return extracted, chunks
 
     def _generate_id(self) -> str:
         import uuid
@@ -286,6 +282,9 @@ class DocumentIngestionService:
         document_id: UUID,
         max_facts: int = 10,
     ) -> list[CandidateFactualProposition]:
+        return await run_database(self.repository, self._extract_candidate_facts, case_id, document_id, max_facts)
+
+    def _extract_candidate_facts(self, case_id: UUID, document_id: UUID, max_facts: int) -> list[CandidateFactualProposition]:
         """Extract candidate facts from document chunks using simple heuristics."""
         chunks = self.repository.list_chunks(case_id, document_id)
         if not chunks:
@@ -369,7 +368,7 @@ class EvidenceRetrievalService:
         from uuid import UUID
 
         case_id = query.case_id
-        chunks = self.repository.list_chunks(case_id)
+        chunks = await run_database(self.repository, self.repository.list_chunks, case_id)
         if not chunks:
             return EvidenceSearchPacket(
                 query=query,

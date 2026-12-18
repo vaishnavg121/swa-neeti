@@ -5,9 +5,8 @@ import type { CaseState } from "@/lib/api";
 import { CaseActions } from "@/components/shell/CaseActions";
 import { describeStatus, relativeTime, toneClasses } from "@/lib/status";
 
-export function CaseHeader({ caseState, onRerun, onChanged }: { caseState: CaseState; onRerun: () => void; onChanged: (state: CaseState) => void }) {
+export function CaseHeader({ caseState, analyzing, onRerun, onChanged }: { caseState: CaseState; analyzing: boolean; onRerun: () => void; onChanged: (state: CaseState) => void }) {
   const status = describeStatus(caseState.status);
-  const analyzing = caseState.status === "analyzing";
   const title = caseState.title || "New case";
   const retry = caseState.status === "failed" || caseState.status === "interrupted";
 

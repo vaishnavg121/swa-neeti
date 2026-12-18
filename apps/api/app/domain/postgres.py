@@ -13,11 +13,14 @@ from __future__ import annotations
 import logging
 import re
 import threading
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from uuid import UUID
+
+from app.domain.execution import POSTGRES_POOL_SIZE, run_in_database_worker
 
 logger = logging.getLogger("app.domain.postgres")
 
@@ -73,20 +76,33 @@ class PostgresDatabase:
     def for_user(self, user_id: str) -> "PostgresDatabase":
         return PostgresDatabase(self._pool, user_id)
 
+    async def run(self, fn, *args, **kwargs):
+        return await run_in_database_worker(fn, *args, **kwargs)
+
     @contextmanager
     def transaction(self):
         """All statements inside succeed together or not at all."""
         if getattr(self._local, "connection", None) is not None:
             yield
             return
-        with self._pool.connection() as connection:  # commits, or rolls back on an exception
-            if self._user_id is not None:
-                connection.execute("SELECT set_config('role', 'swaneeti_api', true), set_config('app.user_id', %s, true)", (self._user_id,))
-            self._local.connection = connection
-            try:
-                yield
-            finally:
-                self._local.connection = None
+        queued = time.monotonic()
+        acquired = None
+        try:
+            with self._pool.connection() as connection:  # commits, or rolls back on an exception
+                acquired = time.monotonic()
+                if self._user_id is not None:
+                    connection.execute("SELECT set_config('role', 'swaneeti_api', true), set_config('app.user_id', %s, true)", (self._user_id,))
+                self._local.connection = connection
+                try:
+                    yield
+                finally:
+                    self._local.connection = None
+        finally:
+            completed = time.monotonic()
+            wait = (acquired if acquired is not None else completed) - queued
+            duration = completed - acquired if acquired is not None else 0
+            if wait >= 0.25 or duration >= 0.5:
+                logger.info("[DB_TRANSACTION] checkout_ms=%.0f transaction_ms=%.0f acquired=%s", wait * 1000, duration * 1000, acquired is not None)
 
     @contextmanager
     def _connection(self):
@@ -106,10 +122,12 @@ class PostgresDatabase:
 def _configure(connection) -> None:
     connection.execute(f"SET search_path TO {SCHEMA}")
     connection.execute("SET timezone TO 'UTC'")
+    connection.execute("SET statement_timeout TO '18s'")
+    connection.execute("SET idle_in_transaction_session_timeout TO '30s'")
     connection.commit()
 
 
-def open_pool(url: str, max_size: int = 5):
+def open_pool(url: str, max_size: int = POSTGRES_POOL_SIZE):
     from psycopg import ClientCursor
     from psycopg_pool import ConnectionPool
     # Parameters are bound by the client: no prepared statements, which connection poolers

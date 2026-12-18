@@ -13,11 +13,16 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable
+from typing import TYPE_CHECKING, Awaitable, Callable
 from uuid import UUID
 
 from app.schemas.events import AgentStreamEvent
+
+if TYPE_CHECKING:
+    from app.domain.models_v2 import CanonicalCase
+    from app.domain.repositories_v2 import AnalysisRunMetadata
 
 logger = logging.getLogger("app.services.analysis_jobs")
 
@@ -33,30 +38,40 @@ class AnalysisJob:
     subscribers: list[asyncio.Queue] = field(default_factory=list)
     task: asyncio.Task | None = None
     done: bool = False
-    receipt: str | None = None  # usage count to give back if the run produces nothing
+    owner_id: str = "local"
+    queue_ms: int = 0
+    input_case: CanonicalCase | None = None
+    previous_run: AnalysisRunMetadata | None = None
     # Read-only conversation that happened while this run was working; merged into its results.
     side_exchanges: list = field(default_factory=list)
     side_authorities: list = field(default_factory=list)
 
-    def publish(self, item: AgentStreamEvent | dict) -> None:
+    def payload(self, item: AgentStreamEvent | dict) -> dict:
         payload = item.model_dump(mode="json") if isinstance(item, AgentStreamEvent) else item
         payload.setdefault("metadata", {})
         payload["metadata"]["run_id"] = str(self.run_id)
         payload["sequence"] = len(self.events)
+        return payload
+
+    def publish(self, item: AgentStreamEvent | dict) -> None:
+        payload = self.payload(item)
         self.events.append(payload)
         for queue in list(self.subscribers):
             queue.put_nowait(payload)
 
-    def events_json(self, limit: int = 400) -> str:
-        return json.dumps(self.events[-limit:], default=str)
+    def events_json(self, terminal: AgentStreamEvent | None = None, limit: int = 400) -> str:
+        events = self.events if terminal is None else [*self.events, self.payload(terminal)]
+        return json.dumps(events[-limit:], default=str)
 
 
 RunCallable = Callable[[AnalysisJob], Awaitable[None]]
+ReserveCallable = Callable[[bool], Awaitable[tuple[AnalysisJob, bool]]]
 
 
 class AnalysisJobManager:
     def __init__(self) -> None:
         self._jobs: dict[UUID, AnalysisJob] = {}
+        self._starting: dict[tuple[str, UUID], asyncio.Task] = {}
 
     def active(self, case_id: UUID) -> AnalysisJob | None:
         job = self._jobs.get(case_id)
@@ -68,44 +83,64 @@ class AnalysisJobManager:
     def get(self, case_id: UUID) -> AnalysisJob | None:
         return self._jobs.get(case_id)
 
-    async def start(self, case_id: UUID, run_id: UUID, input_revision: int, runner: RunCallable) -> tuple[AnalysisJob, bool]:
-        """Start a run unless one is already active for the case. Returns (job, created).
+    async def start(self, case_id: UUID, owner_id: str, reserve: ReserveCallable, runner: RunCallable, limit: int) -> tuple[AnalysisJob, bool]:
+        """Share in-flight registration for the same case and detach it from HTTP cancellation."""
+        existing = self.active(case_id)
+        if existing and existing.owner_id == owner_id:
+            return existing, False
+        key = (owner_id, case_id)
+        pending = self._starting.get(key)
+        if pending is not None:
+            job, _ = await asyncio.shield(pending)
+            return job, False
 
-        There is no await between the check and the registration, so this is atomic on the
-        event loop without a lock."""
-        if True:
-            existing = self.active(case_id)
-            if existing:
-                return existing, False
-            job = AnalysisJob(case_id=case_id, run_id=run_id, input_revision=input_revision)
-            self._jobs[case_id] = job
+        at_capacity = bool(limit and self.running() + len(self._starting) >= limit)
+        submitted_at = time.monotonic()
 
-            async def wrapper() -> None:
-                try:
-                    await runner(job)
-                except asyncio.CancelledError:
-                    logger.warning("[ANALYSIS_CANCELLED] run_id=%s", run_id)
-                    raise
-                except Exception:  # runner records its own failures; this is a last resort
-                    logger.exception("[ANALYSIS_JOB_CRASH] run_id=%s", run_id)
-                finally:
-                    job.done = True
-                    for queue in list(job.subscribers):
-                        queue.put_nowait(None)
+        async def register() -> tuple[AnalysisJob, bool]:
+            job, created = await reserve(at_capacity)
+            if created:
+                job.queue_ms = int((time.monotonic() - submitted_at) * 1000)
+                self._jobs[case_id] = job
+                job.task = asyncio.create_task(self._execute(job, runner), name=f"analysis-{case_id}")
+            return job, created
 
-            job.task = asyncio.create_task(wrapper(), name=f"analysis-{case_id}")
-            return job, True
+        def registered(task: asyncio.Task) -> None:
+            self._starting.pop(key, None)
+            if not task.cancelled():
+                task.exception()  # The requesting client may already have disconnected.
+
+        task = asyncio.create_task(register())
+        self._starting[key] = task
+        task.add_done_callback(registered)
+        return await asyncio.shield(task)
+
+    async def _execute(self, job: AnalysisJob, runner: RunCallable) -> None:
+        try:
+            await runner(job)
+        except asyncio.CancelledError:
+            logger.warning("[ANALYSIS_CANCELLED] run_id=%s", job.run_id)
+            raise
+        except Exception as exc:  # Failure details can contain private provider or SQL data.
+            logger.error("[ANALYSIS_JOB_CRASH] run_id=%s error=%s", job.run_id, type(exc).__name__)
+        finally:
+            job.done = True
+            if self._jobs.get(job.case_id) is job:
+                self._jobs.pop(job.case_id)
+            for queue in list(job.subscribers):
+                queue.put_nowait(None)
 
     async def subscribe(self, job: AnalysisJob, after: int = -1):
         """Yield events with sequence > ``after``, then live events until the run ends."""
         queue: asyncio.Queue = asyncio.Queue()
+        done_before_subscribe = job.done
         job.subscribers.append(queue)
         try:
             for payload in list(job.events):
                 if payload["sequence"] > after:
                     yield payload
                     after = payload["sequence"]
-            if job.done:
+            if done_before_subscribe:
                 return
             while True:
                 try:
@@ -129,16 +164,21 @@ class AnalysisJobManager:
             job.task.cancel()
             await asyncio.gather(job.task, return_exceptions=True)
 
-    async def shutdown(self, grace_seconds: float = 0) -> None:
+    async def shutdown(self, grace_seconds: float = 0, settle_seconds: float = 8) -> None:
         """Let running analyses finish, then stop the rest so each records that it was interrupted."""
+        deadline = time.monotonic() + grace_seconds
+        if self._starting:
+            _, unfinished = await asyncio.wait(list(self._starting.values()), timeout=grace_seconds)
+            for task in unfinished:
+                task.cancel()
         tasks = [job.task for job in self._jobs.values() if job.task and not job.task.done()]
-        if tasks and grace_seconds:
-            _, waiting = await asyncio.wait(tasks, timeout=grace_seconds)
+        if tasks and (left := deadline - time.monotonic()) > 0:
+            _, waiting = await asyncio.wait(tasks, timeout=left)
             tasks = list(waiting)
         for task in tasks:
             task.cancel()
         if tasks:
-            await asyncio.wait(tasks, timeout=10)
+            await asyncio.wait(tasks, timeout=settle_seconds)
 
 
 _manager: AnalysisJobManager | None = None

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from uuid import UUID
@@ -50,7 +51,9 @@ def check_production(settings: Settings) -> None:
     missing = [name for name, value in required.items() if not value]
     if missing:
         raise RuntimeError("Production needs these settings: " + ", ".join(missing))
-    if settings.legal_agent_provider.lower() not in ("cloudflare", "deterministic"):
+    if settings.legal_agent_provider.lower() == "deterministic" or os.getenv("SWANEETI_E2E_MODE") == "deterministic":
+        raise RuntimeError("Deterministic inference is available only for local tests.")
+    if settings.legal_agent_provider.lower() != "cloudflare":
         raise RuntimeError("Set LEGAL_AGENT_PROVIDER=cloudflare in production. NVIDIA's free endpoints are licensed for testing only.")
     if "*" in (settings.swaneeti_cors_origins or ""):
         raise RuntimeError("SWANEETI_CORS_ORIGINS must list exact addresses in production.")

@@ -5,6 +5,8 @@ test database (its ``swaneeti`` schema is dropped and created again).
 """
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -197,6 +199,59 @@ def test_shared_daily_capacity_counts_everyone(api, monkeypatch):
     assert "capacity" in api.post(f"/api/cases/{case_id}/analyze/stream", headers=bearer(second)).json()["detail"]["message"]
 
 
+def test_concurrent_analysis_reservations_cannot_exceed_shared_allowance(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "analyses_per_day", 1)
+    users = [str(uuid4()), str(uuid4())]
+    cases = [new_case(api, user) for user in users]
+    barrier = Barrier(2, timeout=5)
+
+    def start(user, case_id):
+        barrier.wait()
+        return api.post(f"/api/cases/{case_id}/analyze/stream", headers=bearer(user))
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first, second = list(workers.map(start, users, cases))
+    assert sorted([first.status_code, second.status_code]) == [200, 429]
+    refused = first if first.status_code == 429 else second
+    assert "free research capacity" in refused.json()["detail"]["message"]
+
+
+def test_duplicate_analysis_start_replays_terminal_result_without_charging_again(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "analyses_per_user_per_day", 1)
+    user = str(uuid4())
+    case_id = new_case(api, user)
+    url = f"/api/cases/{case_id}/analyze/stream"
+    headers = {**bearer(user), "Idempotency-Key": f"analysis-start:{case_id}:first:1"}
+
+    first = api.post(url, headers=headers)
+    replay = api.post(url, headers=headers)
+    assert first.status_code == replay.status_code == 200
+    assert "event: analysis_completed" in first.text
+    assert replay.text == first.text
+    assert api.get("/api/account", headers=bearer(user)).json()["usage"] == [
+        {"kind": "analysis", "limit": 1, "used": 1}
+    ]
+
+
+def test_failed_run_insert_releases_the_analysis_allowance(api, monkeypatch):
+    from app.domain.repositories_v2 import SqliteCanonicalCaseRepository
+
+    monkeypatch.setattr(get_settings(), "analyses_per_user_per_day", 1)
+    monkeypatch.setattr(get_settings(), "analyses_per_day", 1)
+    user = str(uuid4())
+    case_id = new_case(api, user)
+
+    def fail_insert(*args, **kwargs):
+        raise RuntimeError("Injected failure after the usage reservation")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SqliteCanonicalCaseRepository, "begin_analysis_run", fail_insert)
+        with pytest.raises(RuntimeError, match="Injected failure"):
+            api.post(f"/api/cases/{case_id}/analyze", headers=bearer(user))
+    assert api.get("/api/account", headers=bearer(user)).json()["usage"][0]["used"] == 0
+    assert analyse(api, user, case_id)["run"]["status"] in ("COMPLETED", "PARTIAL")
+
+
 def test_uploads_are_limited_and_checked(api, monkeypatch):
     monkeypatch.setattr(get_settings(), "max_upload_mb", 1)
     user = str(uuid4())
@@ -290,7 +345,8 @@ def test_row_level_security_holds_without_the_application_checks(api):
     assert unprotected == []
 
 
-def test_a_production_server_refuses_to_start_unprotected():
+def test_a_production_server_refuses_to_start_unprotected(monkeypatch):
+    monkeypatch.delenv("SWANEETI_E2E_MODE", raising=False)
     bare = Settings(_env_file=None, swaneeti_env="production", supabase_url=None, database_url=None, supabase_secret_key=None, swaneeti_cors_origins=None)
     with pytest.raises(RuntimeError, match="SUPABASE_URL"):
         auth.check_production(bare)
@@ -299,4 +355,10 @@ def test_a_production_server_refuses_to_start_unprotected():
         auth.check_production(Settings(_env_file=None, **{**complete, "legal_agent_provider": "auto"}, swaneeti_cors_origins="https://swaneeti.example"))
     with pytest.raises(RuntimeError, match="exact"):
         auth.check_production(Settings(_env_file=None, **complete, swaneeti_cors_origins="*"))
-    auth.check_production(Settings(_env_file=None, **complete, swaneeti_cors_origins="https://swaneeti.example"))
+    production = Settings(_env_file=None, **complete, swaneeti_cors_origins="https://swaneeti.example")
+    auth.check_production(production)
+    with pytest.raises(RuntimeError, match="Deterministic inference"):
+        auth.check_production(production.model_copy(update={"legal_agent_provider": "deterministic"}))
+    monkeypatch.setenv("SWANEETI_E2E_MODE", "deterministic")
+    with pytest.raises(RuntimeError, match="Deterministic inference"):
+        auth.check_production(production)

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.core.config import Settings, get_settings
+from app.domain.execution import run_in_database_worker
 
 logger = logging.getLogger("app.runtime")
 
@@ -34,6 +35,7 @@ class Runtime:
     def __init__(self, settings: Settings):
         self.settings = settings
         self._lock = threading.Lock()
+        self._database_lock = threading.Lock()
         self._legal_repository = None
         self._case_law_repository = None
         self._evidence_repository = None
@@ -78,12 +80,24 @@ class Runtime:
         if not self.settings.database_url:
             return None
         from app.domain.postgres import PostgresDatabase, migrate, open_pool
-        with self._lock:
+        with self._database_lock:
             if self._pool is None:
                 pool = open_pool(self.settings.database_url.get_secret_value())
-                migrate(pool)
+                try:
+                    migrate(pool)
+                except BaseException:
+                    pool.close()
+                    raise
                 self._pool = pool
             return PostgresDatabase(self._pool)
+
+    async def database_async(self):
+        if not self.settings.database_url:
+            return None
+        if self._pool is not None:
+            from app.domain.postgres import PostgresDatabase
+            return PostgresDatabase(self._pool)
+        return await run_in_database_worker(self.database)
 
     def document_storage(self):
         from app.services.supabase import create_document_storage
@@ -160,6 +174,7 @@ class Runtime:
             self._embedding_resolved = False
             self._provider = None
             self._documents = None
+        with self._database_lock:
             if self._pool is not None:
                 self._pool.close()
                 self._pool = None

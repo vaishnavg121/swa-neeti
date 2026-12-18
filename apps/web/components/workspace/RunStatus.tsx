@@ -1,7 +1,7 @@
 "use client";
 
 import type { CaseState } from "@/lib/api";
-import type { WorkspaceEvent } from "@/lib/use-case-workspace";
+import type { WorkspaceConnection, WorkspaceEvent } from "@/lib/use-case-workspace";
 import { DEGRADED_LABELS, describeStatus } from "@/lib/status";
 import { AnalysisProgress } from "./AnalysisProgress";
 
@@ -16,18 +16,31 @@ export function hasFinishedResults(caseState: CaseState): boolean {
   return source !== run?.run_id || run?.status === "COMPLETED" || run?.status === "PARTIAL";
 }
 
-export function RunStatus({ caseState, events, connected, since, onRerun }: { caseState: CaseState; events: WorkspaceEvent[]; connected: boolean; since?: number | null; onRerun: () => void }) {
+export function RunStatus({ caseState, events, connection, since, startError, onRerun, onCheck }: { caseState: CaseState; events: WorkspaceEvent[]; connection: WorkspaceConnection; since?: number | null; startError: string | null; onRerun: () => void; onCheck: () => void }) {
   const { status, run } = caseState;
   const results = hasFinishedResults(caseState);
-  if (status === "analyzing") return <AnalysisProgress caseState={caseState} events={events} startedAt={events.length ? run?.started_at : null} since={since} connected={connected} />;
+  if (status === "analyzing" || connection !== "idle") {
+    return <AnalysisProgress caseState={caseState} events={events} startedAt={status === "analyzing" ? run?.started_at : null} since={since} connection={connection} onCheck={onCheck} />;
+  }
+  if (startError || status === "draft") {
+    return (
+      <section className="rounded-lg border border-border-subtle bg-shell-secondary px-5 py-4">
+        {startError && <p role="alert" className="mb-3 text-sm text-text-secondary">{startError}</p>}
+        <button type="button" onClick={onRerun} className="btn-primary">{startError ? "Retry analysis" : "Start analysis"}</button>
+      </section>
+    );
+  }
   if (status === "failed" || status === "interrupted") {
     const view = describeStatus(status);
     return (
       <section role="alert" className="rounded-lg border border-semantic-error/70 bg-semantic-error/10 px-5 py-4">
         <h2 className="text-[15px] font-medium">{view.label}</h2>
-        <p className="mt-1 text-sm text-text-secondary">{run?.failure_message || view.description}</p>
+        <p className="mt-1 text-sm text-text-secondary">{run?.failure_type === "PROCESS_RESTART" ? "Research was interrupted while the server restarted. Your case is saved." : run?.failure_message || view.description}</p>
         {results && <p className="mt-1 text-sm text-text-secondary">The results below are from the last analysis that finished.</p>}
-        <button type="button" onClick={onRerun} className="btn-primary mt-4">Retry analysis</button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={onRerun} className="btn-primary">Retry analysis</button>
+          {results && <a href="#case-assessment" className="btn-quiet">View available results</a>}
+        </div>
       </section>
     );
   }
