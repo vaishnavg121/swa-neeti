@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FolderOpen, List, MagnifyingGlass, Plus, PushPin, SidebarSimple, X } from "@phosphor-icons/react";
 import { useCases } from "@/lib/cases-store";
+import { prefetchCase } from "@/lib/case-cache";
 import type { CaseSummary } from "@/lib/api";
 import { caseTitle, describeStatus } from "@/lib/status";
 import type { StatusTone } from "@/lib/status";
@@ -22,7 +23,7 @@ function CaseLink({ item, active, onNavigate }: { item: CaseSummary; active: boo
   const title = caseTitle(item);
   return (
     <li className="group relative">
-      <Link href={`/cases/${item.case_id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} title={`${title} · ${status.label}`}
+      <Link href={`/cases/${item.case_id}`} onClick={onNavigate} onPointerEnter={() => prefetchCase(item.case_id)} onFocus={() => prefetchCase(item.case_id)} aria-current={active ? "page" : undefined} title={`${title} · ${status.label}`}
         className={`flex items-center gap-2.5 rounded-base py-2 pl-3 pr-10 text-sm transition-colors focus-visible-ring ${active ? "bg-shell-secondary-alt text-text-primary" : "text-text-secondary hover:bg-shell-secondary-alt/60 hover:text-text-primary"}`}>
         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[status.tone]}`} aria-hidden />
         <span className="truncate">{title}</span>
@@ -36,7 +37,7 @@ function CaseLink({ item, active, onNavigate }: { item: CaseSummary; active: boo
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { cases, loading, error, reload } = useCases();
+  const { cases, loading, slow, error, reload } = useCases();
   const pathname = usePathname();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
@@ -59,7 +60,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-6">
         <h2 className="mb-1 px-3 text-[13px] font-medium text-text-muted">{needle ? "Results" : "Recent"}</h2>
-        {loading && <p className="px-3 py-2 text-[13px] text-text-muted">Loading…</p>}
+        {loading && <p className="px-3 py-2 text-[13px] text-text-muted">{slow ? "Waking up the server…" : "Loading…"}</p>}
         {error && <p className="px-3 py-2 text-[13px] text-text-muted">{error} <button type="button" className="btn-text" onClick={() => void reload()}>Try again</button></p>}
         {!loading && !error && shown.length === 0 && <p className="px-3 py-2 text-[13px] text-text-muted">{needle ? "No case matches." : "Your cases will appear here."}</p>}
         <ul className="flex flex-col gap-0.5">

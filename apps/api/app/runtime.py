@@ -33,7 +33,14 @@ class CorpusStatus:
 class Runtime:
     def __init__(self, settings: Settings):
         self.settings = settings
+        # One lock per resource: loading the legal corpus (seconds on a small server) must not
+        # hold up requests that only need the database, such as opening the case list.
         self._lock = threading.Lock()
+        self._corpus_lock = threading.Lock()
+        self._case_law_lock = threading.Lock()
+        self._embedding_lock = threading.Lock()
+        self._provider_lock = threading.Lock()
+        self._database_lock = threading.Lock()
         self._legal_repository = None
         self._case_law_repository = None
         self._evidence_repository = None
@@ -56,7 +63,7 @@ class Runtime:
 
     # ---- repositories ----------------------------------------------------------------
     def legal_repository(self):
-        with self._lock:
+        with self._corpus_lock:
             if self._legal_repository is None:
                 from app.legal.repositories import InMemoryLegalCorpusRepository, SqliteLegalCorpusRepository
                 if self.corpus_path.exists():
@@ -67,7 +74,7 @@ class Runtime:
             return self._legal_repository
 
     def case_law_repository(self):
-        with self._lock:
+        with self._case_law_lock:
             if self._case_law_repository is None:
                 from app.legal.case_repositories import InMemoryCaseLawRepository, SqliteCaseLawRepository
                 self._case_law_repository = SqliteCaseLawRepository(self.corpus_path) if self.corpus_path.exists() else InMemoryCaseLawRepository()
@@ -78,7 +85,7 @@ class Runtime:
         if not self.settings.database_url:
             return None
         from app.domain.postgres import PostgresDatabase, migrate, open_pool
-        with self._lock:
+        with self._database_lock:
             if self._pool is None:
                 pool = open_pool(self.settings.database_url.get_secret_value())
                 migrate(pool)
@@ -107,7 +114,7 @@ class Runtime:
             return self._evidence_repository
 
     def embedding_provider(self):
-        with self._lock:
+        with self._embedding_lock:
             if not self._embedding_resolved:
                 from app.legal.embeddings import create_embedding_provider
                 try:
@@ -119,7 +126,7 @@ class Runtime:
             return self._embedding_provider
 
     def provider(self):
-        with self._lock:
+        with self._provider_lock:
             if self._provider is None:
                 from app.providers.factory import create_provider
                 self._provider = create_provider(self.settings)

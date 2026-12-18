@@ -6,10 +6,11 @@ import { Plus } from "@phosphor-icons/react";
 import { DocumentStack } from "@/components/visuals/justice-vectors";
 import { CaseActions } from "@/components/shell/CaseActions";
 import { useCases } from "@/lib/cases-store";
+import { prefetchCase } from "@/lib/case-cache";
 import { caseTitle, describeStatus, plural, relativeTime, toneClasses } from "@/lib/status";
 
 export default function CasesPage() {
-  const { cases, loading, error, reload } = useCases();
+  const { cases, loading, slow, error, reload } = useCases();
   const [showArchived, setShowArchived] = useState(false);
   const active = cases.filter((item) => !item.archived);
   const archived = cases.filter((item) => item.archived);
@@ -37,7 +38,12 @@ export default function CasesPage() {
         </div>
       )}
 
-      {loading ? <p role="status" className="py-12 text-sm text-text-muted">Loading your cases…</p>
+      {loading ? (
+        <p role="status" className="py-12 text-sm text-text-muted">
+          Loading your cases…
+          {slow && <span className="mt-1 block">The server is waking up after a quiet spell. This can take up to a minute, and only happens on the first visit in a while.</span>}
+        </p>
+      )
         : error ? (
           <div role="alert" className="mt-8 rounded-base border border-semantic-error/60 bg-semantic-error/10 p-5 text-sm">{error} <button type="button" className="btn-text" onClick={() => void reload()}>Try again</button></div>
         ) : shown.length === 0 ? (
@@ -53,7 +59,7 @@ export default function CasesPage() {
               const status = describeStatus(item.status);
               return (
                 <li key={item.case_id} className="relative flex items-start gap-2" data-testid="case-card">
-                  <Link href={`/cases/${item.case_id}`} className="group min-w-0 flex-1 rounded-base py-5 focus-visible-ring">
+                  <Link href={`/cases/${item.case_id}`} onPointerEnter={() => prefetchCase(item.case_id)} onFocus={() => prefetchCase(item.case_id)} className="group min-w-0 flex-1 rounded-base py-5 focus-visible-ring">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                       <span className="min-w-0 max-w-full truncate font-display text-xl font-medium group-hover:text-accent-brass">{caseTitle(item)}</span>
                       <span className={`rounded-full border px-2 py-0.5 text-[12px] font-medium ${toneClasses[status.tone]}`}>{status.label}</span>

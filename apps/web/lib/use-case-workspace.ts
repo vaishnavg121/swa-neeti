@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { errorMessage, followAnalysis, getCase, streamAnalysis } from "@/lib/api";
+import { ApiError, errorMessage, followAnalysis, getCase, streamAnalysis } from "@/lib/api";
+import { cachedCase, forgetCase, loadCase, rememberCase } from "@/lib/case-cache";
 import type { CaseState, StreamEvent } from "@/lib/api";
 
 export type WorkspaceEvent = StreamEvent;
@@ -47,12 +48,15 @@ export function useCaseWorkspace(caseId: string) {
   /** Show a state the server just returned. Reads that started earlier can no longer replace it. */
   const accept = useCallback((data: CaseState) => {
     generation.current += 1;
+    rememberCase(caseId, data);
     if (mounted.current) setCaseState(data);
-  }, []);
+  }, [caseId]);
 
-  const refresh = useCallback(async () => {
+  /** Read the case from the server. `shared` lets the first read reuse a prefetch already under way. */
+  const refresh = useCallback(async (shared = false) => {
     const started = (generation.current += 1);
-    const data = await getCase(caseId);
+    const data = shared === true ? await loadCase(caseId) : await getCase(caseId);
+    rememberCase(caseId, data);
     if (mounted.current && started === generation.current) setCaseState(data);
     return data;
   }, [caseId]);
@@ -103,9 +107,16 @@ export function useCaseWorkspace(caseId: string) {
 
   useEffect(() => {
     mounted.current = true;
+    // A finished case seen earlier in this tab shows at once; the server's copy replaces it.
+    const cached = cachedCase(caseId);
+    const seen = !!cached && cached.status !== "draft" && cached.status !== "analyzing";
+    if (cached && seen) {
+      setCaseState(cached);
+      setLoading(false);
+    }
     (async () => {
       try {
-        const data = await refresh();
+        const data = await refresh(true);
         if (data.status === "draft") {
           // Show the research steps at once instead of waiting for the server's first event.
           setSince(analysisStartedAt(caseId) ?? Date.now());
@@ -119,6 +130,11 @@ export function useCaseWorkspace(caseId: string) {
         }
       } catch (err) {
         if (!mounted.current) return;
+        const gone = err instanceof ApiError && err.status === 404;
+        if (gone) forgetCase(caseId);
+        // A network hiccup leaves the copy already on screen; a deleted case does not stay.
+        if (seen && !gone) return;
+        setCaseState(null);
         setLoadError(errorMessage(err, "This case could not be loaded. Please refresh the page."));
         setLoading(false);
       }

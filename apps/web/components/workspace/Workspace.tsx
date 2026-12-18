@@ -33,7 +33,7 @@ export function Workspace({ caseId }: { caseId: string }) {
     // A case that was just sent keeps showing its progress while the page opens.
     const sent = analysisStartedAt(caseId);
     if (sent) return <div className="mx-auto max-w-3xl px-4 pt-6 sm:px-6 lg:pt-10"><AnalysisProgress events={[]} since={sent} preparing="Opening your case" connected /></div>;
-    return <p role="status" className="px-6 py-16 text-center text-sm text-text-muted">Opening your case…</p>;
+    return <OpeningCase />;
   }
   if (!caseState) {
     return (
@@ -48,6 +48,18 @@ export function Workspace({ caseId }: { caseId: string }) {
     <InspectorProvider caseState={caseState}>
       <Content caseId={caseId} caseState={caseState} accept={accept} events={events} connected={connected} since={since} refresh={refresh} runAnalysis={runAnalysis} />
     </InspectorProvider>
+  );
+}
+
+/** After a quiet spell the free server needs up to a minute to start; say so instead of looking stuck. */
+function OpeningCase() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const timer = window.setTimeout(() => setSlow(true), 4000); return () => window.clearTimeout(timer); }, []);
+  return (
+    <p role="status" className="px-6 py-16 text-center text-sm text-text-muted">
+      Opening your case…
+      {slow && <span className="mt-1 block">The server is waking up after a quiet spell. This can take up to a minute.</span>}
+    </p>
   );
 }
 

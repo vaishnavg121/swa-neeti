@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import json
 from collections.abc import AsyncIterator
@@ -70,9 +71,11 @@ async def get_document_storage():
 
 async def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage)) -> CaseApplicationService:
     runtime = get_runtime()
-    corpus = runtime.legal_repository()
-    case_law = runtime.case_law_repository()
-    embedding_provider = runtime.embedding_provider()
+    # In a worker thread: right after a restart the corpus may still be loading, and waiting
+    # for it here must not stop the server from answering other requests meanwhile.
+    corpus = await asyncio.to_thread(runtime.legal_repository)
+    case_law = await asyncio.to_thread(runtime.case_law_repository)
+    embedding_provider = await asyncio.to_thread(runtime.embedding_provider)
     retrieval = LegalRetrievalService(corpus, embedding_provider)
     case_retrieval = CaseLawRetrievalService(case_law, embedding_provider)
     graph_builder = CaseReasoningGraphBuilder(evidence, corpus, case_law)
@@ -112,7 +115,9 @@ async def _case_or_404(case_id: UUID, service: CaseApplicationService = Depends(
 
 @router.get("", response_model=list[CaseListItem])
 async def list_cases(repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository)):
-    return repo.list_cases()
+    # The database is in another region: the query waits on the network, so it runs in a
+    # worker thread and the server keeps answering other requests meanwhile.
+    return await asyncio.to_thread(repo.list_cases)
 
 
 # Containment edges (judgment to its paragraphs, document to its excerpts) are left out of the
