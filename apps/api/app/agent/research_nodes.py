@@ -11,6 +11,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel, field_validator
 
+from app.agent.grounding import reconcile_gaps, related_source_ids
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     FactStatus,
@@ -144,14 +145,15 @@ def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
 class LLMBasedLegalAnalyst:
     """F1-style issue evaluation: one structured call per issue, run with bounded concurrency.
 
-    Each issue only sees the authorities retrieved for its own research questions (plus any
-    precedent), which keeps prompts small, and every returned authority link is validated
-    against the supplied ids: unsupported links are removed, never repaired.
+    Each issue sees the authorities retrieved for its own research questions, then a few
+    retrieved for related issues, which keeps prompts small. Every returned authority link is
+    validated against the supplied ids: unsupported links are removed, never repaired.
     """
-    def __init__(self, provider: LLMProvider, max_concurrency: int = 6, max_authorities_per_issue: int = 8):
+    def __init__(self, provider: LLMProvider, max_concurrency: int = 6, max_authorities_per_issue: int = 8, max_related_authorities: int = 6):
         self.provider = provider
         self.max_concurrency = max_concurrency
         self.max_authorities_per_issue = max_authorities_per_issue
+        self.max_related_authorities = max_related_authorities
 
     async def analyse(
         self,
@@ -171,8 +173,13 @@ class LLMBasedLegalAnalyst:
 
         async def one(issue) -> IssueAnalysis | None:
             ids = [i for i in (issue_authority_ids or {}).get(issue.id, []) if i in packets] or list(packets)
-            ids = ids[: self.max_authorities_per_issue]
-            authorities_text = "\n\n".join(f"[{cid}] {packets[cid][0]}\n{packets[cid][1][:700]}" for cid in ids)
+            ids = list(dict.fromkeys(ids))[: self.max_authorities_per_issue]
+            questions = [q for q in state.research_plan.questions if q.issue_id == issue.id] if state.research_plan else []
+            subject = " ".join([issue.category, issue.explanation, *(text for q in questions for text in [q.question, *q.search_queries])])
+            related = related_source_ids(subject, ids, packets, set(authority_texts or {}), self.max_related_authorities)
+
+            def passages(chosen: list[str]) -> str:
+                return "\n\n".join(f"[{cid}] {packets[cid][0]}\n{packets[cid][1][:700]}" for cid in chosen)
             issue_gaps = [gap for gap in gaps if gap.issue_id in (None, issue.id)]
             gaps_text = "\n".join(f"- {gap.description}" for gap in issue_gaps[:6]) or "None."
             user_prompt = f"""ISSUE: {issue.category}
@@ -184,8 +191,11 @@ CASE FACTS (user assertions unless marked otherwise):
 MISSING INFORMATION:
 {missing_text or "None."}{documents_section()}
 
-RETRIEVED AUTHORITIES (cite only these ids):
-{authorities_text or "No authorities retrieved."}
+RETRIEVED AUTHORITIES (cite only ids shown here or in the next section):
+{passages(ids) or "No authorities retrieved."}
+
+ALSO RETRIEVED FOR RELATED ISSUES (cite only where they bear on this issue):
+{passages(related) or "None."}
 
 KNOWN RESEARCH GAPS:
 {gaps_text}
@@ -197,7 +207,7 @@ Analyse this issue only."""
                 except ProviderException:
                     state.research_warnings.append(f"Analysis of the issue '{issue.category}' could not be completed because the inference provider did not return a valid result.")
                     return None
-            allowed = set(ids)
+            allowed = set(ids) | set(related)
             kept = [support for support in analysis.authority_support if support.chunk_ids and all(cid in allowed for cid in support.chunk_ids)]
             dropped = len(analysis.authority_support) - len(kept)
             if dropped:
@@ -210,7 +220,9 @@ Analyse this issue only."""
             return analysis
 
         results = await asyncio.gather(*[one(issue) for issue in state.legal_issues])
-        return [item for item in results if item is not None]
+        analyses = [item for item in results if item is not None]
+        reconcile_gaps(analyses, packets)
+        return analyses
 
 
 class LLMBasedSufficiencyEvaluator:
@@ -274,7 +286,7 @@ class LLMBasedPreliminarySynthesis:
 
     def build_prompt(self, state: CaseState, include_matrices: bool = True) -> str:
         analyses_text = "\n\n".join(
-            f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
+            f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nSOURCES CITED: {'; '.join(dict.fromkeys(label for s in a.authority_support for label in s.citation_labels)) or 'None'}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
             for a in state.issue_analyses
         )
         authorities_text = "\n".join(

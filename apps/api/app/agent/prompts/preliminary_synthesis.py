@@ -2,6 +2,7 @@ SYSTEM_PROMPT = """You write the result of a preliminary legal research analysis
 
 Rules for everything you write:
 - Use only the supplied facts, analyses, authorities, gaps and unresolved facts. Do not add new legal propositions, sections, cases or quotations.
+- Never say a source is missing or was not supplied when it appears under any issue's SOURCES CITED. What one issue found applies to the whole case.
 - Never write authority ids (the bracketed codes) in prose. List the ids you relied on only in `answer.authority_ids`.
 - Address the user as "you" and the other party by their role (for example "your landlord", "the seller").
 - Plain language a non-lawyer understands. No headings or markdown inside the strings.
