@@ -3,9 +3,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.agent.grounding import reconcile_gaps
-from app.agent.research_nodes import LLMBasedLegalAnalyst, LLMBasedPreliminarySynthesis
-from app.domain.models import AuthoritySupport, CaseState, IssueAnalysis, LegalAuthority, LegalIssue
+from app.agent.grounding import asserted_by_user, place_user_points, reconcile_gaps
+from app.agent.research_nodes import CaseAnswerOutput, LLMBasedLegalAnalyst, LLMBasedPreliminarySynthesis, build_case_answer
+from app.domain.models import AuthoritySupport, CaseState, FactStatus, IssueAnalysis, LegalAuthority, LegalIssue, MaterialFact
 
 SECTION_18 = ("Limitation Act, 1963, Section 18", "Where, before the expiration of the prescribed period for a suit, an acknowledgment of liability has been made in writing signed by the party, a fresh period of limitation shall be computed.")
 FILLER = {f"judgment-{n}": ("Long Judgment v. State, 2021", f"The limitation period for a suit for recovery was considered at length in paragraph {n}.") for n in range(12)}
@@ -80,3 +80,63 @@ def test_the_summary_is_told_which_sources_each_issue_cites():
     analysis.authority_support[0].citation_labels = [SECTION_18[0]]
     prompt = LLMBasedPreliminarySynthesis(None).build_prompt(CaseState(raw_intake="I lent money.", legal_issues=[issue], issue_analyses=[analysis]))
     assert "SOURCES CITED: Limitation Act, 1963, Section 18" in prompt
+
+
+def _fact(number: int, statement: str, source: str, status: FactStatus = FactStatus.DISPUTED) -> MaterialFact:
+    return MaterialFact(id=f"fact-{number}", statement=statement, source_text=source, status=status)
+
+
+# Wording taken from live runs on 2026-12-19.
+WARDROBE = _fact(1, "You say the wardrobe was already damaged when you moved in.", "I say the wardrobe was already damaged when I moved in")
+BILL = _fact(2, "You paid the January electricity bill yourself", "I paid the January electricity bill myself")
+DEDUCTED = _fact(3, "He deducted Rs 12,000 for alleged damage to a wardrobe", "He deducted Rs 12,000 for alleged damage to a wardrobe")
+EXTENSION = _fact(4, "Arvind Mehta now says the repayment date was extended verbally to December 2025.", "He now says the repayment date was extended verbally to December 2025")
+VOLTAGE = _fact(5, "The service centre says the damage was caused by voltage fluctuation in your house.", "The service centre now says the damage was caused by voltage fluctuation in my house")
+NO_NOTICE = _fact(6, "You have not sent a legal notice.", "I have not sent him any legal notice yet", FactStatus.ESTABLISHED)
+
+
+def test_who_asserts_a_disputed_fact():
+    assert asserted_by_user(WARDROBE) and asserted_by_user(BILL)
+    assert not any(asserted_by_user(fact) for fact in (DEDUCTED, EXTENSION, VOLTAGE))
+
+
+@pytest.mark.asyncio
+async def test_the_users_disputed_statements_count_for_the_user():
+    issue = LegalIssue(id="issue-1", category="Deductions", explanation="", confidence="high")
+    state = CaseState(raw_intake="My deposit was kept.", legal_issues=[issue], established_facts=[WARDROBE, BILL, DEDUCTED, EXTENSION, NO_NOTICE])
+    prompts: list[str] = []
+
+    class Analyst:
+        async def structured(self, *, system_prompt, user_prompt, schema, **kwargs):
+            prompts.append(user_prompt)
+            analysis = _analysis(issue, ["s18"])
+            analysis.supporting_facts = ["He has not given you any itemised invoice."]
+            analysis.adverse_facts = [f"{WARDROBE.statement} [disputed]", f"{BILL.statement} [disputed]", f"{EXTENSION.statement} [disputed]", NO_NOTICE.statement]
+            return analysis
+
+    (analysis,) = await LLMBasedLegalAnalyst(Analyst()).analyse(state, {}, [], authority_texts={"s18": SECTION_18})
+    assert analysis.supporting_facts == ["He has not given you any itemised invoice.", f"{WARDROBE.statement} (disputed)", f"{BILL.statement} (disputed)"]
+    assert analysis.adverse_facts == [f"{EXTENSION.statement} (disputed)", NO_NOTICE.statement]
+    listed = prompts[0].split("DISPUTED FACTS THE USER ASSERTS")[1].split("MISSING INFORMATION")[0]
+    assert WARDROBE.statement in listed and BILL.statement in listed and EXTENSION.statement not in listed
+
+
+def test_the_direct_answer_keeps_the_users_points_on_the_users_side():
+    state = CaseState(raw_intake="My deposit was kept.", established_facts=[WARDROBE, BILL, DEDUCTED])
+    weakness = "Your claims about the wardrobe and the electricity bill are disputed and need evidence."
+    answer = build_case_answer(CaseAnswerOutput(bottom_line="A deposit claim.", your_side=["No invoice was given.", "You paid the January electricity bill yourself."],
+                                                other_side=["The wardrobe was already damaged when you moved in [disputed].", "You paid the January electricity bill yourself [disputed].", weakness]), state)
+    assert answer is not None
+    assert answer.other_side == [weakness]
+    assert answer.your_side == ["No invoice was given.", "You paid the January electricity bill yourself. (disputed)", "The wardrobe was already damaged when you moved in. (disputed)"]
+
+
+def test_points_are_untouched_when_nothing_is_disputed():
+    state = CaseState(raw_intake="I lent money.", established_facts=[NO_NOTICE])
+    assert place_user_points(["You have the agreement."], [NO_NOTICE.statement], state) == (["You have the agreement."], [NO_NOTICE.statement])
+
+
+def test_the_summary_is_told_whose_point_each_disputed_fact_is():
+    prompt = LLMBasedPreliminarySynthesis(None).build_prompt(CaseState(raw_intake="x", established_facts=[WARDROBE, EXTENSION]))
+    assert f"- {WARDROBE.statement} (the user's point; the other side disputes it)" in prompt
+    assert f"- {EXTENSION.statement} (the other side's point; the user disputes it)" in prompt

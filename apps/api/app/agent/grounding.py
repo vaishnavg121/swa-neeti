@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 
-from app.domain.models import IssueAnalysis
+from app.domain.models import CaseState, FactStatus, IssueAnalysis, MaterialFact
 
 # --- Sources shared between related issues ---------------------------------------------------
 
@@ -85,3 +85,58 @@ def reconcile_gaps(analyses: list[IssueAnalysis], packets: dict[str, tuple[str, 
                 gap = f"Not settled for this issue: {absence['topic']} ({note})." if absence and all(found) else f"{gap.rstrip('. ')} ({note})."
             corrected.append(gap)
         analysis.research_gaps = corrected
+
+
+# --- Whose point is it -----------------------------------------------------------------------
+
+_SAYS = r"(?:say|state|claim|maintain|insist|contend|assert|believe|dispute|deny)"
+_USER_SAYS = re.compile(rf"^you (?:also |now |still )?{_SAYS}\b", re.IGNORECASE)
+_OTHER_SAYS = re.compile(r"^(?!you\b).*?\b(?:says|states|claims|maintains|insists|contends|asserts|believes|disputes|denies|alleges|argues|say|claim|allege)\b", re.IGNORECASE)
+_FIRST_PERSON = re.compile(r"^(?:that )?(?:I|my|we|our)\b")
+_MARK = re.compile(r"\s*[\[(]disputed[\])]", re.IGNORECASE)
+_ATTRIBUTION = {"say", "says", "said", "state", "claim", "claims", "maintain", "insist", "contend", "assert", "believe", "dispute", "deny", "that", "the", "a", "an", "you", "your", "now", "also", "still"}
+
+
+def asserted_by_user(fact: MaterialFact) -> bool:
+    """True when the statement is the user's own account rather than a report of the other side's."""
+    if _OTHER_SAYS.search(fact.statement):
+        return False
+    return bool(_USER_SAYS.search(fact.statement) or _FIRST_PERSON.search(fact.source_text.strip()))
+
+
+def disputed_facts(state: CaseState) -> tuple[list[MaterialFact], list[MaterialFact]]:
+    """Disputed facts the user asserts, and disputed facts the other side asserts."""
+    disputed = [fact for fact in state.current_facts if fact.status == FactStatus.DISPUTED]
+    disputed += [fact for fact in state.disputed_facts if fact.id not in {item.id for item in disputed}]
+    mine = [fact for fact in disputed if asserted_by_user(fact)]
+    return mine, [fact for fact in disputed if fact not in mine]
+
+
+def _content(text: str) -> set[str]:
+    return {word for word in re.findall(r"[a-z0-9]+", _MARK.sub("", text).lower()) if word not in _ATTRIBUTION}
+
+
+def _restates(point: str, fact: MaterialFact) -> bool:
+    """The point is the fact itself, with nothing added (an added weakness is a different point)."""
+    said, recorded = _content(point), _content(fact.statement)
+    return point.strip() == fact.id or bool(said) and said <= recorded and len(said) >= 0.6 * len(recorded)
+
+
+def place_user_points(for_user: list[str], against_user: list[str], state: CaseState) -> tuple[list[str], list[str]]:
+    """Move the user's own disputed statements to the user's side.
+
+    That the other side contests a statement makes it disputed, not a point against the user.
+    """
+    mine, _ = disputed_facts(state)
+
+    def own(point: str) -> bool:
+        return any(_restates(point, fact) for fact in mine)
+
+    def mark(point: str) -> str:
+        plain = _MARK.sub("", point).strip()
+        return f"{plain} (disputed)" if plain != point.strip() or own(point) else point
+
+    kept = [point for point in against_user if not own(point)]
+    have = [_content(point) for point in for_user]
+    moved = [point for point in against_user if own(point) and _content(point) not in have]
+    return [mark(point) for point in for_user + moved], [mark(point) for point in kept]

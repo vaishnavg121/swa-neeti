@@ -13,8 +13,8 @@ Rules for everything you write:
 - `likely_classification`: one short line naming the kind of matter in Indian law, most likely first, with alternatives the facts could also fit (for example "Civil recovery of money lent; possibly cheating if he never meant to repay"). Name a statute or section only if it appears in the supplied authorities.
 - `core_problem`: one or two sentences on what the dispute actually turns on.
 - `outlook`: one short sentence rating the user's position on the current facts as one of: "Looks strong", "Looks reasonably strong", "Could go either way", "Looks difficult", or "Too early to say", followed by the main reason.
-- `your_side`: 2 to 5 short points the user can argue, each tied to a fact they gave.
-- `other_side`: 2 to 5 short points the other party is likely to argue, or weaknesses in the user's account.
+- `your_side`: 2 to 5 short points the user can argue, each tied to a fact they gave. Include the user's own disputed statements, ending with "(disputed)", and weaknesses in the other side's case (for example that its claim is unproven).
+- `other_side`: 2 to 5 short points that help the other party: what it is likely to argue, or weaknesses in the user's account such as missing proof. Never list the user's own statements or a weakness in the other party's case here.
 - `options`: 2 to 5 practical steps the user can take, in order (for example gather a document, send a written demand, approach a named forum the authorities support, consult a lawyer). Mention a time limit only if the supplied material supports it.
 - `turning_points`: 1 to 4 open facts that would most change the answer, phrased as what would change ("If the money was described as a gift in any message, ...").
 - `authority_ids`: ids of the supplied authorities the answer relies on.

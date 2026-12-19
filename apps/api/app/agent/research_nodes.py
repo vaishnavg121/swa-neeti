@@ -11,7 +11,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel, field_validator
 
-from app.agent.grounding import reconcile_gaps, related_source_ids
+from app.agent.grounding import disputed_facts, place_user_points, reconcile_gaps, related_source_ids
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     FactStatus,
@@ -167,7 +167,8 @@ class LLMBasedLegalAnalyst:
         packets: dict[str, tuple[str, str]] = dict(authority_texts or {})
         for chunk_id, item in authorities.items():
             packets.setdefault(chunk_id, (item.citation_label, item.exact_text))
-        facts_text = "\n".join(f"- {fact.statement}" + (" [disputed]" if fact.status.value == "disputed" else "") for fact in state.current_facts)
+        facts_text = "\n".join(f"- {fact.statement}" + (" (disputed)" if fact.status.value == "disputed" else "") for fact in state.current_facts)
+        own_disputed = "\n".join(f"- {fact.statement}" for fact in disputed_facts(state)[0]) or "None."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts)
         semaphore = asyncio.Semaphore(self.max_concurrency)
 
@@ -187,6 +188,9 @@ EXPLANATION: {issue.explanation}
 
 CASE FACTS (user assertions unless marked otherwise):
 {facts_text or "None."}
+
+DISPUTED FACTS THE USER ASSERTS (these help the user, so they belong in supporting_facts):
+{own_disputed}
 
 MISSING INFORMATION:
 {missing_text or "None."}{documents_section()}
@@ -215,6 +219,7 @@ Analyse this issue only."""
             for support in kept:
                 support.citation_labels = [packets[cid][0] for cid in support.chunk_ids]
             analysis.authority_support = kept
+            analysis.supporting_facts, analysis.adverse_facts = place_user_points(analysis.supporting_facts, analysis.adverse_facts, state)
             analysis.issue_id = issue.id
             analysis.issue = issue.category
             return analysis
@@ -293,7 +298,8 @@ class LLMBasedPreliminarySynthesis:
             f"- [{auth.id}] {auth.citation or auth.title}: {auth.provenance}" for auth in state.retrieved_authorities
         ) or "No authorities."
         issues_text = "\n".join(f"- {issue.category}: {issue.explanation}" for issue in state.legal_issues) or "None."
-        disputed_text = "\n".join(f"- {fact.statement}" for fact in state.disputed_facts) or "None."
+        own_disputed, other_disputed = disputed_facts(state)
+        disputed_text = "\n".join([f"- {fact.statement} (the user's point; the other side disputes it)" for fact in own_disputed] + [f"- {fact.statement} (the other side's point; the user disputes it)" for fact in other_disputed]) or "None."
         sides_text = "\n\n".join(
             f"ISSUE: {a.issue}\nPOINTS FOR THE USER: {'; '.join(a.supporting_facts) or 'None recorded'}\nPOINTS FOR THE OTHER SIDE / WEAKNESSES: {'; '.join(a.adverse_facts) or 'None recorded'}\nWHAT THE LAW REQUIRES: {'; '.join(a.applicable_principles) or 'Not stated'}"
             for a in state.issue_analyses
@@ -992,6 +998,7 @@ def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "Case
 
     if raw is None or not strip_inline_ids(raw.bottom_line):
         return None
+    your_side, other_side = place_user_points(raw.your_side, raw.other_side, state)
     known = {authority.id: authority for authority in state.retrieved_authorities}
     everything = " ".join([raw.bottom_line, raw.likely_classification, raw.core_problem, *raw.your_side, *raw.other_side, *raw.options])
     inline = [token for token in _INLINE_ID.findall(everything) if token in known]
@@ -1000,8 +1007,8 @@ def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "Case
         likely_classification=strip_inline_ids(raw.likely_classification)[:300],
         core_problem=strip_inline_ids(raw.core_problem)[:600],
         outlook=strip_inline_ids(raw.outlook)[:300],
-        your_side=_clean_points(raw.your_side),
-        other_side=_clean_points(raw.other_side),
+        your_side=_clean_points(your_side, 6),
+        other_side=_clean_points(other_side),
         options=_clean_points(raw.options),
         turning_points=_clean_points(raw.turning_points, 4),
         authority_ids=resolve_cited_authorities(list(raw.authority_ids) + inline, everything, known),
