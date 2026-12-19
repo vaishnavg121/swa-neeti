@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import copy
-
 from app.agent.nodes import documents_section
 import asyncio
 import re
@@ -558,47 +556,14 @@ async def run_research_loop(
     max_parallel_searches: int = 6,
     missing_ready: "Callable[[], Awaitable[None]] | None" = None,
 ):
-    """Research, started before the open-questions review finishes.
-
-    The open-questions review is slow and rarely pauses research, so research no longer waits
-    for it. When it finishes with a question that must be answered first, the research done so
-    far is discarded and the case pauses exactly as if research had never started.
-    """
+    """Research the identified issues once the open questions are known."""
     limits = dict(max_iterations=max_iterations, max_queries_per_question=max_queries_per_question, max_authorities_per_question=max_authorities_per_question, max_total_authorities=max_total_authorities, max_parallel_searches=max_parallel_searches)
-    if missing_ready is None:
-        async for activity in _run_research(state, provider, retrieval_tool, **limits):
-            yield activity
-        return
-
-    snapshot = {name: copy.copy(getattr(state, name)) for name in _RESEARCH_FIELDS}
-    traces = copy.copy(getattr(state, "_retrieval_traces", None))
-    missing_task = asyncio.ensure_future(missing_ready())
-    body = _run_research(state, provider, retrieval_tool, check_blocking=False, **limits)
-    paused = False
-    try:
-        async for activity in body:
-            if missing_task.done():
-                missing_task.result()
-                if blocking_missing_facts(state):
-                    paused = True
-                    break
-            yield activity
-        if not paused:
-            await missing_task
-            paused = bool(blocking_missing_facts(state))
-    except BaseException:
-        missing_task.cancel()
-        raise
-    finally:
-        await body.aclose()
-    if paused:
-        for name, value in snapshot.items():
-            setattr(state, name, value)
-        state._retrieval_traces = traces if traces is not None else []
-        yield _pause_for_clarification(state)
-
-
-_RESEARCH_FIELDS = ("research_plan", "retrieved_authorities", "research_gaps", "research_iterations", "issue_analyses", "research_warnings", "research_status")
+    if missing_ready is not None:
+        # The planner and the issue analyses read the open questions, so research starts only
+        # once they are known: speed never changes what the models are given.
+        await missing_ready()
+    async for activity in _run_research(state, provider, retrieval_tool, **limits):
+        yield activity
 
 
 def blocking_missing_facts(state: CaseState) -> list[str]:
