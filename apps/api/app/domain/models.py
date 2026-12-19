@@ -443,7 +443,6 @@ class CaseState(BaseModel):
     # Search records of the current run (app.legal.trace.RetrievalTrace). Stored next to the run,
     # never inside the snapshot, and served by a separate endpoint.
     _retrieval_traces: list = PrivateAttr(default_factory=list)
-    _issue_queries: dict = PrivateAttr(default_factory=dict)
 
     case_id: UUID = Field(default_factory=uuid4)
     case_revision: int = 1

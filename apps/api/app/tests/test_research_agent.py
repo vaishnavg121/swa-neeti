@@ -187,30 +187,6 @@ async def test_open_questions_arriving_with_the_plan_still_pause_research() -> N
 
 
 @pytest.mark.asyncio
-async def test_queries_written_with_the_issues_replace_the_planning_call() -> None:
-    from app.agent.research_nodes import research_plan_from_issue_queries
-
-    class CountingProvider(DeterministicProvider):
-        plans = 0
-
-        async def structured(self, *, system_prompt, user_prompt, schema, **kwargs):
-            if schema.__name__ == "ResearchPlan":
-                self.plans += 1
-            return await super().structured(system_prompt=system_prompt, user_prompt=user_prompt, schema=schema)
-
-    state = state_with_issue("Repayment or contractual dispute")
-    assert research_plan_from_issue_queries(state) is None  # no queries: the planner still runs
-    state._issue_queries = {"issue-1": ["loan repayment breach of contract", "recovery of money lent"]}
-    provider = CountingProvider()
-    async for _ in run_research_loop(state, provider, await retrieval_tool()):
-        pass
-    assert provider.plans == 0
-    assert state.research_plan.questions[0].search_queries == ["loan repayment breach of contract", "recovery of money lent"]
-    assert state.retrieved_authorities
-    assert "search_queries" not in state.legal_issues[0].model_dump()
-
-
-@pytest.mark.asyncio
 async def test_research_starts_before_the_open_questions_review_finishes() -> None:
     state = state_with_issue("Repayment or contractual dispute")
     release = asyncio.Event()

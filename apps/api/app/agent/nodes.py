@@ -21,14 +21,8 @@ class MissingFactsOutput(BaseModel):
     missing_facts: list[MissingFact] = Field(default_factory=list)
 
 
-class SpottedIssue(LegalIssue):
-    # Keyword queries for the statute and judgment search, written with the issue so research
-    # can start without a separate planning call. Kept off ``LegalIssue`` (the API model).
-    search_queries: list[str] = Field(default_factory=list)
-
-
 class IssueSpottingOutput(BaseModel):
-    legal_issues: list[SpottedIssue] = Field(default_factory=list)
+    legal_issues: list[LegalIssue] = Field(default_factory=list)
 
 
 # Text of the documents the user uploaded for the case being analysed. Set per analysis run or
