@@ -209,67 +209,84 @@ async def execute_analysis(
         yield _stage_marker("legal_research", "completed" if "requirement_analysis" not in state.degraded_stages else "degraded", started)
         await save()
 
-        # 4. Arguments (deterministic, built only from validated analyses) -------------
-        if adversarial_service:
-            started = time.monotonic()
-            mapping = {
-                "argument_started": StreamEventType.ARGUMENT_ANALYSIS_STARTED,
-                "primary_argument": StreamEventType.PRIMARY_ARGUMENT_COMPLETED,
-                "opposing_argument": StreamEventType.OPPOSING_ARGUMENT_COMPLETED,
-                "contradiction_started": StreamEventType.CONTRADICTION_CHECK_STARTED,
-                "contradiction": StreamEventType.CONTRADICTION_DETECTED,
-                "contradiction_completed": StreamEventType.CONTRADICTION_CHECK_COMPLETED,
-                "material_started": StreamEventType.MATERIAL_FACT_ANALYSIS_STARTED,
-                "material_fact": StreamEventType.MATERIAL_FACT_IDENTIFIED,
-                "scenario_started": StreamEventType.SCENARIO_GENERATION_STARTED,
-                "scenario": StreamEventType.CASE_TURN_IDENTIFIED,
-                "scenario_completed": StreamEventType.SCENARIO_GENERATION_COMPLETED,
-                "balanced_started": StreamEventType.BALANCED_ASSESSMENT_STARTED,
-                "balanced": StreamEventType.BALANCED_ASSESSMENT_COMPLETED,
-            }
-            async for activity in adversarial_service.run(state):
-                yield event(mapping[activity.kind], "adversarial_reasoning", activity.title, activity.summary, **activity.metadata)
-            yield _stage_marker("adversarial_reasoning", "completed", started)
+        # The written answer depends only on the validated research above, so it is requested
+        # now and written while arguments and the reasoning map are built. It is still checked
+        # against the reasoning map below, and discarded if the map is invalid.
+        synthesis_task = None
+        if state.issue_analyses:
+            synthesizer = LLMBasedPreliminarySynthesis(provider)
+            synthesis_task = asyncio.create_task(synthesizer.complete(synthesizer.build_prompt(state, include_matrices=False)))
+            synthesis_started = time.monotonic()
+            await asyncio.sleep(0)  # let the request go out before the deterministic work below
+        try:
+            # 4. Arguments (deterministic, built only from validated analyses) -------------
+            if adversarial_service:
+                started = time.monotonic()
+                mapping = {
+                    "argument_started": StreamEventType.ARGUMENT_ANALYSIS_STARTED,
+                    "primary_argument": StreamEventType.PRIMARY_ARGUMENT_COMPLETED,
+                    "opposing_argument": StreamEventType.OPPOSING_ARGUMENT_COMPLETED,
+                    "contradiction_started": StreamEventType.CONTRADICTION_CHECK_STARTED,
+                    "contradiction": StreamEventType.CONTRADICTION_DETECTED,
+                    "contradiction_completed": StreamEventType.CONTRADICTION_CHECK_COMPLETED,
+                    "material_started": StreamEventType.MATERIAL_FACT_ANALYSIS_STARTED,
+                    "material_fact": StreamEventType.MATERIAL_FACT_IDENTIFIED,
+                    "scenario_started": StreamEventType.SCENARIO_GENERATION_STARTED,
+                    "scenario": StreamEventType.CASE_TURN_IDENTIFIED,
+                    "scenario_completed": StreamEventType.SCENARIO_GENERATION_COMPLETED,
+                    "balanced_started": StreamEventType.BALANCED_ASSESSMENT_STARTED,
+                    "balanced": StreamEventType.BALANCED_ASSESSMENT_COMPLETED,
+                }
+                async for activity in adversarial_service.run(state):
+                    yield event(mapping[activity.kind], "adversarial_reasoning", activity.title, activity.summary, **activity.metadata)
+                yield _stage_marker("adversarial_reasoning", "completed", started)
 
-        # 5. Reasoning graph -----------------------------------------------------------
-        graph_is_valid = True
-        reasoning_graph = None
-        if reasoning_graph_builder and graph_validator and fact_reconciler:
-            started = time.monotonic()
-            yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
-            reconciliations = await run_database(evidence_repository, fact_reconciler.reconcile, state, evidence_repository)
-            for item in reconciliations:
-                yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
-            yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
-            reasoning_graph = await run_database(evidence_repository, reasoning_graph_builder.build, state, reconciliations)
-            yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
-            validation = await run_database(evidence_repository, graph_validator.validate, reasoning_graph, evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
-            graph_is_valid = validation.valid
-            state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
-            yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validated", "The reasoning map is valid." if validation.valid else "Unsupported relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)
-            if validation.valid:
-                state.analysis_stale = False
-                matrix_service = SupportMatrixService()
-                state.support_matrices = [matrix_service.generate(reasoning_graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
-                yield event(StreamEventType.SUPPORT_MATRIX_COMPLETED, "reasoning_graph", "Issue support matrix complete", f"Prepared {len(state.support_matrices)} grounded issue view(s).", issues=len(state.support_matrices))
-            else:
-                state.support_matrices = []
-                state.degraded_stages.append("reasoning_graph")
-                state.research_warnings.append("Reasoning-map validation failed; the written summary was not generated.")
-            graph_finished = _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
-            await save()
-            yield graph_finished
+            # 5. Reasoning graph -----------------------------------------------------------
+            graph_is_valid = True
+            reasoning_graph = None
+            if reasoning_graph_builder and graph_validator and fact_reconciler:
+                started = time.monotonic()
+                yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
+                reconciliations = await run_database(evidence_repository, fact_reconciler.reconcile, state, evidence_repository)
+                for item in reconciliations:
+                    yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
+                yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
+                reasoning_graph = await run_database(evidence_repository, reasoning_graph_builder.build, state, reconciliations)
+                yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
+                validation = await run_database(evidence_repository, graph_validator.validate, reasoning_graph, evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
+                graph_is_valid = validation.valid
+                state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
+                yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validated", "The reasoning map is valid." if validation.valid else "Unsupported relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)
+                if validation.valid:
+                    state.analysis_stale = False
+                    matrix_service = SupportMatrixService()
+                    state.support_matrices = [matrix_service.generate(reasoning_graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
+                    yield event(StreamEventType.SUPPORT_MATRIX_COMPLETED, "reasoning_graph", "Issue support matrix complete", f"Prepared {len(state.support_matrices)} grounded issue view(s).", issues=len(state.support_matrices))
+                else:
+                    state.support_matrices = []
+                    state.degraded_stages.append("reasoning_graph")
+                    state.research_warnings.append("Reasoning-map validation failed; the written summary was not generated.")
+                graph_finished = _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
+                await save()
+                yield graph_finished
+
+        except BaseException:
+            if synthesis_task:
+                synthesis_task.cancel()
+            raise
 
         # 6. Synthesis -----------------------------------------------------------------
         state.preliminary_synthesis = None
         state.case_answer = None
+        if synthesis_task and not graph_is_valid:
+            synthesis_task.cancel()
         if not state.issue_analyses:
             state.synthesis_status = "skipped"
         elif graph_is_valid:
-            started = time.monotonic()
+            started = synthesis_started
             yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "preliminary_synthesis", "Preparing the preliminary assessment", "Summarising only the validated findings, with their limitations.")
             try:
-                output = await LLMBasedPreliminarySynthesis(provider).synthesize_with_answer(state)
+                output = await synthesis_task
                 summary_text = strip_inline_ids(output.summary)
                 validator = GroundedSynthesisValidator()
                 claim_validation = validator.validate(summary_text, state, reasoning_graph) if reasoning_graph else None

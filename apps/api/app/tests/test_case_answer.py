@@ -75,3 +75,31 @@ def test_synthesis_without_a_direct_answer_is_rejected_so_it_is_retried():
     with pytest.raises(ValidationError):
         PreliminarySynthesisOutput.model_validate({"summary": "Only a summary.", "answer": {"bottom_line": " "}})
     assert list(PreliminarySynthesisOutput.model_json_schema()["properties"])[0] == "answer"
+
+
+@pytest.mark.asyncio
+async def test_the_answer_is_written_while_the_reasoning_map_is_built():
+    order: list[str] = []
+
+    class Recording(DeterministicProvider):
+        async def structured(self, *, system_prompt, user_prompt, schema, **kwargs):
+            if schema.__name__ == "PreliminarySynthesisOutput":
+                order.append("synthesis")
+            return await super().structured(system_prompt=system_prompt, user_prompt=user_prompt, schema=schema)
+
+    service = _service(Recording())
+    original = CaseReasoningGraphBuilder.build
+
+    def build(self, *args, **kwargs):
+        order.append("reasoning_map")
+        return original(self, *args, **kwargs)
+
+    CaseReasoningGraphBuilder.build = build
+    try:
+        case = await service.create("I lent my friend Rs 2 lakh as a loan by bank transfer and he refuses to repay it.")
+        _ = [item async for item in service.analyze_stream(case.case_id)]
+    finally:
+        CaseReasoningGraphBuilder.build = original
+    state = await service.get(case.case_id)
+    assert order[:2] == ["synthesis", "reasoning_map"]
+    assert state.case_answer is not None and state.preliminary_synthesis

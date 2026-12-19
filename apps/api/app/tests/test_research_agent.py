@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date
 from pathlib import Path
 
@@ -207,3 +208,46 @@ async def test_queries_written_with_the_issues_replace_the_planning_call() -> No
     assert state.research_plan.questions[0].search_queries == ["loan repayment breach of contract", "recovery of money lent"]
     assert state.retrieved_authorities
     assert "search_queries" not in state.legal_issues[0].model_dump()
+
+
+@pytest.mark.asyncio
+async def test_research_starts_before_the_open_questions_review_finishes() -> None:
+    state = state_with_issue("Repayment or contractual dispute")
+    release = asyncio.Event()
+    seen_before_release: list[str] = []
+
+    async def missing_ready() -> None:
+        await release.wait()
+        state.missing_facts = []
+
+    async for activity in run_research_loop(state, DeterministicProvider(), await retrieval_tool(), missing_ready=missing_ready):
+        if not release.is_set():
+            seen_before_release.append(activity.kind)
+            if activity.kind == "search_completed":
+                release.set()
+    assert "search_completed" in seen_before_release
+    assert state.research_status != ResearchStatus.BLOCKED
+    assert state.retrieved_authorities
+
+
+@pytest.mark.asyncio
+async def test_a_late_blocking_question_discards_research_and_pauses() -> None:
+    state = state_with_issue("Repayment or contractual dispute")
+    release = asyncio.Event()
+
+    async def missing_ready() -> None:
+        await release.wait()
+        state.missing_facts = [MissingFact(id="gift-loan", question="Was the transfer a gift or a loan?", reason="Changes the obligation.", materiality=Materiality.HIGH)]
+
+    kinds = []
+    async for activity in run_research_loop(state, DeterministicProvider(), await retrieval_tool(), missing_ready=missing_ready):
+        kinds.append(activity.kind)
+        if activity.kind == "authority":
+            release.set()
+            await asyncio.sleep(0)
+    assert "authority" in kinds
+    assert kinds[-1] == "research_gap"
+    assert state.research_status == ResearchStatus.BLOCKED
+    assert not state.retrieved_authorities
+    assert not state.issue_analyses
+    assert [gap.id for gap in state.research_gaps] == ["gap-blocking-facts"]

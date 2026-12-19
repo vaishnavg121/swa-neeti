@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import copy
+
 from app.agent.nodes import documents_section
 import asyncio
 import re
@@ -282,6 +284,16 @@ class LLMBasedPreliminarySynthesis:
         return (await self.synthesize_with_answer(state)).summary
 
     async def synthesize_with_answer(self, state: CaseState) -> PreliminarySynthesisOutput:
+        return await self.complete(self.build_prompt(state))
+
+    async def complete(self, user_prompt: str) -> PreliminarySynthesisOutput:
+        return await self.provider.structured(
+            system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            schema=PreliminarySynthesisOutput,
+        )
+
+    def build_prompt(self, state: CaseState, include_matrices: bool = True) -> str:
         analyses_text = "\n\n".join(
             f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
             for a in state.issue_analyses
@@ -297,7 +309,7 @@ class LLMBasedPreliminarySynthesis:
         ) or "None."
         gaps_text = "\n".join(f"- {gap.description}: {gap.reason}" for gap in state.research_gaps) or "No gaps."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
-        matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if state.support_matrices else "No validated support matrix is available."
+        matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if include_matrices and state.support_matrices else "No validated support matrix is available."
 
         current_facts = "\n".join(f"- {fact.statement}" for fact in state.established_facts if fact.status != FactStatus.SUPERSEDED) or "None."
         user_prompt = f"""CASE SUMMARY: {state.case_summary}
@@ -332,13 +344,9 @@ VALIDATED ISSUE SUPPORT MATRICES:
 {matrices_text}{documents_section()}
 
 Produce `answer` first (the direct answer the user reads first; it is required and must include `bottom_line`), then `summary` (a concise preliminary legal research analysis summary). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
-
-        result = await self.provider.structured(
-            system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-            schema=PreliminarySynthesisOutput,
-        )
-        return result
+        if not include_matrices:
+            user_prompt = user_prompt.replace("VALIDATED ISSUE SUPPORT MATRICES:\nNo validated support matrix is available.", "VALIDATED ISSUE SUPPORT MATRICES:\nNot included; the issue analyses and authorities above are the validated findings.")
+        return user_prompt
 
 
 class LLMBasedFollowUpAnswerer:
@@ -568,7 +576,85 @@ async def run_research_loop(
     max_total_authorities: int = 20,
     max_parallel_searches: int = 6,
     missing_ready: "Callable[[], Awaitable[None]] | None" = None,
-) -> None:
+):
+    """Research, started before the open-questions review finishes.
+
+    The open-questions review is slow and rarely pauses research, so research no longer waits
+    for it. When it finishes with a question that must be answered first, the research done so
+    far is discarded and the case pauses exactly as if research had never started.
+    """
+    limits = dict(max_iterations=max_iterations, max_queries_per_question=max_queries_per_question, max_authorities_per_question=max_authorities_per_question, max_total_authorities=max_total_authorities, max_parallel_searches=max_parallel_searches)
+    if missing_ready is None:
+        async for activity in _run_research(state, provider, retrieval_tool, **limits):
+            yield activity
+        return
+
+    snapshot = {name: copy.copy(getattr(state, name)) for name in _RESEARCH_FIELDS}
+    traces = copy.copy(getattr(state, "_retrieval_traces", None))
+    missing_task = asyncio.ensure_future(missing_ready())
+    body = _run_research(state, provider, retrieval_tool, check_blocking=False, **limits)
+    paused = False
+    try:
+        async for activity in body:
+            if missing_task.done():
+                missing_task.result()
+                if blocking_missing_facts(state):
+                    paused = True
+                    break
+            yield activity
+        if not paused:
+            await missing_task
+            paused = bool(blocking_missing_facts(state))
+    except BaseException:
+        missing_task.cancel()
+        raise
+    finally:
+        await body.aclose()
+    if paused:
+        for name, value in snapshot.items():
+            setattr(state, name, value)
+        state._retrieval_traces = traces if traces is not None else []
+        yield _pause_for_clarification(state)
+
+
+_RESEARCH_FIELDS = ("research_plan", "retrieved_authorities", "research_gaps", "research_iterations", "issue_analyses", "research_warnings", "research_status")
+
+
+def blocking_missing_facts(state: CaseState) -> list[str]:
+    # Only characterisation questions that decide which body of law applies pause research.
+    markers = ("gift or loan", "gift or a loan", "what exactly was agreed")
+    return [
+        fact.question
+        for fact in state.missing_facts
+        if fact.materiality.value == "high" and any(marker in fact.question.lower() for marker in markers)
+    ]
+
+
+def _pause_for_clarification(state: CaseState) -> "ResearchActivity":
+    state.research_status = ResearchStatus.BLOCKED
+    gap = ResearchGap(
+        id="gap-blocking-facts",
+        description="Research paused pending a material factual clarification.",
+        reason="; ".join(blocking_missing_facts(state)),
+        blocking=True,
+        gap_type=ResearchGapType.FACT_GAP,
+        retryable=False,
+    )
+    state.research_gaps.append(gap)
+    return ResearchActivity("research_gap", "Material clarification needed", gap.reason, {"blocking": True})
+
+
+async def _run_research(
+    state: CaseState,
+    provider: LLMProvider,
+    retrieval_tool: "RestrictedLegalRetrievalTool",
+    max_iterations: int = 3,
+    max_queries_per_question: int = 3,
+    max_authorities_per_question: int = 3,
+    max_total_authorities: int = 20,
+    max_parallel_searches: int = 6,
+    check_blocking: bool = True,
+):
     """Main research execution loop with gap-aware branch termination."""
     planner = LLMBasedResearchPlanner(provider)
     analyst = LLMBasedLegalAnalyst(provider)
@@ -591,15 +677,6 @@ async def run_research_loop(
 
     coverage_service = CorpusCoverageService(repository)
 
-    def blocking_missing_facts(state: CaseState) -> list[str]:
-        # Only characterisation questions that decide which body of law applies pause research.
-        markers = ("gift or loan", "gift or a loan", "what exactly was agreed")
-        return [
-            fact.question
-            for fact in state.missing_facts
-            if fact.materiality.value == "high" and any(marker in fact.question.lower() for marker in markers)
-        ]
-
     def retain(packet: LegalRetrievalPacket) -> list[LegalRetrievalResult]:
         retained: list[LegalRetrievalResult] = []
         seen: set[str] = set()
@@ -613,32 +690,10 @@ async def run_research_loop(
                 break
         return retained
 
-    # The plan is requested while the open-questions review finishes; the pause check below
-    # still sees every open question before any search runs.
-    issue_plan = research_plan_from_issue_queries(state)
-    plan_task = asyncio.create_task(planner.plan(state)) if missing_ready and issue_plan is None else None
-    if missing_ready:
-        try:
-            await missing_ready()
-        except BaseException:
-            plan_task.cancel()
-            raise
-    blocking = blocking_missing_facts(state)
-    if blocking:
-        if plan_task:
-            plan_task.cancel()
-        state.research_status = ResearchStatus.BLOCKED
-        gap = ResearchGap(
-            id="gap-blocking-facts",
-            description="Research paused pending a material factual clarification.",
-            reason="; ".join(blocking),
-            blocking=True,
-            gap_type=ResearchGapType.FACT_GAP,
-            retryable=False,
-        )
-        state.research_gaps.append(gap)
-        yield ResearchActivity("research_gap", "Material clarification needed", gap.reason, {"blocking": True})
+    if check_blocking and blocking_missing_facts(state):
+        yield _pause_for_clarification(state)
         return
+    issue_plan = research_plan_from_issue_queries(state)
 
     state.research_status = ResearchStatus.IN_PROGRESS
     state._retrieval_traces = []
@@ -651,7 +706,7 @@ async def run_research_loop(
         state._retrieval_traces.append(search.model_copy(update={"candidates": candidates, "question_id": question.id, "question": question.question, "issue_id": question.issue_id, "iteration": iteration, "reused": reused}))
 
     try:
-        plan = issue_plan or await (plan_task if plan_task else planner.plan(state))
+        plan = issue_plan or await planner.plan(state)
     except ProviderException:
         # Planning is an LLM convenience; deterministic one-question-per-issue planning keeps
         # research running truthfully when the provider is unavailable.
