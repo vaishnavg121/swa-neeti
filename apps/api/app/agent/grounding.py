@@ -94,6 +94,7 @@ _USER_SAYS = re.compile(rf"^you (?:also |now |still )?{_SAYS}\b", re.IGNORECASE)
 _OTHER_SAYS = re.compile(r"^(?!you\b).*?\b(?:says|states|claims|maintains|insists|contends|asserts|believes|disputes|denies|alleges|argues|say|claim|allege)\b", re.IGNORECASE)
 _FIRST_PERSON = re.compile(r"^(?:that )?(?:I|my|we|our)\b")
 _MARK = re.compile(r"\s*[\[(]disputed[\])]", re.IGNORECASE)
+_THEIR_WEAKNESS = re.compile(r"\b(?:his|her|its|their) (?:\w+ ){0,2}(?:account|claim|version|defence|explanation)s? (?:\w+ ){0,2}(?:unproven|unsupported|uncorroborated)\b", re.IGNORECASE)
 _ATTRIBUTION = {"say", "says", "said", "state", "claim", "claims", "maintain", "insist", "contend", "assert", "believe", "dispute", "deny", "that", "the", "a", "an", "you", "your", "now", "also", "still"}
 
 
@@ -123,11 +124,12 @@ def _restates(point: str, fact: MaterialFact) -> bool:
 
 
 def place_user_points(for_user: list[str], against_user: list[str], state: CaseState) -> tuple[list[str], list[str]]:
-    """Move the user's own disputed statements to the user's side.
+    """Put each side's disputed statements, and weaknesses in the other side's case, where they belong.
 
     That the other side contests a statement makes it disputed, not a point against the user.
     """
-    mine, _ = disputed_facts(state)
+    mine, others = disputed_facts(state)
+    theirs = [fact for fact in others if _OTHER_SAYS.search(fact.statement)]  # only clear reports of the other side
 
     def own(point: str) -> bool:
         return any(_restates(point, fact) for fact in mine)
@@ -136,10 +138,18 @@ def place_user_points(for_user: list[str], against_user: list[str], state: CaseS
         plain = _MARK.sub("", point).strip()
         return f"{plain} (disputed)" if plain != point.strip() or own(point) else point
 
-    kept = [point for point in against_user if not own(point)]
-    have = [_content(point) for point in for_user]
-    moved = [point for point in against_user if own(point) and _content(point) not in have]
-    return [mark(point) for point in for_user + moved], [mark(point) for point in kept]
+    def helps_user(point: str) -> bool:
+        return own(point) or bool(_THEIR_WEAKNESS.search(point)) and not re.search(r"\byou", point, re.IGNORECASE)
+
+    def helps_other(point: str) -> bool:
+        return any(_restates(point, fact) for fact in theirs)
+
+    def combine(stay: list[str], arrive: list[str]) -> list[str]:
+        have = [_content(point) for point in stay]
+        return [mark(point) for point in stay + [point for point in arrive if _content(point) not in have]]
+
+    return (combine([point for point in for_user if not helps_other(point)], [point for point in against_user if helps_user(point)]),
+            combine([point for point in against_user if not helps_user(point)], [point for point in for_user if helps_other(point)]))
 
 
 # --- Admissions ------------------------------------------------------------------------------

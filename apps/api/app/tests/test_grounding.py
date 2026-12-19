@@ -170,3 +170,17 @@ def test_ordinary_wording_is_not_flagged(sentence):
 def test_the_prompts_require_attribution():
     for prompt in (preliminary_synthesis.SYSTEM_PROMPT, legal_analyst.SYSTEM_PROMPT):
         assert "unless the facts record that party saying so itself" in prompt and "you say" in prompt
+
+
+def test_the_other_sides_claim_does_not_count_for_the_user():
+    state = CaseState(raw_intake="x", established_facts=[VOLTAGE])
+    own = "You dispute the service centre's claim because they never tested the voltage"
+    assert place_user_points([f"{VOLTAGE.statement} (disputed)", own], [], state) == ([own], [f"{VOLTAGE.statement} (disputed)"])
+    assert place_user_points([VOLTAGE.statement, own], [VOLTAGE.statement], state)[0] == [own]
+
+
+def test_a_weakness_in_the_other_sides_case_counts_for_the_user():
+    state = CaseState(raw_intake="x")
+    weak = "If he cannot produce written evidence for the verbal extension, his account remains unproven."
+    stays = "He may say his claim is unsupported only because you lost the messages."
+    assert place_user_points([], [weak, stays], state) == ([weak], [stays])
