@@ -3,12 +3,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.routes import get_account, get_case_service, get_document_storage, get_evidence_repository, get_usage
+from app.api.routes import get_account, get_case_service, get_document_storage, get_evidence_repository, get_provider_keys, get_usage
 from app.core.auth import User, current_user
 from app.core.config import get_settings
 from app.domain.accounts import AccountRepository
 from app.domain.execution import run_database
 from app.services.cases_v2 import CaseApplicationService
+from app.services.provider_keys import ProviderKeyService
 from app.services.supabase import delete_sign_in
 from app.services.usage import UsageLimiter
 
@@ -85,11 +86,13 @@ async def update_account(payload: UpdateAccountRequest, user: User = Depends(cur
 
 @router.delete("/account", status_code=204)
 async def delete_account(user: User = Depends(current_user), account: AccountRepository = Depends(get_account), service: CaseApplicationService = Depends(get_case_service),
-                         evidence=Depends(get_evidence_repository), storage=Depends(get_document_storage)) -> None:
+                         evidence=Depends(get_evidence_repository), storage=Depends(get_document_storage),
+                         provider_keys: ProviderKeyService = Depends(get_provider_keys)) -> None:
     """Delete every case, document and setting of this person, then the sign-in itself.
 
     Each step can be repeated, so a request that stops half-way is finished by sending it again.
     """
+    await provider_keys.delete()
     cases = await service._io(service.repository.list_cases)
     for item in cases:
         case_id = UUID(item["case_id"])

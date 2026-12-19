@@ -14,18 +14,25 @@ const ONLINE: [string, string | string[]][] = signInEnabled ? [
     "Render runs the server that does the research, in Singapore. Vercel delivers these pages. Like any host, both see technical details such as your IP address.",
     "This processing can take place outside India. It is not confidential in the way a conversation with a lawyer is.",
   ]],
-  ["Deleting your account", "You can delete your account in Settings. That removes your sign-in, every case, every document and your usage counts. An internal account number is kept for about 30 days so that an old sign-in cannot reopen the account. Backups made by the operator can hold older copies until they are replaced."],
+  ["Deleting your account", "You can delete your account in Settings. That removes your sign-in, every case, every document, any saved NVIDIA key and your usage counts. An internal account number is kept for about 30 days so that an old sign-in cannot reopen the account. Backups made by the operator can hold older copies until they are replaced."],
 ] : [];
+
+const OWN_KEY: [string, string[]] = ["If you use your own NVIDIA key", [
+  "Online, the shared model runs on Cloudflare. If you save your own NVIDIA key in Settings, your case text, the relevant passages of your documents and your follow-up questions are sent to NVIDIA instead, under your NVIDIA account and NVIDIA’s API trial terms. Those terms let NVIDIA use submitted content to improve its services, and do not allow confidential or personal information.",
+  "Cloudflare is still used for legal search questions, and for any step where your key does not work. The case then says so.",
+  "Your key is encrypted before it is stored, is never shown again and is used only for your own cases. It is deleted when you remove it in Settings or delete your account. Deleting it here does not cancel it at NVIDIA; you can do that at build.nvidia.com.",
+]];
 
 export default function Privacy() {
   return (
     <LegalPage
       title="Privacy"
-      updated="15 December 2026"
-      intro="A legal problem is personal. This page says what is stored, who processes it and how you can remove it."
+      updated="19 December 2026"
+      intro="A legal problem is personal. This page says what is stored, who processes it and how you can remove it. Swa.Neeti is a student project in preview, for prototyping only and not legal advice. You share information at your own discretion."
       sections={[
         ["What is stored", ["Your cases: what you write, your answers and corrections, the documents you attach, and the research produced from them.", "Unsent drafts stay in your browser on your own device. You can clear them in Settings."]],
         ["What is sent to an AI model", "To analyse a case, its text and relevant passages of your documents are sent to a model provider. Leave out names, phone numbers, account numbers and anything else the analysis does not need."],
+        OWN_KEY,
         ...ONLINE.slice(0, 2),
         ["What is not done", "Your cases are not sold, are not used for advertising and are not shown to other users. There are no advertising or tracking scripts on this site."],
         ["Deleting your data", "You can delete a case at any time from its menu. That removes the conversation, the research and the attached documents together. It cannot be undone."],

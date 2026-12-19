@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-from app.agent.nodes import documents_section
+from app.agent.nodes import CASE_DOCUMENTS, documents_section
+import asyncio
 import re
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+from collections.abc import Awaitable, Callable
 from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
+from app.agent.grounding import attribute_admissions, disputed_facts, place_user_points, reconcile_gaps, related_source_ids
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     FactStatus,
@@ -43,8 +46,19 @@ class CaseAnswerOutput(BaseModel):
 
 
 class PreliminarySynthesisOutput(BaseModel):
+    # ``answer`` comes first and is required: models write fields in schema order, and with it
+    # optional and last, short syntheses stopped after the summary and the user got no direct
+    # answer (2 of 3 local NVIDIA runs, 2026-12-18). A reply without it fails validation, so the
+    # router retries it like any other malformed output.
+    answer: CaseAnswerOutput
     summary: str
-    answer: CaseAnswerOutput | None = None
+
+    @field_validator("answer")
+    @classmethod
+    def _answer_has_bottom_line(cls, value: CaseAnswerOutput) -> CaseAnswerOutput:
+        if not value.bottom_line.strip():
+            raise ValueError("answer.bottom_line is empty")
+        return value
 
 
 class FollowUpAnswerOutput(BaseModel):
@@ -131,14 +145,15 @@ def infer_authority_needs(question: str) -> list[ResearchAuthorityNeed]:
 class LLMBasedLegalAnalyst:
     """F1-style issue evaluation: one structured call per issue, run with bounded concurrency.
 
-    Each issue only sees the authorities retrieved for its own research questions (plus any
-    precedent), which keeps prompts small, and every returned authority link is validated
-    against the supplied ids: unsupported links are removed, never repaired.
+    Each issue sees the authorities retrieved for its own research questions, then a few
+    retrieved for related issues, which keeps prompts small. Every returned authority link is
+    validated against the supplied ids: unsupported links are removed, never repaired.
     """
-    def __init__(self, provider: LLMProvider, max_concurrency: int = 3, max_authorities_per_issue: int = 8):
+    def __init__(self, provider: LLMProvider, max_concurrency: int = 6, max_authorities_per_issue: int = 8, max_related_authorities: int = 6):
         self.provider = provider
         self.max_concurrency = max_concurrency
         self.max_authorities_per_issue = max_authorities_per_issue
+        self.max_related_authorities = max_related_authorities
 
     async def analyse(
         self,
@@ -152,14 +167,20 @@ class LLMBasedLegalAnalyst:
         packets: dict[str, tuple[str, str]] = dict(authority_texts or {})
         for chunk_id, item in authorities.items():
             packets.setdefault(chunk_id, (item.citation_label, item.exact_text))
-        facts_text = "\n".join(f"- {fact.statement}" + (" [disputed]" if fact.status.value == "disputed" else "") for fact in state.current_facts)
+        facts_text = "\n".join(f"- {fact.statement}" + (" (disputed)" if fact.status.value == "disputed" else "") for fact in state.current_facts)
+        own_disputed = "\n".join(f"- {fact.statement}" for fact in disputed_facts(state)[0]) or "None."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts)
         semaphore = asyncio.Semaphore(self.max_concurrency)
 
         async def one(issue) -> IssueAnalysis | None:
             ids = [i for i in (issue_authority_ids or {}).get(issue.id, []) if i in packets] or list(packets)
-            ids = ids[: self.max_authorities_per_issue]
-            authorities_text = "\n\n".join(f"[{cid}] {packets[cid][0]}\n{packets[cid][1][:700]}" for cid in ids)
+            ids = list(dict.fromkeys(ids))[: self.max_authorities_per_issue]
+            questions = [q for q in state.research_plan.questions if q.issue_id == issue.id] if state.research_plan else []
+            subject = " ".join([issue.category, issue.explanation, *(text for q in questions for text in [q.question, *q.search_queries])])
+            related = related_source_ids(subject, ids, packets, set(authority_texts or {}), self.max_related_authorities)
+
+            def passages(chosen: list[str]) -> str:
+                return "\n\n".join(f"[{cid}] {packets[cid][0]}\n{packets[cid][1][:700]}" for cid in chosen)
             issue_gaps = [gap for gap in gaps if gap.issue_id in (None, issue.id)]
             gaps_text = "\n".join(f"- {gap.description}" for gap in issue_gaps[:6]) or "None."
             user_prompt = f"""ISSUE: {issue.category}
@@ -168,11 +189,17 @@ EXPLANATION: {issue.explanation}
 CASE FACTS (user assertions unless marked otherwise):
 {facts_text or "None."}
 
+DISPUTED FACTS THE USER ASSERTS (these help the user, so they belong in supporting_facts):
+{own_disputed}
+
 MISSING INFORMATION:
 {missing_text or "None."}{documents_section()}
 
-RETRIEVED AUTHORITIES (cite only these ids):
-{authorities_text or "No authorities retrieved."}
+RETRIEVED AUTHORITIES (cite only ids shown here or in the next section):
+{passages(ids) or "No authorities retrieved."}
+
+ALSO RETRIEVED FOR RELATED ISSUES (cite only where they bear on this issue):
+{passages(related) or "None."}
 
 KNOWN RESEARCH GAPS:
 {gaps_text}
@@ -184,7 +211,7 @@ Analyse this issue only."""
                 except ProviderException:
                     state.research_warnings.append(f"Analysis of the issue '{issue.category}' could not be completed because the inference provider did not return a valid result.")
                     return None
-            allowed = set(ids)
+            allowed = set(ids) | set(related)
             kept = [support for support in analysis.authority_support if support.chunk_ids and all(cid in allowed for cid in support.chunk_ids)]
             dropped = len(analysis.authority_support) - len(kept)
             if dropped:
@@ -192,12 +219,17 @@ Analyse this issue only."""
             for support in kept:
                 support.citation_labels = [packets[cid][0] for cid in support.chunk_ids]
             analysis.authority_support = kept
+            analysis.preliminary_assessment = attribute_admissions(analysis.preliminary_assessment, case_record(state))
+            analysis.uncertainty = attribute_admissions(analysis.uncertainty, case_record(state))
+            analysis.supporting_facts, analysis.adverse_facts = place_user_points(analysis.supporting_facts, analysis.adverse_facts, state)
             analysis.issue_id = issue.id
             analysis.issue = issue.category
             return analysis
 
         results = await asyncio.gather(*[one(issue) for issue in state.legal_issues])
-        return [item for item in results if item is not None]
+        analyses = [item for item in results if item is not None]
+        reconcile_gaps(analyses, packets)
+        return analyses
 
 
 class LLMBasedSufficiencyEvaluator:
@@ -250,22 +282,33 @@ class LLMBasedPreliminarySynthesis:
         return (await self.synthesize_with_answer(state)).summary
 
     async def synthesize_with_answer(self, state: CaseState) -> PreliminarySynthesisOutput:
+        return await self.complete(self.build_prompt(state))
+
+    async def complete(self, user_prompt: str) -> PreliminarySynthesisOutput:
+        return await self.provider.structured(
+            system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            schema=PreliminarySynthesisOutput,
+        )
+
+    def build_prompt(self, state: CaseState, include_matrices: bool = True) -> str:
         analyses_text = "\n\n".join(
-            f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
+            f"ISSUE: {a.issue}\nASSESSMENT: {a.preliminary_assessment}\nUNCERTAINTY: {a.uncertainty}\nSOURCES CITED: {'; '.join(dict.fromkeys(label for s in a.authority_support for label in s.citation_labels)) or 'None'}\nGAPS: {', '.join(a.research_gaps) or 'None'}"
             for a in state.issue_analyses
         )
         authorities_text = "\n".join(
             f"- [{auth.id}] {auth.citation or auth.title}: {auth.provenance}" for auth in state.retrieved_authorities
         ) or "No authorities."
         issues_text = "\n".join(f"- {issue.category}: {issue.explanation}" for issue in state.legal_issues) or "None."
-        disputed_text = "\n".join(f"- {fact.statement}" for fact in state.disputed_facts) or "None."
+        own_disputed, other_disputed = disputed_facts(state)
+        disputed_text = "\n".join([f"- {fact.statement} (the user's point; the other side disputes it)" for fact in own_disputed] + [f"- {fact.statement} (the other side's point; the user disputes it)" for fact in other_disputed]) or "None."
         sides_text = "\n\n".join(
             f"ISSUE: {a.issue}\nPOINTS FOR THE USER: {'; '.join(a.supporting_facts) or 'None recorded'}\nPOINTS FOR THE OTHER SIDE / WEAKNESSES: {'; '.join(a.adverse_facts) or 'None recorded'}\nWHAT THE LAW REQUIRES: {'; '.join(a.applicable_principles) or 'Not stated'}"
             for a in state.issue_analyses
         ) or "None."
         gaps_text = "\n".join(f"- {gap.description}: {gap.reason}" for gap in state.research_gaps) or "No gaps."
         missing_text = "\n".join(f"- {fact.question}" for fact in state.missing_facts) or "None."
-        matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if state.support_matrices else "No validated support matrix is available."
+        matrices_text = json.dumps(state.support_matrices, default=str)[:12000] if include_matrices and state.support_matrices else "No validated support matrix is available."
 
         current_facts = "\n".join(f"- {fact.statement}" for fact in state.established_facts if fact.status != FactStatus.SUPERSEDED) or "None."
         user_prompt = f"""CASE SUMMARY: {state.case_summary}
@@ -299,14 +342,10 @@ RESEARCH STATUS: {state.research_status.value}
 VALIDATED ISSUE SUPPORT MATRICES:
 {matrices_text}{documents_section()}
 
-Produce `summary` (a concise preliminary legal research analysis summary) and `answer` (the direct answer the user reads first). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
-
-        result = await self.provider.structured(
-            system_prompt=preliminary_synthesis.SYSTEM_PROMPT,
-            user_prompt=user_prompt,
-            schema=PreliminarySynthesisOutput,
-        )
-        return result
+Produce `answer` first (the direct answer the user reads first; it is required and must include `bottom_line`), then `summary` (a concise preliminary legal research analysis summary). Where an uploaded document's text bears on a point (for example a clause on deductions or condition on return), say what the clause says and that it is the document's text. State corpus limitations clearly. Do not add legal propositions without authority IDs. This is preliminary research support, not legal advice."""
+        if not include_matrices:
+            user_prompt = user_prompt.replace("VALIDATED ISSUE SUPPORT MATRICES:\nNo validated support matrix is available.", "VALIDATED ISSUE SUPPORT MATRICES:\nNot included; the issue analyses and authorities above are the validated findings.")
+        return user_prompt
 
 
 class LLMBasedFollowUpAnswerer:
@@ -516,6 +555,16 @@ def _classify_gap(
     return None
 
 
+def semaphore_bound(limit: int):
+    """Wrap awaitables so at most ``limit`` run at once."""
+    semaphore = asyncio.Semaphore(max(1, limit))
+
+    async def bounded(awaitable):
+        async with semaphore:
+            return await awaitable
+    return bounded
+
+
 async def run_research_loop(
     state: CaseState,
     provider: LLMProvider,
@@ -524,7 +573,54 @@ async def run_research_loop(
     max_queries_per_question: int = 3,
     max_authorities_per_question: int = 3,
     max_total_authorities: int = 20,
-) -> None:
+    max_parallel_searches: int = 6,
+    missing_ready: "Callable[[], Awaitable[None]] | None" = None,
+):
+    """Research the identified issues once the open questions are known."""
+    limits = dict(max_iterations=max_iterations, max_queries_per_question=max_queries_per_question, max_authorities_per_question=max_authorities_per_question, max_total_authorities=max_total_authorities, max_parallel_searches=max_parallel_searches)
+    if missing_ready is not None:
+        # The planner and the issue analyses read the open questions, so research starts only
+        # once they are known: speed never changes what the models are given.
+        await missing_ready()
+    async for activity in _run_research(state, provider, retrieval_tool, **limits):
+        yield activity
+
+
+def blocking_missing_facts(state: CaseState) -> list[str]:
+    # Only characterisation questions that decide which body of law applies pause research.
+    markers = ("gift or loan", "gift or a loan", "what exactly was agreed")
+    return [
+        fact.question
+        for fact in state.missing_facts
+        if fact.materiality.value == "high" and any(marker in fact.question.lower() for marker in markers)
+    ]
+
+
+def _pause_for_clarification(state: CaseState) -> "ResearchActivity":
+    state.research_status = ResearchStatus.BLOCKED
+    gap = ResearchGap(
+        id="gap-blocking-facts",
+        description="Research paused pending a material factual clarification.",
+        reason="; ".join(blocking_missing_facts(state)),
+        blocking=True,
+        gap_type=ResearchGapType.FACT_GAP,
+        retryable=False,
+    )
+    state.research_gaps.append(gap)
+    return ResearchActivity("research_gap", "Material clarification needed", gap.reason, {"blocking": True})
+
+
+async def _run_research(
+    state: CaseState,
+    provider: LLMProvider,
+    retrieval_tool: "RestrictedLegalRetrievalTool",
+    max_iterations: int = 3,
+    max_queries_per_question: int = 3,
+    max_authorities_per_question: int = 3,
+    max_total_authorities: int = 20,
+    max_parallel_searches: int = 6,
+    check_blocking: bool = True,
+):
     """Main research execution loop with gap-aware branch termination."""
     planner = LLMBasedResearchPlanner(provider)
     analyst = LLMBasedLegalAnalyst(provider)
@@ -547,15 +643,6 @@ async def run_research_loop(
 
     coverage_service = CorpusCoverageService(repository)
 
-    def blocking_missing_facts(state: CaseState) -> list[str]:
-        # Only characterisation questions that decide which body of law applies pause research.
-        markers = ("gift or loan", "gift or a loan", "what exactly was agreed")
-        return [
-            fact.question
-            for fact in state.missing_facts
-            if fact.materiality.value == "high" and any(marker in fact.question.lower() for marker in markers)
-        ]
-
     def retain(packet: LegalRetrievalPacket) -> list[LegalRetrievalResult]:
         retained: list[LegalRetrievalResult] = []
         seen: set[str] = set()
@@ -569,19 +656,8 @@ async def run_research_loop(
                 break
         return retained
 
-    blocking = blocking_missing_facts(state)
-    if blocking:
-        state.research_status = ResearchStatus.BLOCKED
-        gap = ResearchGap(
-            id="gap-blocking-facts",
-            description="Research paused pending a material factual clarification.",
-            reason="; ".join(blocking),
-            blocking=True,
-            gap_type=ResearchGapType.FACT_GAP,
-            retryable=False,
-        )
-        state.research_gaps.append(gap)
-        yield ResearchActivity("research_gap", "Material clarification needed", gap.reason, {"blocking": True})
+    if check_blocking and blocking_missing_facts(state):
+        yield _pause_for_clarification(state)
         return
 
     state.research_status = ResearchStatus.IN_PROGRESS
@@ -646,11 +722,36 @@ async def run_research_loop(
         yield ResearchActivity("iteration", f"Research iteration {iteration}", f"Researching {len(active_questions)} question(s).", {"iteration": iteration})
         iteration_gaps: list[ResearchGap] = []
 
+        # Questions without planner queries get theirs together, then every search this
+        # iteration needs runs concurrently. The loop below reads the results from the caches
+        # in its usual order, so events, traces and retained authorities are unchanged.
+        needs_queries = [question for question in active_questions if not question.search_queries]
+        if needs_queries:
+            generated = await asyncio.gather(*(generate_search_queries(provider, question, max_queries_per_question) for question in needs_queries))
+            for question, queries in zip(needs_queries, generated):
+                question.search_queries = queries
+        statute_texts: list[str] = []
+        case_texts: list[str] = []
+        budget = max_retrieval_calls - total_retrieval_calls
+        for question in active_questions:
+            for search_text in question.search_queries[:max_queries_per_question]:
+                if ResearchAuthorityNeed.STATUTE in question.authority_needs and search_text not in cache and search_text not in statute_texts and budget > 0:
+                    statute_texts.append(search_text)
+                    budget -= 1
+                if ResearchAuthorityNeed.CASE_LAW in question.authority_needs and search_text not in case_cache and search_text not in case_texts and budget > 0:
+                    case_texts.append(search_text)
+                    budget -= 1
+        searches = semaphore_bound(max_parallel_searches)
+        statute_packets, case_packets = await asyncio.gather(
+            asyncio.gather(*(searches(retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=text, limit=max_authorities_per_question))) for text in statute_texts)),
+            asyncio.gather(*(searches(retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))) for text in case_texts)),
+        )
+        fresh_statutes = dict(zip(statute_texts, statute_packets))
+        fresh_cases = dict(zip(case_texts, case_packets))
+
         for question in active_questions:
             question.status = ResearchQuestionStatus("in_progress")
             question_states[question.id] = ResearchQuestionStatus.IN_PROGRESS
-            if not question.search_queries:
-                question.search_queries = await generate_search_queries(provider, question, max_queries_per_question)
 
             question_retrieved_any = False
             for search_text in question.search_queries[:max_queries_per_question]:
@@ -663,7 +764,9 @@ async def run_research_loop(
                     packet = cache.get(search_text)
                     reused = packet is not None
                     if packet is None:
-                        packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
+                        packet = fresh_statutes.pop(search_text, None)
+                        if packet is None:
+                            packet = await retrieval_tool.search_legal_authorities(LegalSearchQuery(query_text=search_text, limit=max_authorities_per_question))
                         cache[search_text] = packet
                         total_retrieval_calls += 1
                     retained = retain(packet)
@@ -685,7 +788,9 @@ async def run_research_loop(
                     case_packet = case_cache.get(search_text)
                     case_reused = case_packet is not None
                     if case_packet is None:
-                        case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
+                        case_packet = fresh_cases.pop(search_text, None)
+                        if case_packet is None:
+                            case_packet = await retrieval_tool.search_case_law(CaseLawSearchQuery(query_text=search_text, limit=max_authorities_per_question, current_case_jurisdiction=state.jurisdiction))
                         case_cache[search_text] = case_packet
                         total_retrieval_calls += 1
                     retained_cases = case_packet.results[:max_authorities_per_question]
@@ -889,22 +994,32 @@ def _clean_points(items: list[str], limit: int = 5) -> list[str]:
     return out[:limit]
 
 
+def case_record(state: CaseState) -> str:
+    """What the user wrote and uploaded, to check the answer against."""
+    return f"{state.raw_intake}\n{CASE_DOCUMENTS.get()}"
+
+
 def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "CaseAnswer | None":
     """Tidy the model's direct answer and keep only authority ids that research retained."""
     from app.domain.models import CaseAnswer
 
     if raw is None or not strip_inline_ids(raw.bottom_line):
         return None
+    your_side, other_side = place_user_points(raw.your_side, raw.other_side, state)
+
+    def attributed(text: str) -> str:
+        return attribute_admissions(strip_inline_ids(text), case_record(state))
+
     known = {authority.id: authority for authority in state.retrieved_authorities}
     everything = " ".join([raw.bottom_line, raw.likely_classification, raw.core_problem, *raw.your_side, *raw.other_side, *raw.options])
     inline = [token for token in _INLINE_ID.findall(everything) if token in known]
     return CaseAnswer(
-        bottom_line=strip_inline_ids(raw.bottom_line)[:900],
+        bottom_line=attributed(raw.bottom_line)[:900],
         likely_classification=strip_inline_ids(raw.likely_classification)[:300],
-        core_problem=strip_inline_ids(raw.core_problem)[:600],
-        outlook=strip_inline_ids(raw.outlook)[:300],
-        your_side=_clean_points(raw.your_side),
-        other_side=_clean_points(raw.other_side),
+        core_problem=attributed(raw.core_problem)[:600],
+        outlook=attributed(raw.outlook)[:300],
+        your_side=_clean_points([attributed(point) for point in your_side], 6),
+        other_side=_clean_points([attributed(point) for point in other_side]),
         options=_clean_points(raw.options),
         turning_points=_clean_points(raw.turning_points, 4),
         authority_ids=resolve_cited_authorities(list(raw.authority_ids) + inline, everything, known),

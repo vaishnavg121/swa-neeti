@@ -1482,6 +1482,86 @@
         }
       }
     },
+    "/api/me/provider-key": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Read Provider Key",
+        "operationId": "read_provider_key_api_me_provider_key_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProviderKeyResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Read Provider Key Api Me Provider Key Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Save Provider Key",
+        "operationId": "save_provider_key_api_me_provider_key_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProviderKeyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderKeyResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete Provider Key",
+        "operationId": "delete_provider_key_api_me_provider_key_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -4876,6 +4956,29 @@
         ],
         "title": "ProvenanceTrace"
       },
+      "ProviderKeyResponse": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "last4": {
+            "type": "string",
+            "title": "Last4"
+          },
+          "consented_at": {
+            "type": "string",
+            "title": "Consented At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "last4",
+          "consented_at"
+        ],
+        "title": "ProviderKeyResponse"
+      },
       "PublicCaseDocument": {
         "properties": {
           "document_id": {
@@ -5774,6 +5877,26 @@
           "ranking_method"
         ],
         "title": "RetrievalTrace"
+      },
+      "SaveProviderKeyRequest": {
+        "properties": {
+          "api_key": {
+            "type": "string",
+            "format": "password",
+            "title": "Api Key",
+            "writeOnly": true
+          },
+          "consent": {
+            "type": "boolean",
+            "title": "Consent",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "api_key"
+        ],
+        "title": "SaveProviderKeyRequest"
       },
       "ScenarioBranch": {
         "properties": {

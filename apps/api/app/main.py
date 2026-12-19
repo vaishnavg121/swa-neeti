@@ -12,15 +12,18 @@ from psycopg.errors import QueryCanceled
 from psycopg_pool import PoolTimeout
 
 from app.api.account_routes import router as account_router
+from app.api.provider_key_routes import router as provider_key_router
 from app.api.routes import router
 from app.api.legal_routes import router as legal_router
 from app.core.auth import check_production
 from app.core.config import get_settings
+from app.core.log_privacy import install as mask_keys_in_logs
 from app.domain.accounts import AccountDeletedError, UsageLimitError, purge_expired
 from app.domain.execution import run_database
 from app.services.supabase import StorageError
 
 logging.basicConfig(level=os.getenv("SWANEETI_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s")
+mask_keys_in_logs()
 logger = logging.getLogger("app.main")
 
 
@@ -185,6 +188,7 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(legal_router)
 app.include_router(account_router)
+app.include_router(provider_key_router)
 
 
 @app.exception_handler(UsageLimitError)

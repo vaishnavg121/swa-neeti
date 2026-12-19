@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import threading
 from typing import Callable, Iterable, Hashable
+from weakref import WeakKeyDictionary
 
 import numpy as np
 
 _lock = threading.Lock()
-_cache: dict[tuple, "VectorIndex"] = {}
+_cache: WeakKeyDictionary[object, dict[str, tuple[int, int | None, "VectorIndex"]]] = WeakKeyDictionary()
 
 
 class VectorIndex:
@@ -34,14 +35,11 @@ class VectorIndex:
 
 def vector_index(owner: object, profile_id: str, dimension_hint: int | None, items: Callable[[], Iterable[tuple[Hashable, list[float]]]], count: int) -> VectorIndex:
     """Return the cached index for ``owner``/``profile_id``; rebuild when the vector count changes."""
-    key = (id(owner), profile_id, count)
-    index = _cache.get(key)
-    if index is not None:
-        return index
     with _lock:
-        index = _cache.get(key)
-        if index is not None:
-            return index
+        indexes = _cache.setdefault(owner, {})
+        cached = indexes.get(profile_id)
+        if cached is not None and cached[:2] == (count, dimension_hint):
+            return cached[2]
         keys: list[Hashable] = []
         vectors: list[list[float]] = []
         dimension = dimension_hint
@@ -57,10 +55,8 @@ def vector_index(owner: object, profile_id: str, dimension_hint: int | None, ite
             norms = np.linalg.norm(matrix, axis=1, keepdims=True)
             norms[norms == 0] = 1.0
             matrix = matrix / norms
-        for stale in [k for k in _cache if k[0] == id(owner) and k[1] == profile_id]:
-            _cache.pop(stale, None)
         index = VectorIndex(keys, matrix)
-        _cache[key] = index
+        indexes[profile_id] = (count, dimension_hint, index)
         return index
 
 

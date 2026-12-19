@@ -10,6 +10,7 @@ import { validateCaseDocument } from "@/lib/upload";
 import { analysisStartedAt, useCaseWorkspace } from "@/lib/use-case-workspace";
 import { useStored } from "@/lib/use-stored";
 import { AnalysisProgress } from "./AnalysisProgress";
+import { ActiveFindings } from "./ActiveFindings";
 import { CaseHeader } from "./CaseHeader";
 import { Clarifications } from "./Clarifications";
 import { Composer } from "./Composer";
@@ -142,6 +143,7 @@ function Content({ caseId, caseState, accept, events, connection, since, refresh
       </div>
       <Clarifications caseState={caseState} analyzing={analyzing} onUpdated={accept} onRefresh={refresh} onRerun={rerun} />
       {finished && <div id="case-assessment" className="scroll-mt-20"><LegalAnalysis caseState={caseState} documentCount={evidence.documents.length} /></div>}
+      {!finished && (caseState.status === "analyzing" || caseState.status === "interrupted") && <ActiveFindings caseState={caseState} />}
       <ResearchSections caseState={caseState} finished={finished} events={events} evidence={evidence} uploading={uploading} onFiles={(files) => void upload(files)} onEvidenceChanged={() => { void loadEvidence(); void refresh().catch(() => null); }} />
     </div>
   );

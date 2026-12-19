@@ -23,6 +23,36 @@ class EmbeddingProvider:
         return EmbeddingSpace(profile_id=self.profile_id, provider=self.provider, model=self.model, dimension=resolved)
 
 
+class RequestQueryEmbeddings(EmbeddingProvider):
+    """Share query vectors across corpora within one case service's lifetime."""
+
+    def __init__(self, upstream: EmbeddingProvider):
+        self._upstream = upstream
+        self._queries: dict[str, list[float]] = {}
+        self.provider = upstream.provider
+        self.model = upstream.model
+        self.profile_id = upstream.profile_id
+
+    @property
+    def dimension(self) -> int | None:
+        return self._upstream.dimension
+
+    def space(self, dimension: int | None = None) -> EmbeddingSpace:
+        return self._upstream.space(dimension)
+
+    async def embed_texts(self, texts: list[str], input_type: str = "passage") -> list[list[float]]:
+        if input_type != "query" or len(texts) != 1:
+            return await self._upstream.embed_texts(texts, input_type)
+        text = texts[0]
+        cached = self._queries.get(text)
+        if cached is not None:
+            return [cached]
+        vectors = await self._upstream.embed_texts(texts, input_type)
+        if vectors and len(self._queries) < 64:
+            self._queries[text] = vectors[0]
+        return vectors
+
+
 class DeterministicEmbeddingProvider(EmbeddingProvider):
     model = "deterministic-hash-v1"
     provider = "deterministic"

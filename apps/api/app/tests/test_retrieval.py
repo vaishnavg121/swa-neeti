@@ -88,3 +88,22 @@ async def test_nvidia_profile_never_falls_back_to_deterministic_vectors() -> Non
     assert packet.results  # lexical retrieval remains available
     assert packet.diagnostics.dense_candidate_count == 0
     assert any("nvidia-nemotron" in warning for warning in packet.warnings)
+@pytest.mark.asyncio
+async def test_query_embeddings_are_reused_within_a_case_service_only():
+    from app.legal.embeddings import DeterministicEmbeddingProvider, RequestQueryEmbeddings
+
+    class CountingProvider(DeterministicEmbeddingProvider):
+        calls = 0
+
+        async def embed_texts(self, texts, input_type="passage"):
+            self.calls += 1
+            return await super().embed_texts(texts, input_type)
+
+    upstream = CountingProvider()
+    case = RequestQueryEmbeddings(upstream)
+    query = ["refund of security deposit under a contract"]
+    assert await case.embed_texts(query, "query") == await case.embed_texts(query, "query")
+    assert upstream.calls == 1
+    await case.embed_texts(query, "passage")
+    await RequestQueryEmbeddings(upstream).embed_texts(query, "query")
+    assert upstream.calls == 3

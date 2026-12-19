@@ -17,7 +17,8 @@ from datetime import datetime, timezone
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
-from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
+from app.agent.grounding import attribute_admissions, unrecorded_admissions
+from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, case_record, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.execution import run_database
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
@@ -90,45 +91,65 @@ async def execute_analysis(
     state.established_facts = intake.established_facts + carried
     state.evidence = intake.evidence
     state.updated_at = datetime.now(timezone.utc)
-    yield _stage_marker("case_intake", "completed", started)
-    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(intake.established_facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
+    intake_finished = _stage_marker("case_intake", "completed", started)
     await save()
+    yield intake_finished
+    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(intake.established_facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
 
     # 2. Missing information + issue identification (independent: run concurrently) -----
     started = time.monotonic()
     yield event(StreamEventType.MISSING_FACT_ANALYSIS_STARTED, "missing_fact_analysis", "Reviewing facts and open questions", "Looking for information that could materially change the analysis.")
     yield event(StreamEventType.ISSUE_SPOTTING_STARTED, "issue_spotting", "Identifying legal issues", "Issues stay preliminary until authority is retrieved.")
-    missing_result, issues_result = await asyncio.gather(
-        run_missing_fact_analysis(provider, state.raw_intake),
-        run_issue_spotting(provider, state.raw_intake),
-        return_exceptions=True,
-    )
+    # Research needs the issues, not the open questions: open questions finish alongside the
+    # research plan and are applied before research decides whether to pause for them.
+    missing_task = asyncio.create_task(run_missing_fact_analysis(provider, state.raw_intake))
+    try:
+        issues_result = await run_issue_spotting(provider, state.raw_intake)
+    except Exception as exc:  # handled below like the concurrent result it used to be
+        issues_result = exc
     answered = {record.question_id for record in state.clarifications}
-    if isinstance(missing_result, BaseException):
-        if not isinstance(missing_result, _PROVIDER_ERRORS):
-            raise missing_result
-        state.degraded_stages.append("missing_fact_analysis")
-        state.research_warnings.append("Open questions could not be identified because the inference provider was unavailable.")
-        yield _stage_marker("missing_fact_analysis", "degraded", started)
-    else:
-        # Questions the user already answered "I don't know" stay recorded as unknown across
-        # re-runs instead of silently disappearing or being asked again as new.
-        previous_unknown = [item for item in prior_missing if item.status.value == "unknown"]
-        known_questions = {item.question.strip().lower() for item in previous_unknown}
-        fresh = [item for item in missing_result.missing_facts if item.id not in answered and item.question.strip().lower() not in known_questions]
-        taken_ids = {item.id for item in previous_unknown}
-        for item in fresh:
-            if item.id in taken_ids:
-                item.id = f"{item.id}-r{len(taken_ids)}"
-            taken_ids.add(item.id)
-        state.missing_facts = fresh + previous_unknown
-        for item in state.missing_facts:
-            yield event(StreamEventType.MISSING_FACT_IDENTIFIED, "missing_fact_analysis", "Open question identified", item.question, missing_fact_id=item.id, materiality=item.materiality.value)
-        yield _stage_marker("missing_fact_analysis", "completed", started)
-    yield event(StreamEventType.MISSING_FACT_ANALYSIS_COMPLETED, "missing_fact_analysis", "Open-question review complete", f"{len(state.missing_facts)} open question(s).", questions=len(state.missing_facts))
+    missing_events: list[AgentStreamEvent] = []
+    missing_applied = False
+
+    def apply_missing(missing_result) -> None:
+        if isinstance(missing_result, BaseException):
+            if not isinstance(missing_result, _PROVIDER_ERRORS):
+                raise missing_result
+            state.degraded_stages.append("missing_fact_analysis")
+            state.research_warnings.append("Open questions could not be identified because the inference provider was unavailable.")
+            missing_events.append(_stage_marker("missing_fact_analysis", "degraded", started))
+        else:
+            # Questions the user already answered "I don't know" stay recorded as unknown across
+            # re-runs instead of silently disappearing or being asked again as new.
+            previous_unknown = [item for item in prior_missing if item.status.value == "unknown"]
+            known_questions = {item.question.strip().lower() for item in previous_unknown}
+            fresh = [item for item in missing_result.missing_facts if item.id not in answered and item.question.strip().lower() not in known_questions]
+            taken_ids = {item.id for item in previous_unknown}
+            for item in fresh:
+                if item.id in taken_ids:
+                    item.id = f"{item.id}-r{len(taken_ids)}"
+                taken_ids.add(item.id)
+            state.missing_facts = fresh + previous_unknown
+            for item in state.missing_facts:
+                missing_events.append(event(StreamEventType.MISSING_FACT_IDENTIFIED, "missing_fact_analysis", "Open question identified", item.question, missing_fact_id=item.id, materiality=item.materiality.value))
+            missing_events.append(_stage_marker("missing_fact_analysis", "completed", started))
+        missing_events.append(event(StreamEventType.MISSING_FACT_ANALYSIS_COMPLETED, "missing_fact_analysis", "Open-question review complete", f"{len(state.missing_facts)} open question(s).", questions=len(state.missing_facts)))
+
+    async def await_missing() -> None:
+        nonlocal missing_applied
+        if missing_applied:
+            return
+        (result,) = await asyncio.gather(missing_task, return_exceptions=True)
+        missing_applied = True
+        apply_missing(result)
+
+    def drain_missing():
+        while missing_events:
+            yield missing_events.pop(0)
 
     if isinstance(issues_result, BaseException):
         if not isinstance(issues_result, _PROVIDER_ERRORS):
+            missing_task.cancel()
             raise issues_result
         state.degraded_stages.append("issue_spotting")
         state.legal_issues = []
@@ -141,8 +162,8 @@ async def execute_analysis(
             issue.requires_authoritative_research = True
             yield event(StreamEventType.LEGAL_ISSUE_IDENTIFIED, "issue_spotting", f"Issue: {issue.category}", issue.explanation, legal_issue_id=issue.id)
         yield _stage_marker("issue_spotting", "completed", started)
-    yield event(StreamEventType.ISSUE_SPOTTING_COMPLETED, "issue_spotting", "Issue identification complete", f"Identified {len(state.legal_issues)} preliminary issue(s).", issues=len(state.legal_issues))
     await save()
+    yield event(StreamEventType.ISSUE_SPOTTING_COMPLETED, "issue_spotting", "Issue identification complete", f"Identified {len(state.legal_issues)} preliminary issue(s).", issues=len(state.legal_issues))
 
     # 3. Research ---------------------------------------------------------------------
     if retrieval_tool and state.legal_issues:
@@ -169,9 +190,14 @@ async def execute_analysis(
             "sufficiency_started": StreamEventType.SUFFICIENCY_CHECK_STARTED,
             "sufficiency": StreamEventType.SUFFICIENCY_CHECK_COMPLETED,
         }
-        async for activity in run_research_loop(state, provider, retrieval_tool):
+        async for activity in run_research_loop(state, provider, retrieval_tool, missing_ready=await_missing):
+            for item in drain_missing():
+                yield item
             stage = "requirement_analysis" if activity.kind in ("analysis_started", "issue_analysis", "sufficiency_started", "sufficiency") else "legal_research"
             yield event(event_types.get(activity.kind, StreamEventType.RESEARCH_GAP_DETECTED), stage, activity.title, activity.summary, **activity.metadata)
+        await await_missing()
+        for item in drain_missing():
+            yield item
         # A research pause for a material clarification is a deliberate outcome (the case then
         # needs the user's input), not a degraded stage.
         if state.legal_issues and len(state.issue_analyses) < len(state.legal_issues) and state.research_status != ResearchStatus.BLOCKED:
@@ -182,67 +208,85 @@ async def execute_analysis(
         yield _stage_marker("legal_research", "completed" if "requirement_analysis" not in state.degraded_stages else "degraded", started)
         await save()
 
-        # 4. Arguments (deterministic, built only from validated analyses) -------------
-        if adversarial_service:
-            started = time.monotonic()
-            mapping = {
-                "argument_started": StreamEventType.ARGUMENT_ANALYSIS_STARTED,
-                "primary_argument": StreamEventType.PRIMARY_ARGUMENT_COMPLETED,
-                "opposing_argument": StreamEventType.OPPOSING_ARGUMENT_COMPLETED,
-                "contradiction_started": StreamEventType.CONTRADICTION_CHECK_STARTED,
-                "contradiction": StreamEventType.CONTRADICTION_DETECTED,
-                "contradiction_completed": StreamEventType.CONTRADICTION_CHECK_COMPLETED,
-                "material_started": StreamEventType.MATERIAL_FACT_ANALYSIS_STARTED,
-                "material_fact": StreamEventType.MATERIAL_FACT_IDENTIFIED,
-                "scenario_started": StreamEventType.SCENARIO_GENERATION_STARTED,
-                "scenario": StreamEventType.CASE_TURN_IDENTIFIED,
-                "scenario_completed": StreamEventType.SCENARIO_GENERATION_COMPLETED,
-                "balanced_started": StreamEventType.BALANCED_ASSESSMENT_STARTED,
-                "balanced": StreamEventType.BALANCED_ASSESSMENT_COMPLETED,
-            }
-            async for activity in adversarial_service.run(state):
-                yield event(mapping[activity.kind], "adversarial_reasoning", activity.title, activity.summary, **activity.metadata)
-            yield _stage_marker("adversarial_reasoning", "completed", started)
+        # The written answer depends only on the validated research above, so it is requested
+        # now and written while arguments and the reasoning map are built. It is still checked
+        # against the reasoning map below, and discarded if the map is invalid.
+        synthesis_task = None
+        if state.issue_analyses:
+            synthesizer = LLMBasedPreliminarySynthesis(provider)
+            synthesis_task = asyncio.create_task(synthesizer.complete(synthesizer.build_prompt(state, include_matrices=False)))
+            synthesis_started = time.monotonic()
+            await asyncio.sleep(0)  # let the request go out before the deterministic work below
+        try:
+            # 4. Arguments (deterministic, built only from validated analyses) -------------
+            if adversarial_service:
+                started = time.monotonic()
+                mapping = {
+                    "argument_started": StreamEventType.ARGUMENT_ANALYSIS_STARTED,
+                    "primary_argument": StreamEventType.PRIMARY_ARGUMENT_COMPLETED,
+                    "opposing_argument": StreamEventType.OPPOSING_ARGUMENT_COMPLETED,
+                    "contradiction_started": StreamEventType.CONTRADICTION_CHECK_STARTED,
+                    "contradiction": StreamEventType.CONTRADICTION_DETECTED,
+                    "contradiction_completed": StreamEventType.CONTRADICTION_CHECK_COMPLETED,
+                    "material_started": StreamEventType.MATERIAL_FACT_ANALYSIS_STARTED,
+                    "material_fact": StreamEventType.MATERIAL_FACT_IDENTIFIED,
+                    "scenario_started": StreamEventType.SCENARIO_GENERATION_STARTED,
+                    "scenario": StreamEventType.CASE_TURN_IDENTIFIED,
+                    "scenario_completed": StreamEventType.SCENARIO_GENERATION_COMPLETED,
+                    "balanced_started": StreamEventType.BALANCED_ASSESSMENT_STARTED,
+                    "balanced": StreamEventType.BALANCED_ASSESSMENT_COMPLETED,
+                }
+                async for activity in adversarial_service.run(state):
+                    yield event(mapping[activity.kind], "adversarial_reasoning", activity.title, activity.summary, **activity.metadata)
+                yield _stage_marker("adversarial_reasoning", "completed", started)
 
-        # 5. Reasoning graph -----------------------------------------------------------
-        graph_is_valid = True
-        reasoning_graph = None
-        if reasoning_graph_builder and graph_validator and fact_reconciler:
-            started = time.monotonic()
-            yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
-            reconciliations = await run_database(evidence_repository, fact_reconciler.reconcile, state, evidence_repository)
-            for item in reconciliations:
-                yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
-            yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
-            reasoning_graph = await run_database(evidence_repository, reasoning_graph_builder.build, state, reconciliations)
-            yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
-            validation = await run_database(evidence_repository, graph_validator.validate, reasoning_graph, evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
-            graph_is_valid = validation.valid
-            state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
-            yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validated", "The reasoning map is valid." if validation.valid else "Unsupported relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)
-            if validation.valid:
-                state.analysis_stale = False
-                matrix_service = SupportMatrixService()
-                state.support_matrices = [matrix_service.generate(reasoning_graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
-                yield event(StreamEventType.SUPPORT_MATRIX_COMPLETED, "reasoning_graph", "Issue support matrix complete", f"Prepared {len(state.support_matrices)} grounded issue view(s).", issues=len(state.support_matrices))
-            else:
-                state.support_matrices = []
-                state.degraded_stages.append("reasoning_graph")
-                state.research_warnings.append("Reasoning-map validation failed; the written summary was not generated.")
-            yield _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
-            await save()
+            # 5. Reasoning graph -----------------------------------------------------------
+            graph_is_valid = True
+            reasoning_graph = None
+            if reasoning_graph_builder and graph_validator and fact_reconciler:
+                started = time.monotonic()
+                yield event(StreamEventType.DOCUMENT_FACT_RECONCILIATION_STARTED, "reasoning_graph", "Connecting evidence to facts", "Comparing uploaded documents with the facts and open questions.")
+                reconciliations = await run_database(evidence_repository, fact_reconciler.reconcile, state, evidence_repository)
+                for item in reconciliations:
+                    yield event(StreamEventType.DOCUMENT_FACT_RECONCILED, "reasoning_graph", "Document passage reconciled", item.status.value.replace("_", " ").title(), candidate_fact_id=str(item.candidate_proposition_id), status=item.status.value)
+                yield event(StreamEventType.REASONING_GRAPH_BUILD_STARTED, "reasoning_graph", "Building reasoning map", "Linking validated facts, evidence, authority, arguments and uncertainties.")
+                reasoning_graph = await run_database(evidence_repository, reasoning_graph_builder.build, state, reconciliations)
+                yield event(StreamEventType.REASONING_GRAPH_BUILD_COMPLETED, "reasoning_graph", "Reasoning map built", f"Linked {len(reasoning_graph.nodes)} items through {len(reasoning_graph.edges)} checked relationships.", nodes=len(reasoning_graph.nodes), edges=len(reasoning_graph.edges))
+                validation = await run_database(evidence_repository, graph_validator.validate, reasoning_graph, evidence_repository, reasoning_graph_builder.legal_repository, reasoning_graph_builder.case_law_repository)
+                graph_is_valid = validation.valid
+                state.reasoning_graph_summary = {"graph_version": reasoning_graph.graph_version, "source_revision": reasoning_graph.source_revision, "stale": False, "nodes": len(reasoning_graph.nodes), "edges": len(reasoning_graph.edges), "valid": validation.valid, "invalid_edges": validation.invalid_edges, "orphan_references": validation.orphan_references, "build_ms": reasoning_graph.build_ms, "validation_ms": reasoning_graph.validation_ms}
+                yield event(StreamEventType.REASONING_GRAPH_VALIDATION_COMPLETED, "reasoning_graph", "Reasoning map validated", "The reasoning map is valid." if validation.valid else "Unsupported relationships were rejected.", valid=validation.valid, invalid_edges=validation.invalid_edges, orphan_references=validation.orphan_references)
+                if validation.valid:
+                    state.analysis_stale = False
+                    matrix_service = SupportMatrixService()
+                    state.support_matrices = [matrix_service.generate(reasoning_graph, issue.id).model_dump(mode="json") for issue in state.legal_issues]
+                    yield event(StreamEventType.SUPPORT_MATRIX_COMPLETED, "reasoning_graph", "Issue support matrix complete", f"Prepared {len(state.support_matrices)} grounded issue view(s).", issues=len(state.support_matrices))
+                else:
+                    state.support_matrices = []
+                    state.degraded_stages.append("reasoning_graph")
+                    state.research_warnings.append("Reasoning-map validation failed; the written summary was not generated.")
+                graph_finished = _stage_marker("reasoning_graph", "completed" if graph_is_valid else "degraded", started)
+                await save()
+                yield graph_finished
+
+        except BaseException:
+            if synthesis_task:
+                synthesis_task.cancel()
+            raise
 
         # 6. Synthesis -----------------------------------------------------------------
         state.preliminary_synthesis = None
         state.case_answer = None
+        if synthesis_task and not graph_is_valid:
+            synthesis_task.cancel()
         if not state.issue_analyses:
             state.synthesis_status = "skipped"
         elif graph_is_valid:
-            started = time.monotonic()
+            started = synthesis_started
             yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "preliminary_synthesis", "Preparing the preliminary assessment", "Summarising only the validated findings, with their limitations.")
             try:
-                output = await LLMBasedPreliminarySynthesis(provider).synthesize_with_answer(state)
-                summary_text = strip_inline_ids(output.summary)
+                output = await synthesis_task
+                summary_text = attribute_admissions(strip_inline_ids(output.summary), case_record(state))
                 validator = GroundedSynthesisValidator()
                 claim_validation = validator.validate(summary_text, state, reasoning_graph) if reasoning_graph else None
                 if claim_validation and not claim_validation.valid:
@@ -258,6 +302,11 @@ async def execute_analysis(
                         state.research_warnings.append("The direct answer cited unsupported material and was withheld; the findings below are shown instead.")
                     else:
                         state.case_answer = answer
+                shown = [state.preliminary_synthesis or ""]
+                if state.case_answer:
+                    shown += [answer.bottom_line, answer.core_problem, answer.outlook, *answer.your_side, *answer.other_side]
+                if unrecorded_admissions(shown, case_record(state)):
+                    state.research_warnings.append("The answer describes something as admitted by the other party, but your case record does not show that admission. Treat it as your account until you can prove it.")
                 yield _stage_marker("preliminary_synthesis", "completed", started)
             except _PROVIDER_ERRORS:
                 state.synthesis_status = "unavailable"
@@ -267,6 +316,9 @@ async def execute_analysis(
     elif not retrieval_tool:
         state.research_warnings.append("Legal research is not configured in this runtime.")
 
+    await await_missing()
+    for item in drain_missing():
+        yield item
     state.status = CaseStatus.NEEDS_CLARIFICATION if state.missing_facts else CaseStatus.ANALYZED
     state.updated_at = datetime.now(timezone.utc)
     research_summary = f"Research status: {state.research_status.value}." if retrieval_tool else "Authoritative legal research has not been run."
