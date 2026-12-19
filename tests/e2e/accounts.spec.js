@@ -102,6 +102,29 @@ test('signing out closes the session and the case is there after signing in agai
   await expect(page.getByTestId('case-status')).toBeVisible();
 });
 
+test('the saved name and cases appear before the server answers, and signing out removes them', async ({ page }) => {
+  await signIn(page, 'Asha Rao');
+  await expect(page.getByTestId('case-card')).toHaveCount(1);
+  await expect(page.getByRole('complementary').getByText('Asha Rao')).toBeVisible();
+  const saved = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.includes('.saved.')));
+  expect(await saved()).toHaveLength(2);
+  expect(JSON.stringify(await saved())).not.toContain('refuses to return');
+
+  let release;
+  const held = new Promise((done) => { release = done; });
+  await page.route(/\/api\/(cases|account)$/, async (route) => { await held; await route.continue().catch(() => {}); });
+  await page.goto('/settings');
+  await expect(page.getByRole('complementary').getByText('Asha Rao')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profile' })).toContainText('asha@example.com');
+  await expect(page.getByRole('complementary').getByRole('listitem')).toHaveCount(1);
+  // Sign out while both answers are still on their way: they must not be saved afterwards.
+  await page.getByRole('main').getByRole('button', { name: 'Sign out' }).click();
+  release();
+  await expect(page).toHaveURL(/127\.0\.0\.1:\d+\/$/);
+  expect(await saved()).toEqual([]);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 test('an expired access token is renewed, and an ended session returns to sign-in', async ({ page, request }) => {
   await request.post(`${FAKE}/test/lifetime`, { data: { seconds: 2 } });
   await signIn(page, 'Asha Rao');
@@ -176,6 +199,7 @@ test('a person edits their name and deletes the account with everything in it', 
   await page.getByLabel('Type delete to confirm').fill('delete');
   await confirm.click();
   await expect(page.getByRole('status')).toHaveText('Your account and everything in it has been deleted.');
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => key.includes('.saved.')))).toEqual([]);
   const after = await state(request);
   expect(after.files).toEqual([]);
   expect(after.users).not.toContain('asha@example.com');

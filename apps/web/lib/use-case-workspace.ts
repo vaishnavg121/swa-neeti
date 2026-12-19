@@ -46,7 +46,7 @@ type WorkspaceActions = {
 };
 
 /** Owns one stream and one recovery loop for the open case. */
-export function useCaseWorkspace(caseId: string) {
+export function useCaseWorkspace(caseId: string, wantsOwnKey: () => boolean) {
   const [caseState, setCaseState] = useState<CaseState | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -234,7 +234,7 @@ export function useCaseWorkspace(caseId: string) {
         };
         if (mode === "start") {
           const idempotencyKey = `analysis-start:${caseId}:${latest?.run?.run_id ?? "first"}:${latest?.case_revision ?? 1}`;
-          await streamAnalysis(caseId, onEvent, { ...options, idempotencyKey });
+          await streamAnalysis(caseId, onEvent, { ...options, idempotencyKey, useOwnKey: wantsOwnKey() });
         } else {
           await followAnalysis(caseId, onEvent, options);
         }
@@ -361,7 +361,7 @@ export function useCaseWorkspace(caseId: string) {
       document.removeEventListener("visibilitychange", visible);
       actions.current = null;
     };
-  }, [caseId]);
+  }, [caseId, wantsOwnKey]);
 
   const accept = useCallback((data: CaseState) => actions.current?.accept(data), []);
   const refresh = useCallback(() => actions.current?.refresh() ?? Promise.reject(new Error("The case workspace was closed.")), []);

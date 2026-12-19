@@ -9,6 +9,7 @@ import { useCases } from "@/lib/cases-store";
 import { ACCEPTED_FILE_TYPES, validateCaseDocument } from "@/lib/upload";
 import { useStored } from "@/lib/use-stored";
 import { markAnalysisStarted } from "@/lib/use-case-workspace";
+import { ModelPicker } from "@/components/workspace/ModelPicker";
 import { AnalysisProgress } from "@/components/workspace/AnalysisProgress";
 
 const EXAMPLES = [
@@ -83,11 +84,12 @@ export default function NewCasePage() {
             ))}
           </ul>
         )}
-        <div className="flex items-center justify-between gap-3 border-t border-border-subtle px-3 py-3">
-          <label className={`btn cursor-pointer !px-3 text-text-secondary hover:text-text-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-brass ${busy ? "pointer-events-none opacity-50" : ""}`}>
+        <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-3 py-3">
+          <label className={`btn mr-auto cursor-pointer !px-3 text-text-secondary hover:text-text-primary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-brass ${busy ? "pointer-events-none opacity-50" : ""}`}>
             <Paperclip size={17} aria-hidden /> Attach documents
             <input type="file" multiple accept={ACCEPTED_FILE_TYPES} disabled={!!busy} className="sr-only" onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
           </label>
+          <ModelPicker disabled={!!busy} className="max-sm:order-1 max-sm:w-full" />
           <button type="button" onClick={() => void start()} disabled={!!busy || !intake.trim()} className="btn-primary">
             {busy ?? <>Start analysis <ArrowRight size={16} aria-hidden /></>}
           </button>

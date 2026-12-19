@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { WarningCircle } from "@phosphor-icons/react";
 import type { CaseState, FollowUpExchange } from "@/lib/api";
-import { INTENT_LABELS, plural } from "@/lib/status";
+import { INTENT_LABELS, modelLabel, plural } from "@/lib/status";
 import { RichText } from "@/components/ui/RichText";
 import { AuthorityChip, useInspector } from "./SourceInspector";
 import { CaseAnswer } from "./CaseAnswer";
@@ -87,6 +87,7 @@ function Exchange({ exchange, offerUpdate, onRerun }: { exchange: FollowUpExchan
         <div data-testid="followup-answer"><RichText text={exchange.answer} className="break-words text-[15px] leading-relaxed text-text-secondary" /></div>
         {sources.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{sources.map((id) => <AuthorityChip key={id} id={id} />)}</div>}
         {(exchange.warnings ?? []).map((warning) => <p key={warning} className="mt-2 text-[13px] text-text-muted">{warning}</p>)}
+        {exchange.model_use && <p data-testid="followup-model" className="mt-2 text-[12px] text-text-muted">Model: {modelLabel(exchange.model_use)}</p>}
         {offerUpdate && exchange.case_updated && exchange.reanalysis_recommended && <button type="button" onClick={onRerun} className="btn-text mt-3">Update the analysis with this</button>}
       </div>
     </li>

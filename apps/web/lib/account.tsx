@@ -4,6 +4,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { ApiError, getAccount, setSessionEnded, setTokenSource } from "@/lib/api";
 import type { Account } from "@/lib/api";
+import { closeSavedView, readPerson, savePerson } from "@/lib/saved-view";
+import type { Person } from "@/lib/saved-view";
+import { useServer } from "@/lib/use-server";
+import type { ServerPhase } from "@/lib/use-server";
 import { clearStored } from "@/lib/use-stored";
 import { createClient } from "@/lib/supabase/client";
 import { signInEnabled } from "@/lib/supabase/config";
@@ -12,11 +16,16 @@ type AccountStore = {
   /** Scopes anything kept in this browser to one account. */
   key: string;
   account: Account | null;
+  /** Name, email and photo: from the last visit until the server has answered. */
+  person: Person | null;
+  phase: ServerPhase;
+  error: string | null;
+  retry: () => void;
   setAccount: (account: Account) => void;
   /** Ends the session on this device and removes what this browser kept for it. */
   signOut: (then?: string) => Promise<void>;
 };
-const LOCAL: AccountStore = { key: "local", account: null, setAccount: () => {}, signOut: async () => {} };
+const LOCAL: AccountStore = { key: "local", account: null, person: null, phase: "ready", error: null, retry: () => {}, setAccount: () => {}, signOut: async () => {} };
 const Context = createContext<AccountStore>(LOCAL);
 
 const leave = (path: string) => window.location.assign(path); // a full load, so nothing of the old session stays in memory
@@ -29,13 +38,13 @@ export function AccountProvider({ children }: { children: React.ReactNode }) {
 
 function SignedIn({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState<string | null>(null);
-  const [account, setAccount] = useState<Account | null>(null);
+  const [account, setAccountState] = useState<Account | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const signingOut = useRef(false);
 
   useEffect(() => {
     const { auth } = createClient();
-    const ended = () => { if (!signingOut.current) signInAgain(); };
+    const ended = () => { closeSavedView(); if (!signingOut.current) signInAgain(); };
     let refreshing: Promise<string | null> | null = null;
     setTokenSource(async (rejectedToken) => {
       const { data, error } = await auth.getSession();
@@ -66,18 +75,25 @@ function SignedIn({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (userId) getAccount().then(setAccount, (error) => { if (error instanceof ApiError && error.status === 403) setRefused(error.message); });
-  }, [userId]);
+  const setAccount = useCallback((next: Account) => {
+    setAccountState(next);
+    savePerson(next.id, next);
+  }, []);
+  const { phase, error, reload } = useServer(() => getAccount().catch((err) => {
+    if (err instanceof ApiError && err.status === 403) setRefused(err.message);
+    throw err;
+  }), setAccount, "Your account could not be loaded.", !!userId);
+  const remembered = useMemo(() => (userId ? readPerson(userId) : null), [userId]);
 
   const signOut = useCallback(async (then = "/") => {
     signingOut.current = true;
+    closeSavedView();
     if (userId) clearStored(`${userId}.`);
     await createClient().auth.signOut({ scope: "local" }).catch(() => {});
     leave(then);
   }, [userId]);
 
-  const value = useMemo(() => ({ key: userId ?? "", account, setAccount, signOut }), [userId, account, signOut]);
+  const value = useMemo(() => ({ key: userId ?? "", account, person: account ?? remembered, phase, error, retry: () => void reload(), setAccount, signOut }), [userId, account, remembered, phase, error, reload, setAccount, signOut]);
   if (refused) {
     return (
       <main className="mx-auto max-w-md px-6 py-24">

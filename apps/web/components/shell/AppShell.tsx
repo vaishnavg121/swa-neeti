@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FolderOpen, List, MagnifyingGlass, Plus, PushPin, SidebarSimple, X } from "@phosphor-icons/react";
 import { useCases } from "@/lib/cases-store";
-import type { CaseSummary } from "@/lib/api";
+import type { ListedCase } from "@/lib/saved-view";
+import { Updating, Waking } from "@/components/ui/Waking";
 import { caseTitle, describeStatus } from "@/lib/status";
 import type { StatusTone } from "@/lib/status";
 import { useStored } from "@/lib/use-stored";
@@ -17,17 +18,17 @@ const DOT: Record<StatusTone, string> = {
   neutral: "bg-border-default", progress: "bg-accent-brass animate-pulse", attention: "bg-semantic-warning", ready: "bg-semantic-success", error: "bg-semantic-danger",
 };
 
-function CaseLink({ item, active, onNavigate }: { item: CaseSummary; active: boolean; onNavigate?: () => void }) {
-  const status = describeStatus(item.status);
+function CaseLink({ item, active, onNavigate }: { item: ListedCase; active: boolean; onNavigate?: () => void }) {
+  const status = item.status ? describeStatus(item.status) : null;
   const title = caseTitle(item);
   return (
     <li className="group relative">
-      <Link href={`/cases/${item.case_id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} title={`${title} · ${status.label}`}
+      <Link href={`/cases/${item.case_id}`} onClick={onNavigate} aria-current={active ? "page" : undefined} title={status ? `${title} · ${status.label}` : title}
         className={`flex items-center gap-2.5 rounded-base py-2 pl-3 pr-10 text-sm transition-colors focus-visible-ring ${active ? "bg-shell-secondary-alt text-text-primary" : "text-text-secondary hover:bg-shell-secondary-alt/60 hover:text-text-primary"}`}>
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[status.tone]}`} aria-hidden />
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[status?.tone ?? "neutral"]}`} aria-hidden />
         <span className="truncate">{title}</span>
         {item.pinned && <PushPin size={12} weight="fill" className="ml-auto shrink-0 text-accent-brass" aria-label="Pinned" />}
-        <span className="sr-only">{status.label}</span>
+        {status && <span className="sr-only">{status.label}</span>}
       </Link>
       <CaseActions target={{ case_id: item.case_id, title, pinned: item.pinned, archived: item.archived }}
         className="!absolute right-0.5 top-0 opacity-0 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100" />
@@ -36,12 +37,13 @@ function CaseLink({ item, active, onNavigate }: { item: CaseSummary; active: boo
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
-  const { cases, loading, error, reload } = useCases();
+  const { cases: listed, phase, error, reload } = useCases();
+  const cases = listed ?? [];
   const pathname = usePathname();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const shown = needle
-    ? cases.filter((item) => `${caseTitle(item)} ${item.intake_snippet} ${item.summary ?? ""}`.toLowerCase().includes(needle))
+    ? cases.filter((item) => `${caseTitle(item)} ${item.intake_snippet ?? ""} ${item.summary ?? ""}`.toLowerCase().includes(needle))
     : cases.filter((item) => !item.archived).slice(0, 25);
 
   return (
@@ -58,10 +60,11 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         <input type="search" aria-label="Search cases" placeholder="Search cases" value={query} onChange={(e) => setQuery(e.target.value)} className="field !py-1.5 !pl-9 !text-sm" />
       </div>
       <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-6">
-        <h2 className="mb-1 px-3 text-[13px] font-medium text-text-muted">{needle ? "Results" : "Recent"}</h2>
-        {loading && <p className="px-3 py-2 text-[13px] text-text-muted">Loading…</p>}
-        {error && <p className="px-3 py-2 text-[13px] text-text-muted">{error} <button type="button" className="btn-text" onClick={() => void reload()}>Try again</button></p>}
-        {!loading && !error && shown.length === 0 && <p className="px-3 py-2 text-[13px] text-text-muted">{needle ? "No case matches." : "Your cases will appear here."}</p>}
+        <h2 className="mb-1 px-3 text-[13px] font-medium text-text-muted">{needle ? "Results" : "Recent"}{phase === "loading" && listed && <Updating className="ml-2" />}</h2>
+        {phase === "waking" && <Waking onRetry={() => void reload()} className="px-3 py-2" />}
+        {phase === "loading" && !listed && <p className="px-3 py-2 text-[13px] text-text-muted">Loading…</p>}
+        {phase === "failed" && <p className="px-3 py-2 text-[13px] text-text-muted">{error} <button type="button" className="btn-text" onClick={() => void reload()}>Try again</button></p>}
+        {phase === "ready" && shown.length === 0 && <p className="px-3 py-2 text-[13px] text-text-muted">{needle ? "No case matches." : "Your cases will appear here."}</p>}
         <ul className="flex flex-col gap-0.5">
           {shown.map((item) => <CaseLink key={item.case_id} item={item} active={pathname === `/cases/${item.case_id}`} onNavigate={onNavigate} />)}
         </ul>

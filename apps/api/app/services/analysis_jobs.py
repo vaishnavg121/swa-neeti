@@ -42,6 +42,7 @@ class AnalysisJob:
     queue_ms: int = 0
     input_case: CanonicalCase | None = None
     previous_run: AnalysisRunMetadata | None = None
+    use_own_key: bool = True
     # Read-only conversation that happened while this run was working; merged into its results.
     side_exchanges: list = field(default_factory=list)
     side_authorities: list = field(default_factory=list)

@@ -30,7 +30,7 @@ export default function Privacy() {
       updated="19 December 2026"
       intro="A legal problem is personal. This page says what is stored, who processes it and how you can remove it. Swa.Neeti is a student project in preview, for prototyping only and not legal advice. You share information at your own discretion."
       sections={[
-        ["What is stored", ["Your cases: what you write, your answers and corrections, the documents you attach, and the research produced from them.", "Unsent drafts stay in your browser on your own device. You can clear them in Settings."]],
+        ["What is stored", ["Your cases: what you write, your answers and corrections, the documents you attach, and the research produced from them.", "Unsent drafts, your model choice and, so pages open faster, your name, email, photo link and the titles and dates of your cases are also kept in your browser on your own device. The text of your cases, your documents and any key are not. You can clear this in Settings, and signing out removes it."]],
         ["What is sent to an AI model", "To analyse a case, its text and relevant passages of your documents are sent to a model provider. Leave out names, phone numbers, account numbers and anything else the analysis does not need."],
         OWN_KEY,
         ...ONLINE.slice(0, 2),

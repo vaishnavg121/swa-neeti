@@ -1,3 +1,5 @@
+import type { ModelUse } from "@/lib/api";
+
 export type StatusTone = "neutral" | "progress" | "attention" | "ready" | "error";
 
 export type StatusView = { label: string; tone: StatusTone; description: string };
@@ -64,6 +66,13 @@ export const INTENT_LABELS: Record<string, string> = {
   unknown_answer: "Not known",
   clarification_answer: "Answer",
 };
+
+/** Which model family did the work, for a small label. */
+export function modelLabel(use: ModelUse | null | undefined): string | null {
+  if (!use) return null; // made before this was recorded
+  if (use.source === "own_nvidia_key") return use.fell_back ? "your NVIDIA key, with the free model for some steps" : "your NVIDIA key";
+  return use.fell_back ? "free model, because your NVIDIA key did not work" : "free model";
+}
 
 /** Server timestamps are UTC; SQLite ones carry no zone marker ("2026-12-12 15:00:08"). */
 export function parseServerTime(value: string | null | undefined): Date | null {

@@ -6,6 +6,7 @@ import { errorMessage, listDocuments, listEvidence, submitFollowUp, uploadDocume
 import type { CaseState, FollowUpIntent } from "@/lib/api";
 import { useAccountKey } from "@/lib/account";
 import { useCases } from "@/lib/cases-store";
+import { useModelChoice } from "@/lib/model-choice";
 import { validateCaseDocument } from "@/lib/upload";
 import { analysisStartedAt, useCaseWorkspace } from "@/lib/use-case-workspace";
 import { useStored } from "@/lib/use-stored";
@@ -23,7 +24,8 @@ import { RunStatus, hasFinishedResults } from "./RunStatus";
 import { InspectorProvider } from "./SourceInspector";
 
 export function Workspace({ caseId }: { caseId: string }) {
-  const live = useCaseWorkspace(caseId);
+  const { wantsOwnKey } = useModelChoice();
+  const live = useCaseWorkspace(caseId, wantsOwnKey);
   const { caseState, loading, loadError, connection, checkConnection } = live;
   const { reload } = useCases();
 
@@ -61,6 +63,7 @@ type Live = ReturnType<typeof useCaseWorkspace>;
 
 function Content({ caseId, caseState, accept, events, connection, since, refresh, runAnalysis, checkConnection, startError }: Omit<Live, "caseState"> & { caseId: string; caseState: CaseState }) {
   const account = useAccountKey();
+  const { wantsOwnKey } = useModelChoice();
   const [text, setText] = useStored(`${account}.${caseId}.message`, "");
   const [intent, setIntent] = useState<FollowUpIntent>("auto");
   const [pending, setPending] = useState<string | null>(null);
@@ -101,7 +104,7 @@ function Content({ caseId, caseState, accept, events, connection, since, refresh
     // Bring the sent message into view; the composer sits right below it.
     window.requestAnimationFrame(() => composer.current?.scrollIntoView({ block: "end" }));
     try {
-      const updated = await submitFollowUp(caseId, trimmed, kind, attempt.key);
+      const updated = await submitFollowUp(caseId, trimmed, kind, attempt.key, wantsOwnKey());
       accept(updated);
       setIntent("auto");
     } catch (err) {
