@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
     "api:generate": "openapi-typescript ../../docs/openapi-v2.json -o lib/api/generated.d.ts",
     "api:check": "pnpm typecheck",
     "test:e2e": "powershell ../../run_e2e.ps1",
