@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from app.agent.grounding import asserted_by_user, place_user_points, reconcile_gaps
+from app.agent.grounding import asserted_by_user, place_user_points, reconcile_gaps, unrecorded_admissions
+from app.agent.prompts import legal_analyst, preliminary_synthesis
 from app.agent.research_nodes import CaseAnswerOutput, LLMBasedLegalAnalyst, LLMBasedPreliminarySynthesis, build_case_answer
 from app.domain.models import AuthoritySupport, CaseState, FactStatus, IssueAnalysis, LegalAuthority, LegalIssue, MaterialFact
 
@@ -140,3 +141,32 @@ def test_the_summary_is_told_whose_point_each_disputed_fact_is():
     prompt = LLMBasedPreliminarySynthesis(None).build_prompt(CaseState(raw_intake="x", established_facts=[WARDROBE, EXTENSION]))
     assert f"- {WARDROBE.statement} (the user's point; the other side disputes it)" in prompt
     assert f"- {EXTENSION.statement} (the other side's point; the user disputes it)" in prompt
+
+
+# From the live consumer run on 2026-12-19: only the user said the voltage was never tested.
+CONSUMER = "The service centre now says the damage was caused by voltage fluctuation in my house and is not covered by warranty. I dispute this because they never tested the voltage."
+LOAN = 'On 20 June 2025 he sent me an email saying "I know I still owe you the two lakhs and will clear it soon".'
+ADMITS = "The service centre admits it never tested the voltage."
+
+
+def test_an_admission_the_record_does_not_show_is_flagged():
+    assert unrecorded_admissions(["You bought a washing machine. " + ADMITS], CONSUMER) == [ADMITS]
+
+
+def test_a_recorded_admission_is_not_flagged():
+    assert unrecorded_admissions(["He admits in his email that he owes you the two lakhs."], LOAN) == []
+
+
+@pytest.mark.parametrize("sentence", [
+    "If the seller admits the fault, your claim is stronger.",
+    "The seller has not admitted any defect.",
+    "You admit you have no written agreement.",
+    "You say the service centre never tested the voltage.",
+])
+def test_ordinary_wording_is_not_flagged(sentence):
+    assert unrecorded_admissions([sentence], CONSUMER) == []
+
+
+def test_the_prompts_require_attribution():
+    for prompt in (preliminary_synthesis.SYSTEM_PROMPT, legal_analyst.SYSTEM_PROMPT):
+        assert "unless the facts record that party saying so itself" in prompt and "you say" in prompt

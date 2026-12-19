@@ -140,3 +140,27 @@ def place_user_points(for_user: list[str], against_user: list[str], state: CaseS
     have = [_content(point) for point in for_user]
     moved = [point for point in against_user if own(point) and _content(point) not in have]
     return [mark(point) for point in for_user + moved], [mark(point) for point in kept]
+
+
+# --- Admissions ------------------------------------------------------------------------------
+
+_ADMITS = re.compile(r"\b(?:admits?|admitted|concedes?|conceded)\b(?! (?:to|into) (?:a |the )?hospital)", re.IGNORECASE)
+_USER_ADMITS = re.compile(r"\byou(?:rself)?(?: \w+){0,2} (?:admit|concede)", re.IGNORECASE)
+_HYPOTHETICAL = re.compile(r"\b(?:if|unless|whether|may|might|could|would|should|not|never|no|nor|has yet)\b", re.IGNORECASE)
+_RECORDED = re.compile(r"\b(?:admit\w*|conced\w*|confess\w*|acknowledg\w*|accept(?:s|ed)|agreed|owes?|my (?:fault|mistake))\b", re.IGNORECASE)
+
+
+def unrecorded_admissions(passages: Iterable[str], record: str) -> list[str]:
+    """Sentences saying the other party admits something when the case record has no admission.
+
+    Deliberately cautious: any wording in the record that could be an admission settles it.
+    """
+    if _RECORDED.search(record):
+        return []
+    found = []
+    for passage in passages:
+        for sentence in re.split(r"(?<=[.!?])\s+", passage):
+            match = _ADMITS.search(sentence)
+            if match and not _USER_ADMITS.search(sentence) and not _HYPOTHETICAL.search(sentence[:match.start()]):
+                found.append(sentence.strip())
+    return found

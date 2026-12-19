@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
+from app.agent.grounding import unrecorded_admissions
 from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.execution import run_database
@@ -301,6 +302,11 @@ async def execute_analysis(
                         state.research_warnings.append("The direct answer cited unsupported material and was withheld; the findings below are shown instead.")
                     else:
                         state.case_answer = answer
+                shown = [state.preliminary_synthesis or ""]
+                if state.case_answer:
+                    shown += [answer.bottom_line, answer.core_problem, answer.outlook, *answer.your_side, *answer.other_side]
+                if unrecorded_admissions(shown, f"{state.raw_intake}\n{CASE_DOCUMENTS.get()}"):
+                    state.research_warnings.append("The answer describes something as admitted by the other party, but your case record does not show that admission. Treat it as your account until you can prove it.")
                 yield _stage_marker("preliminary_synthesis", "completed", started)
             except _PROVIDER_ERRORS:
                 state.synthesis_status = "unavailable"
