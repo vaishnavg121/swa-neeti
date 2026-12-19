@@ -220,6 +220,19 @@ test('a sleeping server is explained in Settings and in the message box, and Ret
   await expect(page.getByTestId('model-picker')).toBeVisible();
 });
 
+test('coming back to the page or the network asks a sleeping server again at once', async ({ page }) => {
+  let asleep = true;
+  await page.route('**/api/me/provider-key', (route) => (asleep ? route.abort('connectionrefused') : route.fulfill({ status: 200, headers: cors, json: null })));
+  for (const event of ['visibilitychange', 'online']) {
+    asleep = true;
+    await page.goto('/cases/new');
+    await expect(page.getByRole('main').getByTestId('server-waking')).toBeVisible();
+    asleep = false;
+    await page.evaluate((name) => (name === 'online' ? window : document).dispatchEvent(new Event(name)), event);
+    await expect(page.getByTestId('model-picker')).toBeVisible({ timeout: 2000 }); // the next automatic try is 5 s away
+  }
+});
+
 test('a server that is only slow is explained too', async ({ page }) => {
   await page.route('**/api/me/provider-key', async (route) => { await new Promise((done) => setTimeout(done, 5000)); await route.fulfill({ status: 200, headers: cors, json: null }); });
   await page.goto('/cases/new');

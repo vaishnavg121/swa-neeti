@@ -63,6 +63,20 @@ The Google client secret is stored in Supabase only. The Supabase database passw
 
 No card is stored with any of these, so going over a limit stops the service and does not cost money.
 
+### Keeping the API awake
+
+`.github/workflows/keep-api-awake.yml` asks for `/health` every 10 minutes. GitHub starts scheduled runs late or skips them, so it is not enough alone. Supabase can do the same from the database, on the free plan. Run this once in the Supabase SQL editor:
+
+```sql
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
+select cron.schedule('keep-swa-neeti-api-awake', '*/10 * * * *', $$select net.http_get(url := 'https://swa-neeti-api.onrender.com/health', timeout_milliseconds := 60000)$$);
+```
+
+Recent answers are in `net._http_response`; `status_code` should be 200. To turn it off, run `select cron.unschedule('keep-swa-neeti-api-awake');`.
+
+Both together still keep only one service awake: up to 744 of Render's 750 free hours a month. Turn both off before adding a second free Render service. If the server does sleep, the pages keep trying for up to 4 minutes.
+
 ## Backups
 
 Supabase's free plan has no backups that can be restored, so make one before every change to the database. PostgreSQL's `pg_dump` (version 17 or newer) is needed. The file contains people's private cases: keep it encrypted, off shared drives, and delete it when it is replaced.

@@ -67,6 +67,11 @@ jobs:
           cd apps/web
           pnpm typecheck
           
+      - name: Frontend unit tests
+        run: |
+          cd apps/web
+          pnpm test
+          
       - name: Frontend build
         run: |
           cd apps/web
