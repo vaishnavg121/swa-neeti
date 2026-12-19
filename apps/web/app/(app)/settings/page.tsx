@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { DeleteAccount, Profile } from "@/components/account/AccountSettings";
+import { ModelSettings } from "@/components/account/ModelSettings";
 import { useAccountKey } from "@/lib/account";
 import { signInEnabled } from "@/lib/supabase/config";
 import { clearStored } from "@/lib/use-stored";
@@ -14,6 +15,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6 lg:py-12">
       <h1 className="font-display text-4xl font-medium tracking-tight">Settings</h1>
       {signInEnabled && <Profile />}
+      <ModelSettings />
       <Section title="Your cases" text="Rename, pin, archive or delete a case from the list of cases. Deleting a case also deletes its documents.">
         <Link href="/cases" className="btn-quiet mt-4">Manage cases</Link>
       </Section>

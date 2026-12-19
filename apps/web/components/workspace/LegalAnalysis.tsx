@@ -53,7 +53,9 @@ export function LegalAnalysis({ caseState, documentCount }: { caseState: CaseSta
   const support = new Map<string, string>();
   for (const s of analyses.flatMap((a) => a.authority_support ?? [])) for (const id of s.chunk_ids) if (authorities.has(id) && !support.has(id)) support.set(id, s.proposition);
   const retrievalGaps = unique((caseState.research_gaps ?? []).filter((gap) => gap.status === "open" && gap.gap_type !== "fact_gap").map((gap) => caseState.research_plan?.questions?.find((q) => q.id === gap.research_question_id)?.question ?? gap.description));
-  const limits = unique([...analyses.flatMap((a) => a.research_gaps ?? []), ...(caseState.research_warnings ?? [])]).slice(0, 4);
+  const warnings = caseState.research_warnings ?? [];
+  // Which model did the work comes first, so a long list of gaps cannot push it out.
+  const limits = unique([...warnings.filter((text) => text.startsWith("Your NVIDIA key")), ...analyses.flatMap((a) => a.research_gaps ?? []), ...warnings]).slice(0, 4);
   const mentioned = documentCount ? [] : caseState.evidence ?? [];
   const steps = [
     open.length ? `Answer ${open.length === 1 ? "the open question" : `the ${open.length} open questions`} above, then update the analysis.` : null,

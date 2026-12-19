@@ -96,6 +96,7 @@ export default function NewCasePage() {
       {error && <p role="alert" className="mt-3 text-sm text-semantic-danger">{error}</p>}
       {busy && <div className="mt-5"><AnalysisProgress events={[]} since={sentAt} preparing={busy} /></div>}
       <p className="mt-3 text-[13px] text-text-muted">PDF with selectable text, TXT or Markdown. Swa.Neeti gives preliminary research support, not legal advice. Leave out names and details you would not want stored.</p>
+      <p className="mt-2 text-[13px] text-text-muted">This is a student project in preview, for prototyping only. What you share is at your own discretion.</p>
 
       <h2 className="mt-12 font-display text-xl font-medium">Try an example</h2>
       <ul className="mt-3 divide-y divide-border-subtle border-y border-border-subtle">

@@ -40,6 +40,7 @@ from app.providers.base import LLMProvider, LLMProviderError
 from app.agent.routing.provider import ProviderException
 from app.schemas.events import AgentStreamEvent, StreamEventType
 from app.services.analysis_jobs import AnalysisJob, get_job_manager
+from app.services.provider_keys import ANALYSIS_WARNING, ANSWER_WARNING, ProviderKeyService
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, ClarificationQuestionNotFoundError
 
 logger = logging.getLogger("app.services.cases_v2")
@@ -185,8 +186,9 @@ def compose_intake(canonical_case: CanonicalCase) -> tuple[str, str]:
 
 
 class CaseApplicationService:
-    def __init__(self, repository: SqliteCanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None, analysis_deadline_seconds: float = 600.0, usage=None):
+    def __init__(self, repository: SqliteCanonicalCaseRepository, provider: LLMProvider, retrieval_tool: RestrictedLegalRetrievalTool | None = None, adversarial_service: AdversarialReasoningService | None = None, reasoning_graph_builder: CaseReasoningGraphBuilder | None = None, graph_validator: CaseReasoningGraphValidator | None = None, fact_reconciler: DocumentFactReconciler | None = None, analysis_deadline_seconds: float = 600.0, usage=None, provider_keys: ProviderKeyService | None = None):
         self.usage = usage
+        self.provider_keys = provider_keys
         self.repository = repository
         self.provider = provider
         self.retrieval_tool = retrieval_tool
@@ -196,6 +198,10 @@ class CaseApplicationService:
         self.fact_reconciler = fact_reconciler
         self.analysis_deadline_seconds = analysis_deadline_seconds
         self.jobs = get_job_manager()
+
+    async def _provider_for_run(self) -> LLMProvider:
+        """The person's own key for this one run if they saved one, otherwise the shared provider."""
+        return await self.provider_keys.provider_for_run(self.provider) if self.provider_keys else self.provider
 
     # ---- reading -----------------------------------------------------------------------
     @property
@@ -393,6 +399,7 @@ class CaseApplicationService:
         bind_call_sink(calls, run_id)
         timeline: list[dict] = []
         checkpoint_saved = False
+        provider = self.provider
         started = time.monotonic()
         started_at = datetime.now(timezone.utc).isoformat()
         heartbeat = asyncio.create_task(self._renew_analysis_lease(job))
@@ -400,8 +407,13 @@ class CaseApplicationService:
         def retrieval() -> str:
             return json.dumps([item.model_dump(mode="json") for item in state._retrieval_traces])
 
+        def note_fallback() -> None:
+            if getattr(provider, "fell_back", False) and ANALYSIS_WARNING not in state.research_warnings:
+                state.research_warnings.insert(0, ANALYSIS_WARNING)
+
         async def checkpoint(_: CaseState) -> None:
             nonlocal checkpoint_saved
+            note_fallback()
             if not await self._io(self._checkpoint_analysis, job, state, job.events_json(), retrieval()):
                 raise AnalysisLeaseLost
             checkpoint_saved = bool(state.current_facts)
@@ -419,13 +431,15 @@ class CaseApplicationService:
         job.publish(event(StreamEventType.RUN_STARTED, "run", "Analysis started", "Research is running in the background; you can leave this page and come back.", run_id=str(run_id)))
         try:
             state = self._new_analysis_state(job)
+            provider = await self._provider_for_run()
             async with asyncio.timeout(self.analysis_deadline_seconds):
-                async for item in execute_analysis(state, self.provider, self.retrieval_tool, self.adversarial_service, self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler, checkpoint=checkpoint):
+                async for item in execute_analysis(state, provider, self.retrieval_tool, self.adversarial_service, self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler, checkpoint=checkpoint):
                     if item.type == StreamEventType.STAGE_STATUS:
                         timeline.append({"stage": item.stage, "status": item.metadata.get("stage_status"), "elapsed_ms": item.metadata.get("elapsed_ms")})
                     if item.type == StreamEventType.ANALYSIS_COMPLETED:
                         continue  # published below, after persistence
                     job.publish(item)
+            note_fallback()
             outcome = "PARTIAL" if state.degraded_stages else "COMPLETED"
             status = CaseStatus.PARTIAL if outcome == "PARTIAL" else (
                 CaseStatus.NEEDS_CLARIFICATION if any(f.status == FactStatus.MISSING for f in state.missing_facts) else CaseStatus.ANALYZED
@@ -759,7 +773,10 @@ class CaseApplicationService:
         try:
             evidence = getattr(self.reasoning_graph_builder, "evidence_repository", None)
             CASE_DOCUMENTS.set(await run_database(evidence, case_documents_text, evidence, case_id))
-            result = await LLMBasedFollowUpAnswerer(self.provider).answer(state, text, intent, fresh)
+            provider = await self._provider_for_run()
+            result = await LLMBasedFollowUpAnswerer(provider).answer(state, text, intent, fresh)
+            if getattr(provider, "fell_back", False):
+                exchange.warnings.append(ANSWER_WARNING)
             exchange.answer = result.answer.strip()
             exchange.authority_ids = result.authority_ids
             exchange.status = "answered"

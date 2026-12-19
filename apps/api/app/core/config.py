@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     swaneeti_allowed_emails: str = ""
     # PostgreSQL connection string. Without it case data stays in local SQLite files.
     database_url: SecretStr | None = None
+    # Fernet key that encrypts the NVIDIA keys people save for themselves. Empty turns that feature off.
+    swaneeti_key_encryption_secret: SecretStr | None = None
     document_bucket: str = "case-documents"
 
     # Limits. 0 means no limit, which is the default on a local installation.
@@ -66,7 +68,7 @@ class Settings(BaseSettings):
     # Public legal corpus (statutes + judgments). Read-only at runtime.
     swaneeti_corpus_path: Path = Field(default_factory=lambda: REPOSITORY_ROOT / "data" / "legal" / "corpus-v1.sqlite3")
 
-    @field_validator("supabase_url", "supabase_secret_key", "database_url", "swaneeti_cors_origins", "cloudflare_account_id", "cloudflare_api_token", mode="before")
+    @field_validator("supabase_url", "supabase_secret_key", "database_url", "swaneeti_cors_origins", "cloudflare_account_id", "cloudflare_api_token", "swaneeti_key_encryption_secret", mode="before")
     @classmethod
     def blank_is_unset(cls, value):
         """Pasted values often carry spaces, and Windows cannot hold an empty variable."""
