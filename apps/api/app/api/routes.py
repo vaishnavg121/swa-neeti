@@ -473,18 +473,18 @@ async def follow_up_case(case_id: UUID, request: Request, payload: FollowUpReque
         await service.get(case_id)  # an unknown case must not use up the allowance
         receipt = await run_database(usage.account.conn, usage.consume, "message")
         try:
-            return await service.answer_followup(case_id, payload.text, payload.intent.value)
+            return await service.answer_followup(case_id, payload.text, payload.intent.value, use_own_key=payload.use_own_key)
         except BaseException:
             await run_database(usage.account.conn, usage.refund, receipt)
             raise
-    return await _change_once(request, idem_repo, "follow_up_case", _fingerprint(str(case_id), payload.model_dump_json()), service, case_id, change)
+    return await _change_once(request, idem_repo, "follow_up_case", _fingerprint(str(case_id), payload.model_dump_json(exclude={"use_own_key"})), service, case_id, change)
 
 
 @router.post("/{case_id}/analyze", response_model=CaseResponse, status_code=202)
-async def analyze_case(case_id: UUID, request: Request, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
+async def analyze_case(case_id: UUID, request: Request, use_own_key: bool = True, service: CaseApplicationService = Depends(get_case_service)) -> CaseResponse:
     """Start (or attach to) the background analysis and return immediately."""
     try:
-        await service.start_analysis(case_id, _analysis_start_key(request))
+        await service.start_analysis(case_id, _analysis_start_key(request), use_own_key=use_own_key)
         return CaseResponse(case=await service.get(case_id))
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
@@ -519,13 +519,13 @@ def _sse_response(source) -> StreamingResponse:
 
 
 @router.post("/{case_id}/analyze/stream")
-async def analyze_case_stream(case_id: UUID, request: Request, after: int = -1, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
+async def analyze_case_stream(case_id: UUID, request: Request, after: int = -1, use_own_key: bool = True, service: CaseApplicationService = Depends(get_case_service)) -> StreamingResponse:
     """Start or attach to the case's analysis and stream progress. Closing the stream does not stop the analysis."""
     if not hasattr(service, "start_analysis"):
         return _sse_response(service.analyze_stream(case_id))
     try:
         # Started before the stream opens, so a refusal is an ordinary error response.
-        job, _ = await service.start_analysis(case_id, _analysis_start_key(request))
+        job, _ = await service.start_analysis(case_id, _analysis_start_key(request), use_own_key=use_own_key)
     except CaseNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Case not found.") from exc
     return _sse_response(service.jobs.subscribe(job, after=after))

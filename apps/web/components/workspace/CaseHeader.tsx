@@ -3,7 +3,7 @@
 import { ArrowClockwise } from "@phosphor-icons/react";
 import type { CaseState } from "@/lib/api";
 import { CaseActions } from "@/components/shell/CaseActions";
-import { describeStatus, relativeTime, toneClasses } from "@/lib/status";
+import { describeStatus, modelLabel, relativeTime, toneClasses } from "@/lib/status";
 
 export function CaseHeader({ caseState, analyzing, onRerun, onChanged }: { caseState: CaseState; analyzing: boolean; onRerun: () => void; onChanged: (state: CaseState) => void }) {
   const status = describeStatus(caseState.status);
@@ -24,6 +24,7 @@ export function CaseHeader({ caseState, analyzing, onRerun, onChanged }: { caseS
       <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-text-muted">
         <span data-testid="case-status" data-status={caseState.status} className={`rounded-full border px-2.5 py-0.5 text-[12px] font-medium ${toneClasses[status.tone]}`}>{status.label}</span>
         {caseState.analysis_stale && !analyzing && <span className="text-semantic-warning">Updated since last analysis</span>}
+        {!analyzing && caseState.model_use && <span data-testid="case-model">Model: {modelLabel(caseState.model_use)}</span>}
         <span>Last updated {relativeTime(caseState.updated_at)}</span>
         {caseState.archived && <span>Archived</span>}
       </p>

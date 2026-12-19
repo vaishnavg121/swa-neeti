@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowUp, Paperclip } from "@phosphor-icons/react";
 import type { FollowUpIntent } from "@/lib/api";
 import { ACCEPTED_FILE_TYPES } from "@/lib/upload";
+import { ModelPicker } from "./ModelPicker";
 import { useInspector } from "./SourceInspector";
 
 const INTENTS: { value: FollowUpIntent; label: string; hint: string }[] = [
@@ -33,6 +34,7 @@ export function Composer({ text, onText, intent, onIntent, sending, uploading, n
   const slot = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const [choosing, setChoosing] = useState(false);
   const [docked, setDocked] = useState(false);
   const [height, setHeight] = useState<number>();
   const [frame, setFrame] = useState<{ left: number; width: number }>();
@@ -55,7 +57,7 @@ export function Composer({ text, onText, intent, onIntent, sending, uploading, n
   }, []);
   useLayoutEffect(() => {
     if (!docked && box.current) setHeight(box.current.offsetHeight);
-  }, [docked, text, notice, intent]);
+  }, [docked, text, notice, intent, choosing]);
 
   useLayoutEffect(() => {
     const element = input.current;
@@ -80,7 +82,7 @@ export function Composer({ text, onText, intent, onIntent, sending, uploading, n
             }}
             placeholder="Ask a follow-up question or provide more information…"
             className="block w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[16px] leading-relaxed placeholder:text-text-muted focus:outline-none" />
-          <div className="flex items-center gap-2 px-2 pb-2">
+          <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
             <label title="Attach a document" className={`icon-btn cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-brass ${uploading ? "pointer-events-none opacity-50" : ""}`}>
               <Paperclip size={19} aria-hidden />
               <input type="file" multiple aria-label="Attach a document" data-testid="composer-upload" accept={ACCEPTED_FILE_TYPES} disabled={!!uploading} className="sr-only"
@@ -104,6 +106,7 @@ export function Composer({ text, onText, intent, onIntent, sending, uploading, n
               </div>
             )}
             {docked && <span className="min-w-0 flex-1 truncate text-[13px] text-text-muted">{intent === "auto" ? "" : INTENTS.find((i) => i.value === intent)?.label}</span>}
+            <ModelPicker className={docked ? "" : "max-sm:order-1 max-sm:w-full"} onToggle={setChoosing} />
             <button type="button" onClick={onSend} disabled={!ready} data-testid="followup-send" aria-label={sending ? "Sending" : "Send message"}
               className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-brass text-shell-bg transition-colors hover:bg-accent-brass-light disabled:bg-border-default disabled:text-text-muted focus-visible-ring">
               {sending ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden /> : <ArrowUp size={18} weight="bold" aria-hidden />}

@@ -51,6 +51,7 @@ class FollowUpRequest(BaseModel):
 
     intent: UserIntent = Field(default=UserIntent.auto)
     text: str = Field(min_length=4, max_length=2_000)
+    use_own_key: bool = Field(default=True, description="Use the person's own NVIDIA key if they saved one. False always uses the free model.")
 
     @field_validator("text")
     @classmethod

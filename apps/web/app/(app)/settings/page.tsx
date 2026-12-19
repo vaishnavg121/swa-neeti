@@ -19,9 +19,9 @@ export default function SettingsPage() {
       <Section title="Your cases" text="Rename, pin, archive or delete a case from the list of cases. Deleting a case also deletes its documents.">
         <Link href="/cases" className="btn-quiet mt-4">Manage cases</Link>
       </Section>
-      <Section title="On this device" text={`Unsent messages, draft answers and which research sections you left open are kept in this browser only.${signInEnabled ? " Signing out removes them." : ""}`}>
-        <button type="button" className="btn-quiet mt-4" onClick={() => { clearStored(`${account}.`); setCleared(true); }}>Clear drafts and layout</button>
-        {cleared && <p role="status" className="mt-2 text-[14px] text-semantic-success">Cleared. Your saved cases are not affected.</p>}
+      <Section title="On this device" text={`Unsent messages, draft answers, your model choice and which research sections you left open are kept in this browser only. So are ${signInEnabled ? "your name, email, photo link and " : ""}the titles and dates of your cases, so the page can show them at once.${signInEnabled ? " Signing out or deleting your account removes them." : ""}`}>
+        <button type="button" className="btn-quiet mt-4" onClick={() => { clearStored(`${account}.`); setCleared(true); }}>Clear what is kept here</button>
+        {cleared && <p role="status" className="mt-2 text-[14px] text-semantic-success">Cleared. Your cases are not affected.</p>}
       </Section>
       {signInEnabled && (
         <Section title="Privacy and deletion" text="You can delete your account, with every case and document in it, whenever you want.">

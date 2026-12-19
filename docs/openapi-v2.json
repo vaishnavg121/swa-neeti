@@ -945,6 +945,16 @@
               "format": "uuid",
               "title": "Case Id"
             }
+          },
+          {
+            "name": "use_own_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Use Own Key"
+            }
           }
         ],
         "responses": {
@@ -998,6 +1008,16 @@
               "type": "integer",
               "default": -1,
               "title": "After"
+            }
+          },
+          {
+            "name": "use_own_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Use Own Key"
             }
           }
         ],
@@ -2909,6 +2929,16 @@
               }
             ]
           },
+          "model_use": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelUse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "synthesis_status": {
             "type": "string",
             "title": "Synthesis Status",
@@ -3835,6 +3865,16 @@
             "title": "Status",
             "default": "answered"
           },
+          "model_use": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelUse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "case_updated": {
             "type": "boolean",
             "title": "Case Updated",
@@ -3873,6 +3913,12 @@
             "maxLength": 2000,
             "minLength": 4,
             "title": "Text"
+          },
+          "use_own_key": {
+            "type": "boolean",
+            "title": "Use Own Key",
+            "description": "Use the person's own NVIDIA key if they saved one. False always uses the free model.",
+            "default": true
           }
         },
         "type": "object",
@@ -4869,6 +4915,29 @@
           "materiality"
         ],
         "title": "MissingFact"
+      },
+      "ModelUse": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "own_nvidia_key",
+              "free_model"
+            ],
+            "title": "Source"
+          },
+          "fell_back": {
+            "type": "boolean",
+            "title": "Fell Back",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "source"
+        ],
+        "title": "ModelUse",
+        "description": "Which model family did the work. Never says anything about the key itself."
       },
       "NoResultReason": {
         "type": "string",

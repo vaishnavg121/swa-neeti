@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from enum import Enum
+from typing import Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, PrivateAttr, field_validator
@@ -393,6 +394,12 @@ class ClarificationRecord(BaseModel):
     answered_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
+class ModelUse(BaseModel):
+    """Which model family did the work. Never says anything about the key itself."""
+    source: Literal["own_nvidia_key", "free_model"]
+    fell_back: bool = False  # the person's key was chosen, and the free model did some or all of it
+
+
 class FollowUpExchange(BaseModel):
     """A grounded follow-up question asked inside an existing case workspace."""
 
@@ -404,6 +411,7 @@ class FollowUpExchange(BaseModel):
     asked_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     intent: str = "case_assessment"
     status: str = "answered"  # answered | unavailable | recorded
+    model_use: ModelUse | None = None
     case_updated: bool = False
     reanalysis_recommended: bool = False
     affected_fact_ids: list[str] = Field(default_factory=list)
@@ -482,6 +490,7 @@ class CaseState(BaseModel):
     research_status: ResearchStatus = ResearchStatus.NOT_STARTED
     preliminary_synthesis: str | None = None
     case_answer: CaseAnswer | None = None
+    model_use: ModelUse | None = None  # of the analysis these results come from
     synthesis_status: str = "not_started"  # not_started | generated | rejected | unavailable | skipped
     degraded_stages: list[str] = Field(default_factory=list)
     analysis_failure: str | None = None

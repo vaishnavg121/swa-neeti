@@ -5,14 +5,30 @@ import { Avatar } from "@/components/account/Avatar";
 import { Dialog } from "@/components/ui/Dialog";
 import { deleteAccount, errorMessage, renameAccount } from "@/lib/api";
 import type { Account } from "@/lib/api";
+import { Updating, Waking } from "@/components/ui/Waking";
 import { useAccount } from "@/lib/account";
 
 const PROVIDERS: Record<string, string> = { google: "Google", phone: "Text message" };
 const USAGE: Record<string, string> = { analysis: "Analyses", message: "Messages", upload: "Documents added" };
 
 export function Profile() {
-  const { account, setAccount, signOut } = useAccount();
-  if (!account) return <p role="status" className="mt-8 text-text-muted">Loading your account…</p>;
+  const { account, person, phase, error, retry, setAccount, signOut } = useAccount();
+  if (!account) {
+    return (
+      <section aria-label="Profile" className="mt-8">
+        {person && (
+          <div className="flex items-center gap-4">
+            <Avatar account={person} size={56} />
+            <div className="min-w-0"><p className="break-words">{person.display_name || person.email} {phase === "loading" && <Updating className="ml-1" />}</p>{person.display_name && person.email && <p className="break-words text-[15px] text-text-muted">{person.email}</p>}</div>
+          </div>
+        )}
+        {phase === "waking" && <Waking onRetry={retry} className={person ? "mt-4" : ""} />}
+        {phase === "failed" && <p role="alert" className="mt-4 text-[14px] text-semantic-danger">{error} <button type="button" className="btn-text" onClick={retry}>Retry</button></p>}
+        {phase === "loading" && !person && <p role="status" className="text-text-muted">Loading your account…</p>}
+        <button type="button" className="btn-quiet mt-6" onClick={() => void signOut()}>Sign out</button>
+      </section>
+    );
+  }
   const details = [
     ["Email", account.email && `${account.email} (verified)`],
     ["Phone", account.phone && `${account.phone.startsWith("+") ? "" : "+"}${account.phone} (verified)`],

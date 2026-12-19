@@ -1,14 +1,19 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { deleteCase, errorMessage, listCases, updateCase } from "@/lib/api";
-import type { CaseState, CaseSummary } from "@/lib/api";
+import { deleteCase, listCases, updateCase } from "@/lib/api";
+import type { CaseState } from "@/lib/api";
+import { readCases, saveCases } from "@/lib/saved-view";
+import type { ListedCase } from "@/lib/saved-view";
+import { useServer } from "@/lib/use-server";
+import type { ServerPhase } from "@/lib/use-server";
 import { clearStored } from "@/lib/use-stored";
 import { useAccountKey } from "@/lib/account";
 
 type CasesStore = {
-  cases: CaseSummary[];
-  loading: boolean;
+  /** From the last visit until the server has answered; null when there is nothing to show yet. */
+  cases: ListedCase[] | null;
+  phase: ServerPhase;
   error: string | null;
   reload: () => Promise<void>;
   change: (caseId: string, changes: { title?: string; pinned?: boolean; archived?: boolean }) => Promise<CaseState>;
@@ -20,22 +25,10 @@ const Context = createContext<CasesStore | null>(null);
 /** The signed-in person's case list, shared by the sidebar, the library and the workspace. */
 export function CasesProvider({ children }: { children: React.ReactNode }) {
   const account = useAccountKey();
-  const [cases, setCases] = useState<CaseSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setCases(await listCases());
-      setError(null);
-    } catch (err) {
-      setError(errorMessage(err, "Your cases could not be loaded."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { void reload(); }, [reload, account]);
+  const [cases, setCases] = useState<ListedCase[] | null>(null);
+  const { phase, error, reload } = useServer(listCases, (listed) => { setCases(listed); saveCases(account, listed); }, "Your cases could not be loaded.");
+  // After mount, so server and client markup agree. An answer that is already here wins.
+  useEffect(() => setCases((current) => current ?? readCases(account)), [account]);
 
   const change = useCallback(async (caseId: string, changes: { title?: string; pinned?: boolean; archived?: boolean }) => {
     const updated = await updateCase(caseId, changes);
@@ -46,10 +39,12 @@ export function CasesProvider({ children }: { children: React.ReactNode }) {
   const remove = useCallback(async (caseId: string) => {
     await deleteCase(caseId);
     clearStored(`${account}.${caseId}.`);
-    setCases((old) => old.filter((item) => item.case_id !== caseId));
-  }, [account]);
+    const left = (cases ?? []).filter((item) => item.case_id !== caseId);
+    setCases(left);
+    saveCases(account, left);
+  }, [account, cases]);
 
-  const value = useMemo(() => ({ cases, loading, error, reload, change, remove }), [cases, loading, error, reload, change, remove]);
+  const value = useMemo(() => ({ cases, phase, error, reload, change, remove }), [cases, phase, error, reload, change, remove]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

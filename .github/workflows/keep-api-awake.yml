@@ -1,0 +1,27 @@
+# Asks the API for its health every 10 minutes, so the free Render server does not go to sleep
+# after 15 idle minutes and make the next visitor wait up to a minute.
+#
+# What it costs: nothing, within two limits.
+#  * This repository is public, so GitHub Actions minutes are free.
+#  * Render gives a workspace 750 free hours a month. One server that never sleeps uses up to 744.
+#    A second free Render service in the same workspace would run out of hours, and Render would
+#    then suspend both until the next month. Turn this workflow off before adding one.
+#
+# GitHub starts scheduled runs late when it is busy, so the server can still sleep now and then.
+# It also stops schedules in a public repository after 60 days without activity.
+name: Keep API awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ask for the health page
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 https://swa-neeti-api.onrender.com/health

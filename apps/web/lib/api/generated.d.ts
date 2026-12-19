@@ -1033,6 +1033,7 @@ export interface components {
             /** Preliminary Synthesis */
             preliminary_synthesis?: string | null;
             case_answer?: components["schemas"]["CaseAnswer"] | null;
+            model_use?: components["schemas"]["ModelUse"] | null;
             /**
              * Synthesis Status
              * @default not_started
@@ -1425,6 +1426,7 @@ export interface components {
              * @default answered
              */
             status: string;
+            model_use?: components["schemas"]["ModelUse"] | null;
             /**
              * Case Updated
              * @default false
@@ -1447,6 +1449,12 @@ export interface components {
             intent: components["schemas"]["UserIntent"];
             /** Text */
             text: string;
+            /**
+             * Use Own Key
+             * @description Use the person's own NVIDIA key if they saved one. False always uses the free model.
+             * @default true
+             */
+            use_own_key: boolean;
         };
         /**
          * GraphConfidence
@@ -1820,6 +1828,22 @@ export interface components {
             related_issue_ids?: string[];
             /** @default missing */
             status: components["schemas"]["FactStatus"];
+        };
+        /**
+         * ModelUse
+         * @description Which model family did the work. Never says anything about the key itself.
+         */
+        ModelUse: {
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "own_nvidia_key" | "free_model";
+            /**
+             * Fell Back
+             * @default false
+             */
+            fell_back: boolean;
         };
         /**
          * NoResultReason
@@ -3014,7 +3038,9 @@ export interface operations {
     };
     analyze_case_api_cases__case_id__analyze_post: {
         parameters: {
-            query?: never;
+            query?: {
+                use_own_key?: boolean;
+            };
             header?: never;
             path: {
                 case_id: string;
@@ -3047,6 +3073,7 @@ export interface operations {
         parameters: {
             query?: {
                 after?: number;
+                use_own_key?: boolean;
             };
             header?: never;
             path: {

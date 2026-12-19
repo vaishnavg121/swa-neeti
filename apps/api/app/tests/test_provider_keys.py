@@ -219,6 +219,91 @@ def test_without_a_key_nothing_changes(enabled, nvidia, monkeypatch):
     assert nvidia.seen == [] and not any("NVIDIA key" in item for item in state["research_warnings"])
 
 
+def ask(client, user, case_id, **choice):
+    response = client.post(f"/api/cases/{case_id}/followup", json={"text": "What is the strongest argument?", **choice}, headers=bearer(user))
+    assert response.status_code == 200, response.text
+    return response.json()["case"]["follow_ups"][-1]
+
+
+def run(client, user, case_id, query=""):
+    assert client.post(f"/api/cases/{case_id}/analyze/stream{query}", headers=bearer(user)).status_code == 200
+    return client.get(f"/api/cases/{case_id}", headers=bearer(user)).json()["case"]
+
+
+@pytest.fixture
+def own_key_works(monkeypatch):
+    """The person's key gives working answers, without a network."""
+    used = []
+
+    class Own:
+        async def structured(self, **request):
+            used.append(request["schema"].__name__)
+            return await DeterministicProvider().structured(**request)
+
+    monkeypatch.setattr(provider_keys, "build_own_key_provider", lambda key, settings: Own())
+    return used
+
+
+def test_a_saved_key_is_used_unless_the_request_says_otherwise(enabled, own_key_works):
+    user = str(uuid4())
+    save(enabled, user)
+    case_id = new_case(enabled, user)
+    own = {"source": "own_nvidia_key", "fell_back": False}
+    free = {"source": "free_model", "fell_back": False}
+    assert run(enabled, user, case_id)["model_use"] == own and own_key_works
+    assert ask(enabled, user, case_id)["model_use"] == own
+
+    own_key_works.clear()
+    assert run(enabled, user, case_id, "?use_own_key=false")["model_use"] == free
+    assert ask(enabled, user, case_id, use_own_key=False)["model_use"] == free
+    other = new_case(enabled, user)
+    assert enabled.post(f"/api/cases/{other}/analyze?use_own_key=false", headers=bearer(user)).status_code == 202
+    enabled.get(f"/api/cases/{other}/analysis/events", headers=bearer(user))  # ends with the analysis
+    assert own_key_works == []
+    assert run(enabled, user, case_id, "?use_own_key=true")["model_use"] == own and own_key_works
+
+
+def test_choosing_the_own_key_without_one_uses_the_free_model(enabled, nvidia):
+    user = str(uuid4())
+    case_id = new_case(enabled, user)
+    free = {"source": "free_model", "fell_back": False}
+    state = run(enabled, user, case_id, "?use_own_key=true")
+    assert state["model_use"] == free and not any("NVIDIA key" in item for item in state["research_warnings"])
+    assert ask(enabled, user, case_id, use_own_key=True)["model_use"] == free
+    assert nvidia.seen == []
+
+
+def test_the_label_says_when_the_free_model_had_to_help(enabled, nvidia, monkeypatch):
+    user = str(uuid4())
+    save(enabled, user)
+    nvidia.status = 401
+    case_id = new_case(enabled, user)
+    assert run(enabled, user, case_id)["model_use"] == {"source": "free_model", "fell_back": True}  # it did all the work
+
+    class Sometimes:
+        calls = 0
+
+        async def structured(self, **request):
+            Sometimes.calls += 1
+            if Sometimes.calls == 2:
+                raise provider_keys.ProviderException(provider_keys.FailureType.RATE_LIMIT, "busy")
+            return await DeterministicProvider().structured(**request)
+
+    monkeypatch.setattr(provider_keys, "build_own_key_provider", lambda key, settings: Sometimes())
+    state = run(enabled, user, case_id)
+    assert state["model_use"] == {"source": "own_nvidia_key", "fell_back": True} and state["research_warnings"][0] == ANALYSIS_WARNING
+
+
+def test_sending_again_with_another_model_does_not_record_the_message_twice(enabled, own_key_works):
+    user = str(uuid4())
+    case_id = new_case(enabled, user)
+    run(enabled, user, case_id)
+    headers = {**bearer(user), "Idempotency-Key": "one-message"}
+    for choice in (True, False):
+        response = enabled.post(f"/api/cases/{case_id}/followup", json={"text": "What is the strongest argument?", "use_own_key": choice}, headers=headers)
+        assert response.status_code == 200 and len(response.json()["case"]["follow_ups"]) == 1
+
+
 def test_every_role_uses_super_vl_and_nothing_else():
     provider = build_own_key_provider(KEY, Settings(_env_file=None))
     assert set(provider.router.policies) == set(ModelRole)

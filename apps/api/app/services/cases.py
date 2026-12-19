@@ -82,7 +82,7 @@ class CaseService:
         state.updated_at = datetime.now(timezone.utc)
         return await self.repository.save(state)
 
-    async def answer_followup(self, case_id: UUID, text: str, intent: str) -> CaseState:
+    async def answer_followup(self, case_id: UUID, text: str, intent: str, use_own_key: bool = True) -> CaseState:
         """Answer a bounded follow-up question through the same grounded primitives:
         retrieve from the restricted legal tool, synthesize with the provider,
         validate returned authority IDs, and store the exchange on the case."""

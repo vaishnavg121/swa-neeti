@@ -17,6 +17,7 @@ from app.agent.routing.models import FailureType, ModelRole, RoleModelPolicy
 from app.agent.routing.provider import ProviderException
 from app.agent.routing.router import ModelRouter
 from app.core.config import Settings
+from app.domain.models import ModelUse
 from app.domain.execution import run_database
 from app.domain.provider_keys import ProviderKeyRepository
 from app.providers.base import LLMProvider
@@ -86,17 +87,31 @@ class OwnKeyProvider(LLMProvider):
         self._own = own
         self._default = default
         self.fell_back = own is None
+        self._answered = False
+
+    @property
+    def own_key_worked(self) -> bool:
+        return self._answered or not self.fell_back
 
     async def structured(self, **request):
         if self._own is not None:
             try:
-                return await self._own.structured(**request)
+                result = await self._own.structured(**request)
+                self._answered = True
+                return result
             except ProviderException as exc:
                 self.fell_back = True
                 logger.warning("[OWN_KEY_FALLBACK] failure_type=%s", exc.failure_type.value)
                 if exc.failure_type in (FailureType.AUTHENTICATION, FailureType.QUOTA_EXHAUSTED):
                     self._own = None  # the next steps would be refused in the same way
         return await self._default.structured(**request)
+
+
+def model_use(provider: LLMProvider) -> ModelUse:
+    """What to tell the person about the model that did the work."""
+    if not isinstance(provider, OwnKeyProvider):
+        return ModelUse(source="free_model")
+    return ModelUse(source="own_nvidia_key" if provider.own_key_worked else "free_model", fell_back=provider.fell_back)
 
 
 def build_own_key_provider(key: str, settings: Settings, transport=None) -> RoleRoutedProvider:

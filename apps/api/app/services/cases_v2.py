@@ -40,7 +40,7 @@ from app.providers.base import LLMProvider, LLMProviderError
 from app.agent.routing.provider import ProviderException
 from app.schemas.events import AgentStreamEvent, StreamEventType
 from app.services.analysis_jobs import AnalysisJob, get_job_manager
-from app.services.provider_keys import ANALYSIS_WARNING, ANSWER_WARNING, ProviderKeyService
+from app.services.provider_keys import ANALYSIS_WARNING, ANSWER_WARNING, ProviderKeyService, model_use
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, ClarificationQuestionNotFoundError
 
 logger = logging.getLogger("app.services.cases_v2")
@@ -199,9 +199,9 @@ class CaseApplicationService:
         self.analysis_deadline_seconds = analysis_deadline_seconds
         self.jobs = get_job_manager()
 
-    async def _provider_for_run(self) -> LLMProvider:
-        """The person's own key for this one run if they saved one, otherwise the shared provider."""
-        return await self.provider_keys.provider_for_run(self.provider) if self.provider_keys else self.provider
+    async def _provider_for_run(self, use_own_key: bool) -> LLMProvider:
+        """The person's own key for this one run if they saved one and chose it, otherwise the shared provider."""
+        return await self.provider_keys.provider_for_run(self.provider) if use_own_key and self.provider_keys else self.provider
 
     # ---- reading -----------------------------------------------------------------------
     @property
@@ -302,12 +302,14 @@ class CaseApplicationService:
         return state
 
     # ---- analysis ----------------------------------------------------------------------
-    async def start_analysis(self, case_id: UUID, start_key: str | None = None) -> tuple[AnalysisJob, bool]:
+    async def start_analysis(self, case_id: UUID, start_key: str | None = None, use_own_key: bool = True) -> tuple[AnalysisJob, bool]:
         """Start (or attach to) the background analysis for the case's current revision."""
         key_digest = hashlib.sha256(start_key.encode()).hexdigest() if start_key else None
 
         async def reserve(at_capacity: bool) -> tuple[AnalysisJob, bool]:
-            return await self._io(self._reserve_analysis, case_id, at_capacity, key_digest)
+            job, created = await self._io(self._reserve_analysis, case_id, at_capacity, key_digest)
+            job.use_own_key = use_own_key
+            return job, created
 
         return await self.jobs.start(case_id, self.repository.owner_id, reserve, self._run_job, get_settings().max_running_analyses)
 
@@ -407,13 +409,14 @@ class CaseApplicationService:
         def retrieval() -> str:
             return json.dumps([item.model_dump(mode="json") for item in state._retrieval_traces])
 
-        def note_fallback() -> None:
+        def note_model() -> None:
+            state.model_use = model_use(provider)
             if getattr(provider, "fell_back", False) and ANALYSIS_WARNING not in state.research_warnings:
                 state.research_warnings.insert(0, ANALYSIS_WARNING)
 
         async def checkpoint(_: CaseState) -> None:
             nonlocal checkpoint_saved
-            note_fallback()
+            note_model()
             if not await self._io(self._checkpoint_analysis, job, state, job.events_json(), retrieval()):
                 raise AnalysisLeaseLost
             checkpoint_saved = bool(state.current_facts)
@@ -431,7 +434,7 @@ class CaseApplicationService:
         job.publish(event(StreamEventType.RUN_STARTED, "run", "Analysis started", "Research is running in the background; you can leave this page and come back.", run_id=str(run_id)))
         try:
             state = self._new_analysis_state(job)
-            provider = await self._provider_for_run()
+            provider = await self._provider_for_run(job.use_own_key)
             async with asyncio.timeout(self.analysis_deadline_seconds):
                 async for item in execute_analysis(state, provider, self.retrieval_tool, self.adversarial_service, self.reasoning_graph_builder, self.graph_validator, self.fact_reconciler, checkpoint=checkpoint):
                     if item.type == StreamEventType.STAGE_STATUS:
@@ -439,7 +442,7 @@ class CaseApplicationService:
                     if item.type == StreamEventType.ANALYSIS_COMPLETED:
                         continue  # published below, after persistence
                     job.publish(item)
-            note_fallback()
+            note_model()
             outcome = "PARTIAL" if state.degraded_stages else "COMPLETED"
             status = CaseStatus.PARTIAL if outcome == "PARTIAL" else (
                 CaseStatus.NEEDS_CLARIFICATION if any(f.status == FactStatus.MISSING for f in state.missing_facts) else CaseStatus.ANALYZED
@@ -737,7 +740,7 @@ class CaseApplicationService:
 
         return state, exchange, notes, text, intent
 
-    async def answer_followup(self, case_id: UUID, text: str, intent: str = "auto") -> CaseState:
+    async def answer_followup(self, case_id: UUID, text: str, intent: str = "auto", use_own_key: bool = True) -> CaseState:
         def prepare():
             with self.repository.lock_case(case_id):
                 return self._prepare_followup(case_id, text, intent)
@@ -773,9 +776,10 @@ class CaseApplicationService:
         try:
             evidence = getattr(self.reasoning_graph_builder, "evidence_repository", None)
             CASE_DOCUMENTS.set(await run_database(evidence, case_documents_text, evidence, case_id))
-            provider = await self._provider_for_run()
+            provider = await self._provider_for_run(use_own_key)
             result = await LLMBasedFollowUpAnswerer(provider).answer(state, text, intent, fresh)
-            if getattr(provider, "fell_back", False):
+            exchange.model_use = model_use(provider)
+            if exchange.model_use.fell_back:
                 exchange.warnings.append(ANSWER_WARNING)
             exchange.answer = result.answer.strip()
             exchange.authority_ids = result.authority_ids

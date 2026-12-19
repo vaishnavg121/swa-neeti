@@ -5,6 +5,7 @@ export { ApiError, errorMessage, setSessionEnded, setTokenSource } from "./core"
 
 type Schemas = components["schemas"];
 export type Account = Schemas["AccountResponse"];
+export type ModelUse = Schemas["ModelUse"];
 export type ProviderKey = Schemas["ProviderKeyResponse"];
 export type SignInOptions = Schemas["SignInOptions"];
 export type CaseState = Schemas["CaseState"];
@@ -50,8 +51,8 @@ export const deleteCase = (caseId: string) => apiJson<void>(base(caseId), { meth
 
 export const submitClarifications = (caseId: string, answers: { question_id: string; answer: string }[], idempotencyKey: string) =>
   apiJson<CaseResponse>(`${base(caseId)}/clarify/batch`, { method: "POST", json: { answers }, headers: { "Idempotency-Key": idempotencyKey } }).then(caseOf);
-export const submitFollowUp = (caseId: string, text: string, intent: FollowUpIntent, idempotencyKey: string) =>
-  apiJson<CaseResponse>(`${base(caseId)}/followup`, { method: "POST", json: { intent, text }, headers: { "Idempotency-Key": idempotencyKey } }).then(caseOf);
+export const submitFollowUp = (caseId: string, text: string, intent: FollowUpIntent, idempotencyKey: string, use_own_key: boolean) =>
+  apiJson<CaseResponse>(`${base(caseId)}/followup`, { method: "POST", json: { intent, text, use_own_key }, headers: { "Idempotency-Key": idempotencyKey } }).then(caseOf);
 
 export const uploadDocument = (caseId: string, file: File) =>
   apiJson<Schemas["DocumentUploadPublicResponse"]>(`${base(caseId)}/documents`, {
@@ -95,9 +96,9 @@ async function readEvents(response: Response, onEvent: (event: StreamEvent) => v
 
 type StreamOptions = { after: number; signal: AbortSignal; onActivity?: () => void };
 /** Start the analysis, or attach to the one already running. Closing the stream never stops it. */
-export async function streamAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal, onActivity, idempotencyKey }: StreamOptions & { idempotencyKey: string }) {
+export async function streamAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal, onActivity, idempotencyKey, useOwnKey }: StreamOptions & { idempotencyKey: string; useOwnKey: boolean }) {
   const headers = { Accept: "text/event-stream", "Idempotency-Key": idempotencyKey };
-  await readEvents(await apiFetch(`${base(caseId)}/analyze/stream?after=${after}`, { method: "POST", headers, signal }), onEvent, onActivity);
+  await readEvents(await apiFetch(`${base(caseId)}/analyze/stream?after=${after}&use_own_key=${useOwnKey}`, { method: "POST", headers, signal }), onEvent, onActivity);
 }
 /** Attach to a running analysis. Ends at once when nothing is running. */
 export async function followAnalysis(caseId: string, onEvent: (event: StreamEvent) => void, { after, signal, onActivity }: StreamOptions) {
