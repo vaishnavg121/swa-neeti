@@ -132,17 +132,25 @@ def place_user_points(for_user: list[str], against_user: list[str], state: CaseS
     theirs = [fact for fact in others if _OTHER_SAYS.search(fact.statement)]  # only clear reports of the other side
 
     def own(point: str) -> bool:
-        return any(_restates(point, fact) for fact in mine)
+        return not _OTHER_SAYS.search(point) and any(_restates(point, fact) for fact in mine)
+
+    def contested(point: str) -> bool:
+        """Someone's assertion, or close to a recorded dispute. A model may mark every fact as disputed."""
+        words = _content(point)
+        return bool(_USER_SAYS.search(point) or _OTHER_SAYS.search(point)) or any(len(words & _content(fact.statement)) >= 0.5 * len(words) for fact in mine + others)
 
     def mark(point: str) -> str:
         plain = _MARK.sub("", point).strip()
-        return f"{plain} (disputed)" if plain != point.strip() or own(point) else point
+        if own(point) or plain != point.strip() and contested(plain):
+            return f"{plain} (disputed)"
+        return plain
 
     def helps_user(point: str) -> bool:
         return own(point) or bool(_THEIR_WEAKNESS.search(point)) and not re.search(r"\byou", point, re.IGNORECASE)
 
     def helps_other(point: str) -> bool:
-        return any(_restates(point, fact) for fact in theirs)
+        # "You dispute the dealer's claim that X" records X as the dealer's claim too.
+        return any(_restates(point, fact) for fact in (theirs + mine if _OTHER_SAYS.search(point) else theirs))
 
     def combine(stay: list[str], arrive: list[str]) -> list[str]:
         have = [_content(point) for point in stay]

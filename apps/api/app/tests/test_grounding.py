@@ -202,3 +202,17 @@ def test_an_invented_admission_is_given_back_to_the_user(written, shown):
 def test_a_recorded_admission_is_left_as_written():
     sentence = "He admits he owes you the two lakhs."
     assert attribute_admissions(sentence, LOAN) == sentence
+
+
+# The next two use answers from the live run on the production models, 2026-12-19.
+def test_undisputed_facts_are_not_shown_as_disputed():
+    state = CaseState(raw_intake=CONSUMER, established_facts=[VOLTAGE])
+    facts = ["The machine came with a two-year manufacturer warranty.", "You registered three complaints."]
+    assert place_user_points([f"{fact} (disputed)" for fact in facts], [], state) == (facts, [])
+
+
+def test_a_claim_the_user_disputes_stays_with_the_other_side():
+    recorded = _fact(7, "You dispute the service centre's claim that the damage was caused by voltage fluctuation in your house.", "I dispute this because no other appliance at home was affected")
+    claim = "The service centre claims the damage was caused by voltage fluctuation in your house. (disputed)"
+    state = CaseState(raw_intake=CONSUMER, established_facts=[recorded])
+    assert place_user_points([claim, recorded.statement], [], state) == ([f"{recorded.statement} (disputed)"], [claim])
