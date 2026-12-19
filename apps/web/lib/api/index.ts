@@ -5,6 +5,7 @@ export { ApiError, errorMessage, setSessionEnded, setTokenSource } from "./core"
 
 type Schemas = components["schemas"];
 export type Account = Schemas["AccountResponse"];
+export type ProviderKey = Schemas["ProviderKeyResponse"];
 export type SignInOptions = Schemas["SignInOptions"];
 export type CaseState = Schemas["CaseState"];
 export type LegalAuthority = Schemas["LegalAuthority"];
@@ -33,6 +34,11 @@ export const getSignInOptions = () => apiJson<SignInOptions>("/api/sign-in-optio
 export const getAccount = () => apiJson<Account>("/api/account");
 export const renameAccount = (display_name: string) => apiJson<Account>("/api/account", { method: "PATCH", json: { display_name } });
 export const deleteAccount = () => apiJson<void>("/api/account", { method: "DELETE" });
+
+/** The person's own NVIDIA key. The server only ever answers with its last four characters. */
+export const getProviderKey = () => apiJson<ProviderKey | null>("/api/me/provider-key");
+export const saveProviderKey = (api_key: string, consent: boolean) => apiJson<ProviderKey>("/api/me/provider-key", { method: "PUT", json: { api_key, consent } });
+export const deleteProviderKey = () => apiJson<void>("/api/me/provider-key", { method: "DELETE" });
 
 export const listCases = () => apiJson<CaseSummary[]>("/api/cases");
 export const getCase = (caseId: string, signal?: AbortSignal) => apiJson<CaseResponse>(base(caseId), { signal }).then(caseOf);

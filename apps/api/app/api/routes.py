@@ -16,6 +16,7 @@ from app.domain.accounts import AccountRepository
 from app.domain.db_v2 import apply_migrations, get_v2_connection
 from app.domain.execution import run_database
 from app.domain.models_v2 import Assertion, AssertionLifecycle, AssertionSource, ProvenanceRef
+from app.domain.provider_keys import ProviderKeyRepository
 from app.domain.repositories_v2 import IdempotencyRepository, SqliteCanonicalCaseRepository
 from app.legal.case_retrieval import CaseLawRetrievalService
 from app.legal.embeddings import RequestQueryEmbeddings
@@ -28,6 +29,7 @@ from app.schemas.cases import AnalysisActivityResponse, CaseCreatedResponse, Cas
 from app.schemas.evidence import DocumentListResponse, DocumentSourceResponse, DocumentUploadPublicResponse, EvidenceCardsResponse, ReasoningGraphSummaryResponse
 from app.services.cases import CaseNotFoundError, CaseNotReadyError, ClarificationQuestionNotFoundError
 from app.services.cases_v2 import AnalysisInProgressError, CaseApplicationService, QuestionClosedError
+from app.services.provider_keys import ProviderKeyService
 from app.services.usage import UsageLimiter
 
 # Every route here is private: the case service, the retry records and the documents are all
@@ -54,6 +56,10 @@ async def get_usage(account: AccountRepository = Depends(get_account)) -> UsageL
     return UsageLimiter(account, get_settings())
 
 
+async def get_provider_keys(account: AccountRepository = Depends(get_account)) -> ProviderKeyService:
+    return ProviderKeyService(ProviderKeyRepository(account), get_settings())
+
+
 async def get_idempotency_repository(user: User = Depends(current_user), connections=Depends(get_connections)) -> IdempotencyRepository:
     return IdempotencyRepository(connections[0], user.id)
 
@@ -75,11 +81,11 @@ async def get_document_storage():
     return await asyncio.to_thread(get_runtime().document_storage)
 
 
-async def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage)) -> CaseApplicationService:
-    return await asyncio.to_thread(_case_service, v2_repo, evidence, usage)
+async def get_case_service(v2_repo: SqliteCanonicalCaseRepository = Depends(get_v2_repository), evidence=Depends(get_evidence_repository), usage: UsageLimiter = Depends(get_usage), provider_keys: ProviderKeyService = Depends(get_provider_keys)) -> CaseApplicationService:
+    return await asyncio.to_thread(_case_service, v2_repo, evidence, usage, provider_keys)
 
 
-def _case_service(v2_repo: SqliteCanonicalCaseRepository, evidence, usage: UsageLimiter) -> CaseApplicationService:
+def _case_service(v2_repo: SqliteCanonicalCaseRepository, evidence, usage: UsageLimiter, provider_keys: ProviderKeyService) -> CaseApplicationService:
     runtime = get_runtime()
     corpus = runtime.legal_repository()
     case_law = runtime.case_law_repository()
@@ -92,7 +98,7 @@ def _case_service(v2_repo: SqliteCanonicalCaseRepository, evidence, usage: Usage
     return CaseApplicationService(
         repository=v2_repo, provider=runtime.provider(), retrieval_tool=RestrictedLegalRetrievalTool(retrieval, case_retrieval),
         adversarial_service=AdversarialReasoningService(), reasoning_graph_builder=graph_builder, graph_validator=CaseReasoningGraphValidator(),
-        fact_reconciler=DocumentFactReconciler(), analysis_deadline_seconds=get_settings().analysis_deadline_seconds, usage=usage,
+        fact_reconciler=DocumentFactReconciler(), analysis_deadline_seconds=get_settings().analysis_deadline_seconds, usage=usage, provider_keys=provider_keys,
     )
 
 

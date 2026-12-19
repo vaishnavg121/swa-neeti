@@ -547,6 +547,25 @@ export interface paths {
         patch: operations["update_account_api_account_patch"];
         trace?: never;
     };
+    "/api/me/provider-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Provider Key */
+        get: operations["read_provider_key_api_me_provider_key_get"];
+        /** Save Provider Key */
+        put: operations["save_provider_key_api_me_provider_key_put"];
+        post?: never;
+        /** Delete Provider Key */
+        delete: operations["delete_provider_key_api_me_provider_key_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1835,6 +1854,15 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** ProviderKeyResponse */
+        ProviderKeyResponse: {
+            /** Provider */
+            provider: string;
+            /** Last4 */
+            last4: string;
+            /** Consented At */
+            consented_at: string;
+        };
         /** PublicCaseDocument */
         PublicCaseDocument: {
             /**
@@ -2185,6 +2213,19 @@ export interface components {
              * @default false
              */
             reused: boolean;
+        };
+        /** SaveProviderKeyRequest */
+        SaveProviderKeyRequest: {
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key: string;
+            /**
+             * Consent
+             * @default false
+             */
+            consent: boolean;
         };
         /** ScenarioBranch */
         ScenarioBranch: {
@@ -3398,6 +3439,77 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    read_provider_key_api_me_provider_key_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyResponse"] | null;
+                };
+            };
+        };
+    };
+    save_provider_key_api_me_provider_key_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProviderKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderKeyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_provider_key_api_me_provider_key_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

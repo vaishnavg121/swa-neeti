@@ -4,7 +4,7 @@ module.exports = defineConfig({
   testDir: './',
   // run_e2e.ps1 -Accounts turns sign-in on; the other tests use the app without accounts.
   testMatch: process.env.E2E_RESTART ? 'restart.spec.js' : (process.env.SUPABASE_URL || '').trim()
-    ? 'accounts.spec.js' : /(workspace|site|failure-and-layout)\.spec\.js/,
+    ? 'accounts.spec.js' : /(workspace|site|model|failure-and-layout)\.spec\.js/,
   timeout: 60000,
   expect: {
     timeout: 10000

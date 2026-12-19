@@ -81,6 +81,7 @@ class AccountRepository:
             self.maintenance.execute("INSERT INTO deleted_accounts (user_id) VALUES (?) ON CONFLICT (user_id) DO NOTHING", (self.user_id,))
             for table in ("usage_events", "idempotency_records"):
                 self.maintenance.execute(f"DELETE FROM {table} WHERE owner_id = ?", (self.user_id,))
+            self.maintenance.execute("DELETE FROM user_provider_keys WHERE user_id = ?", (self.user_id,))
             self.maintenance.execute("DELETE FROM profiles WHERE user_id = ?", (self.user_id,))
 
 
