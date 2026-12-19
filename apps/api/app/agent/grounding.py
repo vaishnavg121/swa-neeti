@@ -158,6 +158,17 @@ _ADMITS = re.compile(r"\b(?:admits?|admitted|concedes?|conceded)\b(?! (?:to|into
 _USER_ADMITS = re.compile(r"\byou(?:rself)?(?: \w+){0,2} (?:admit|concede)", re.IGNORECASE)
 _HYPOTHETICAL = re.compile(r"\b(?:if|unless|whether|may|might|could|would|should|not|never|no|nor|has yet)\b", re.IGNORECASE)
 _RECORDED = re.compile(r"\b(?:admit\w*|conced\w*|confess\w*|acknowledg\w*|accept(?:s|ed)|agreed|owes?|my (?:fault|mistake))\b", re.IGNORECASE)
+_ADMITS_OWN_ACT = re.compile(r",?\s+(?:admits?|admitted|concedes?|conceded) (?:that )?(?:it|he|she|they)(?= )", re.IGNORECASE)
+
+
+def attribute_admissions(text: str, record: str) -> str:
+    """Give an invented admission back to the user, who is the only one who said it.
+
+    "The centre admits it never tested X" becomes "The centre, you say, never tested X".
+    """
+    for sentence in unrecorded_admissions([text], record):
+        text = text.replace(sentence, _ADMITS_OWN_ACT.sub(", you say,", sentence))
+    return text
 
 
 def unrecorded_admissions(passages: Iterable[str], record: str) -> list[str]:

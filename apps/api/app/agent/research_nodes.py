@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.agent.nodes import documents_section
+from app.agent.nodes import CASE_DOCUMENTS, documents_section
 import asyncio
 import re
 import json
@@ -11,7 +11,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 
 from pydantic import BaseModel, field_validator
 
-from app.agent.grounding import disputed_facts, place_user_points, reconcile_gaps, related_source_ids
+from app.agent.grounding import attribute_admissions, disputed_facts, place_user_points, reconcile_gaps, related_source_ids
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     FactStatus,
@@ -219,6 +219,8 @@ Analyse this issue only."""
             for support in kept:
                 support.citation_labels = [packets[cid][0] for cid in support.chunk_ids]
             analysis.authority_support = kept
+            analysis.preliminary_assessment = attribute_admissions(analysis.preliminary_assessment, case_record(state))
+            analysis.uncertainty = attribute_admissions(analysis.uncertainty, case_record(state))
             analysis.supporting_facts, analysis.adverse_facts = place_user_points(analysis.supporting_facts, analysis.adverse_facts, state)
             analysis.issue_id = issue.id
             analysis.issue = issue.category
@@ -992,6 +994,11 @@ def _clean_points(items: list[str], limit: int = 5) -> list[str]:
     return out[:limit]
 
 
+def case_record(state: CaseState) -> str:
+    """What the user wrote and uploaded, to check the answer against."""
+    return f"{state.raw_intake}\n{CASE_DOCUMENTS.get()}"
+
+
 def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "CaseAnswer | None":
     """Tidy the model's direct answer and keep only authority ids that research retained."""
     from app.domain.models import CaseAnswer
@@ -999,16 +1006,20 @@ def build_case_answer(raw: "CaseAnswerOutput | None", state: CaseState) -> "Case
     if raw is None or not strip_inline_ids(raw.bottom_line):
         return None
     your_side, other_side = place_user_points(raw.your_side, raw.other_side, state)
+
+    def attributed(text: str) -> str:
+        return attribute_admissions(strip_inline_ids(text), case_record(state))
+
     known = {authority.id: authority for authority in state.retrieved_authorities}
     everything = " ".join([raw.bottom_line, raw.likely_classification, raw.core_problem, *raw.your_side, *raw.other_side, *raw.options])
     inline = [token for token in _INLINE_ID.findall(everything) if token in known]
     return CaseAnswer(
-        bottom_line=strip_inline_ids(raw.bottom_line)[:900],
+        bottom_line=attributed(raw.bottom_line)[:900],
         likely_classification=strip_inline_ids(raw.likely_classification)[:300],
-        core_problem=strip_inline_ids(raw.core_problem)[:600],
-        outlook=strip_inline_ids(raw.outlook)[:300],
-        your_side=_clean_points(your_side, 6),
-        other_side=_clean_points(other_side),
+        core_problem=attributed(raw.core_problem)[:600],
+        outlook=attributed(raw.outlook)[:300],
+        your_side=_clean_points([attributed(point) for point in your_side], 6),
+        other_side=_clean_points([attributed(point) for point in other_side]),
         options=_clean_points(raw.options),
         turning_points=_clean_points(raw.turning_points, 4),
         authority_ids=resolve_cited_authorities(list(raw.authority_ids) + inline, everything, known),

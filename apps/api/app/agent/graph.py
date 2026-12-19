@@ -17,8 +17,8 @@ from datetime import datetime, timezone
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
-from app.agent.grounding import unrecorded_admissions
-from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, run_research_loop, strip_inline_ids
+from app.agent.grounding import attribute_admissions, unrecorded_admissions
+from app.agent.research_nodes import LLMBasedPreliminarySynthesis, answer_text, build_case_answer, case_record, run_research_loop, strip_inline_ids
 from app.agent.nodes import CASE_DOCUMENTS, case_documents_text
 from app.domain.execution import run_database
 from app.domain.models import CaseState, CaseStatus, ResearchStatus
@@ -286,7 +286,7 @@ async def execute_analysis(
             yield event(StreamEventType.PRELIMINARY_SYNTHESIS_STARTED, "preliminary_synthesis", "Preparing the preliminary assessment", "Summarising only the validated findings, with their limitations.")
             try:
                 output = await synthesis_task
-                summary_text = strip_inline_ids(output.summary)
+                summary_text = attribute_admissions(strip_inline_ids(output.summary), case_record(state))
                 validator = GroundedSynthesisValidator()
                 claim_validation = validator.validate(summary_text, state, reasoning_graph) if reasoning_graph else None
                 if claim_validation and not claim_validation.valid:
@@ -305,7 +305,7 @@ async def execute_analysis(
                 shown = [state.preliminary_synthesis or ""]
                 if state.case_answer:
                     shown += [answer.bottom_line, answer.core_problem, answer.outlook, *answer.your_side, *answer.other_side]
-                if unrecorded_admissions(shown, f"{state.raw_intake}\n{CASE_DOCUMENTS.get()}"):
+                if unrecorded_admissions(shown, case_record(state)):
                     state.research_warnings.append("The answer describes something as admitted by the other party, but your case record does not show that admission. Treat it as your account until you can prove it.")
                 yield _stage_marker("preliminary_synthesis", "completed", started)
             except _PROVIDER_ERRORS:

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.agent.grounding import asserted_by_user, place_user_points, reconcile_gaps, unrecorded_admissions
+from app.agent.grounding import asserted_by_user, attribute_admissions, place_user_points, reconcile_gaps, unrecorded_admissions
 from app.agent.prompts import legal_analyst, preliminary_synthesis
 from app.agent.research_nodes import CaseAnswerOutput, LLMBasedLegalAnalyst, LLMBasedPreliminarySynthesis, build_case_answer
 from app.domain.models import AuthoritySupport, CaseState, FactStatus, IssueAnalysis, LegalAuthority, LegalIssue, MaterialFact
@@ -184,3 +184,21 @@ def test_a_weakness_in_the_other_sides_case_counts_for_the_user():
     weak = "If he cannot produce written evidence for the verbal extension, his account remains unproven."
     stays = "He may say his claim is unsupported only because you lost the messages."
     assert place_user_points([], [weak, stays], state) == ([weak], [stays])
+
+
+# Both sentences are from the live consumer run on commit eb25037.
+@pytest.mark.parametrize(("written", "shown"), [
+    ("Looks reasonably strong, because the machine is under warranty, and the service centre admits it never tested the voltage.",
+     "Looks reasonably strong, because the machine is under warranty, and the service centre, you say, never tested the voltage."),
+    ("The service centre attributes the damage to voltage fluctuation but admits it never conducted a voltage test.",
+     "The service centre attributes the damage to voltage fluctuation but, you say, never conducted a voltage test."),
+])
+def test_an_invented_admission_is_given_back_to_the_user(written, shown):
+    assert attribute_admissions(written, CONSUMER) == shown
+    answer = build_case_answer(CaseAnswerOutput(bottom_line="A consumer dispute.", outlook=written), CaseState(raw_intake=CONSUMER))
+    assert answer is not None and answer.outlook == shown
+
+
+def test_a_recorded_admission_is_left_as_written():
+    sentence = "He admits he owes you the two lakhs."
+    assert attribute_admissions(sentence, LOAN) == sentence
