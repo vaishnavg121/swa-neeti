@@ -94,7 +94,39 @@ _USER_SAYS = re.compile(rf"^you (?:also |now |still )?{_SAYS}\b", re.IGNORECASE)
 _OTHER_SAYS = re.compile(r"^(?!you\b).*?\b(?:says|states|claims|maintains|insists|contends|asserts|believes|disputes|denies|alleges|argues|say|claim|allege)\b", re.IGNORECASE)
 _FIRST_PERSON = re.compile(r"^(?:that )?(?:I|my|we|our)\b")
 _MARK = re.compile(r"\s*[\[(]disputed[\])]", re.IGNORECASE)
-_THEIR_WEAKNESS = re.compile(r"\b(?:his|her|its|their) (?:\w+ ){0,2}(?:account|claim|version|defence|explanation)s? (?:\w+ ){0,2}(?:unproven|unsupported|uncorroborated)\b", re.IGNORECASE)
+
+# Weaknesses in the other side's case: an unproven claim, or proof it has not given.
+_PROOF = r"(?:evidence|proof|support|confirmation|corroboration|documentation|documents?|records?|invoices?|bills?|receipts?)"
+_GIVEN = r"(?:provided?|produced?|furnish(?:ed)?|supplied|supply|submitted|submit|shown|show|given|give|shared?|substantiated?|proved|proven|prove|established|establish|tested|test)"
+_THEIR_CLAIM = r"(?:\w+ ){0,2}(?:account|claim(?:ed \w+(?: \w+)?)?|version|defence|explanation|position)s?\b"
+_CLAIM_IS_WEAK = re.compile(
+    rf"\b(?:his|her|its|their|\w+'s) {_THEIR_CLAIM}[^.;]*?\b(?:unproven|unsupported|uncorroborated|lacks? (?:\w+ ){{0,3}}{_PROOF}|evidentiary hurdles)\b", re.IGNORECASE)
+_PROOF_NOT_GIVEN = re.compile(
+    rf"^(?P<who>(?:[\w.&-]+ ){{1,6}}?)(?:(?:has|have|had|did|does|do) (?:still |yet )?(?:not|never) (?:yet )?{_GIVEN}\b|never {_GIVEN}\b|(?:has|have|had) no (?:\w+ ){{0,3}}{_PROOF}\b"
+    rf"|lacks? (?:\w+ ){{0,3}}{_PROOF}\b|(?:[^.;]+ )?without (?:\w+ ){{0,2}}(?:providing|producing|furnishing|supplying|giving|submitting|showing|substantiating|proving|testing)\b)", re.IGNORECASE)
+_ARGUES = re.compile(r"\b(?:may|might|could|can|will|would|likely to) (?:also |then )?(?:say|argue|claim|contend|assert|maintain|rely|point|submit|allege)\b", re.IGNORECASE)
+_USERS_CASE = re.compile(r"\byour (?:\w+ )?(?:account|claims?|version|position|evidence|assertions?|case|statements?)\b", re.IGNORECASE)
+_NOT_A_PARTY = {"you", "there", "no", "if", "it", "this", "that", "agreement", "contract", "email", "account", "claim", "claims", "evidence", "assertions", "user", "client", "complainant", "claimant", "plaintiff"}
+
+
+def _users_roles(state: CaseState) -> set[str]:
+    """Role words, such as "tenant", for the party who is the user."""
+    return {word for party in state.parties if re.match(r"(?:you|the user|user|i|me)\b", party.name_or_description.strip(), re.IGNORECASE) for word in re.findall(r"[a-z]+", party.role.lower())}
+
+
+def weakens_other_side(point: str, state: CaseState) -> bool:
+    """The point says the other party's case is unproven or that it has not given proof."""
+    point = point.replace("\u2019", "'")
+    if _ARGUES.search(point) or _USERS_CASE.search(point) or re.match(r"you\b", point, re.IGNORECASE):
+        return False
+    if _CLAIM_IS_WEAK.search(point):
+        return True
+    match = _PROOF_NOT_GIVEN.search(point)
+    if not match or _OTHER_SAYS.search(point[:match.end()]):
+        return False
+    return not set(re.findall(r"[a-z]+", match["who"].lower())) & (_NOT_A_PARTY | _users_roles(state))
+
+
 _ATTRIBUTION = {"say", "says", "said", "state", "claim", "claims", "maintain", "insist", "contend", "assert", "believe", "dispute", "deny", "that", "the", "a", "an", "you", "your", "now", "also", "still"}
 
 
@@ -146,7 +178,7 @@ def place_user_points(for_user: list[str], against_user: list[str], state: CaseS
         return plain
 
     def helps_user(point: str) -> bool:
-        return own(point) or bool(_THEIR_WEAKNESS.search(point)) and not re.search(r"\byou", point, re.IGNORECASE)
+        return own(point) or weakens_other_side(point, state)
 
     def helps_other(point: str) -> bool:
         # "You dispute the dealer's claim that X" records X as the dealer's claim too.
@@ -163,19 +195,31 @@ def place_user_points(for_user: list[str], against_user: list[str], state: CaseS
 # --- Admissions ------------------------------------------------------------------------------
 
 _ADMITS = re.compile(r"\b(?:admits?|admitted|concedes?|conceded)\b(?! (?:to|into) (?:a |the )?hospital)", re.IGNORECASE)
-_USER_ADMITS = re.compile(r"\byou(?:rself)?(?: \w+){0,2} (?:admit|concede)", re.IGNORECASE)
+_USER_ADMITS = re.compile(r"\byou(?:rself)?(?: \w+){0,2} (?:admit|concede|accept|acknowledge)", re.IGNORECASE)
 _HYPOTHETICAL = re.compile(r"\b(?:if|unless|whether|may|might|could|would|should|not|never|no|nor|has yet)\b", re.IGNORECASE)
 _RECORDED = re.compile(r"\b(?:admit\w*|conced\w*|confess\w*|acknowledg\w*|accept(?:s|ed)|agreed|owes?|my (?:fault|mistake))\b", re.IGNORECASE)
+# "The landlord refunded part, suggesting an admission of liability": an inference, not a fact.
+_IMPLIES = re.compile(
+    r"\b(?:(?P<ing>suggesting|implying|indicating)|suggests|implies|indicates|is|was|constitutes|amounts to) (?:an? )?(?:\w+ )?(?:admission|acknowledge?ment|acceptance) (?:of|(?P<that>that))(?= )", re.IGNORECASE)
+_IMPLICITLY = re.compile(r"\b(?P<how>implicitly|impliedly|tacitly|effectively) (?P<verb>admit|accept|acknowledge|concede)(?:s|d|ed|ted)\b", re.IGNORECASE)
+_ACCEPTS_LIABILITY = re.compile(r"\b(?:acknowledges|acknowledged|accepts|accepted) (?:\w+ )?(?:liability|responsibility|fault|the debt)\b", re.IGNORECASE)
+_CONDITIONAL = re.compile(r"\b(?:if|unless|whether|may|might|could|would|should)\b", re.IGNORECASE)
 _ADMITS_OWN_ACT = re.compile(r",?\s+(?:admits?|admitted|concedes?|conceded) (?:that )?(?:it|he|she|they)(?= )", re.IGNORECASE)
 
 
 def attribute_admissions(text: str, record: str) -> str:
     """Give an invented admission back to the user, who is the only one who said it.
 
-    "The centre admits it never tested X" becomes "The centre, you say, never tested X".
+    "The centre admits it never tested X" becomes "The centre, you say, never tested X". An
+    admission read into the other party's conduct becomes a possibility that is not proved.
     """
     for sentence in unrecorded_admissions([text], record):
-        text = text.replace(sentence, _ADMITS_OWN_ACT.sub(", you say,", sentence))
+        new = _ADMITS_OWN_ACT.sub(", you say,", sentence)
+        new = _IMPLIES.sub(lambda m: ("which " if m["ing"] else "") + "may suggest, but does not prove," + (" that" if m["that"] else ""), new)
+        if _IMPLICITLY.search(new):
+            new = _IMPLICITLY.sub(lambda m: f"may {m['how']} {m['verb']}", new)
+            new = re.sub(r"([.!?]?)$", r", but this is not proved\1", new, count=1)
+        text = text.replace(sentence, new)
     return text
 
 
@@ -189,7 +233,11 @@ def unrecorded_admissions(passages: Iterable[str], record: str) -> list[str]:
     found = []
     for passage in passages:
         for sentence in re.split(r"(?<=[.!?])\s+", passage):
+            if _USER_ADMITS.search(sentence):
+                continue
             match = _ADMITS.search(sentence)
-            if match and not _USER_ADMITS.search(sentence) and not _HYPOTHETICAL.search(sentence[:match.start()]):
+            # "has not given an invoice, suggesting an admission" is still an invented admission.
+            implied = _IMPLIES.search(sentence) or _IMPLICITLY.search(sentence) or _ACCEPTS_LIABILITY.search(sentence)
+            if (match and not _HYPOTHETICAL.search(sentence[:match.start()])) or (implied and not _CONDITIONAL.search(sentence[:implied.start()])):
                 found.append(sentence.strip())
     return found

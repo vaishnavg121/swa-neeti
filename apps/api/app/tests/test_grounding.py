@@ -6,7 +6,7 @@ import pytest
 from app.agent.grounding import asserted_by_user, attribute_admissions, place_user_points, reconcile_gaps, unrecorded_admissions
 from app.agent.prompts import legal_analyst, preliminary_synthesis
 from app.agent.research_nodes import CaseAnswerOutput, LLMBasedLegalAnalyst, LLMBasedPreliminarySynthesis, build_case_answer
-from app.domain.models import AuthoritySupport, CaseState, FactStatus, IssueAnalysis, LegalAuthority, LegalIssue, MaterialFact
+from app.domain.models import AuthoritySupport, CaseState, FactStatus, IssueAnalysis, LegalAuthority, LegalIssue, MaterialFact, Party
 
 SECTION_18 = ("Limitation Act, 1963, Section 18", "Where, before the expiration of the prescribed period for a suit, an acknowledgment of liability has been made in writing signed by the party, a fresh period of limitation shall be computed.")
 FILLER = {f"judgment-{n}": ("Long Judgment v. State, 2021", f"The limitation period for a suit for recovery was considered at length in paragraph {n}.") for n in range(12)}
@@ -216,3 +216,72 @@ def test_a_claim_the_user_disputes_stays_with_the_other_side():
     claim = "The service centre claims the damage was caused by voltage fluctuation in your house. (disputed)"
     state = CaseState(raw_intake=CONSUMER, established_facts=[recorded])
     assert place_user_points([claim, recorded.statement], [], state) == ([f"{recorded.statement} (disputed)"], [claim])
+
+
+# Sentences below are from the live runs of 2026-12-19.
+@pytest.mark.parametrize("weakness", [
+    "The landlord has not provided an itemised invoice for the deductions.",
+    "He has not given you any itemised invoice.",
+    "Mr. Deshmukh has not provided any itemised invoice for the deductions",
+    "The landlord deducted Rs 15,000 for repainting without producing an itemised invoice.",
+    "The landlord deducted Rs 12,000 for alleged wardrobe damage without substantiating the claim.",
+    "The other side's claims are oral and lack written evidence to support them.",
+    "The other side has not provided any written amendment or email exchange that expressly modified the repayment date or waived the interest provision.",
+    "His claimed verbal extension and denial of interest are disputed and currently lack written confirmation in the facts you provided.",
+    "His claim of a verbal extension is disputed and may face evidentiary hurdles against the written agreement.",
+    "The other side has no proof of the verbal extension.",
+])
+def test_missing_proof_from_the_other_side_counts_for_the_user(weakness):
+    assert place_user_points(["You paid the deposit."], [weakness], CaseState(raw_intake="x")) == (["You paid the deposit.", weakness], [])
+
+
+@pytest.mark.parametrize("point", [
+    "Your account lacks supporting documents such as the purchase invoice, warranty card, UPI receipt, written refusal, or an independent inspection report.",
+    "Your assertions that the wardrobe was already damaged and that you paid the electricity bill yourself are disputed and unproven.",
+    "You have not confirmed possession of the original invoice, UPI record, warranty card, or service complaint copies.",
+    "It may say you have not produced written service reports, inspection notes or denial letters to support your claim.",
+    "Without the original invoice, warranty card, and written service records, it may be difficult to prove the purchase date and warranty terms.",
+    "There is no recorded information confirming that you paid rent for the full period up to 31 January 2026, so unpaid rent could justify part of the retention.",
+    "The email acknowledgment does not mention any extension of the repayment date or interest.",
+    "The landlord deducted Rs 6,000 for an electricity bill.",
+])
+def test_points_that_help_the_other_side_stay_there(point):
+    assert place_user_points([], [point], CaseState(raw_intake="x")) == ([], [point])
+
+
+def test_proof_the_user_has_not_given_stays_against_the_user():
+    point = "The tenant has not provided any receipt for the electricity bill."
+    user = Party(id="p1", role="Tenant", name_or_description="You", source_text="I was a tenant")
+    assert place_user_points([], [point], CaseState(raw_intake="x", parties=[user])) == ([], [point])
+
+
+@pytest.mark.parametrize(("written", "shown"), [
+    ("The landlord refunded a portion of the deposit, suggesting an admission of liability for the remaining amount.",
+     "The landlord refunded a portion of the deposit, which may suggest, but does not prove, liability for the remaining amount."),
+    ("The landlord's conduct of refunding a portion of the deposit suggests an admission of liability for the remaining amount.",
+     "The landlord's conduct of refunding a portion of the deposit may suggest, but does not prove, liability for the remaining amount."),
+    ("By refunding part of it, the landlord implicitly accepts liability for the balance.",
+     "By refunding part of it, the landlord may implicitly accept liability for the balance, but this is not proved."),
+])
+def test_an_admission_read_into_conduct_is_not_stated_as_one(written, shown):
+    record = "He refunded only Rs 27,000. He has not given me any itemised invoice."
+    assert attribute_admissions(written, record) == shown
+    assert unrecorded_admissions([shown], record) == []
+    assert attribute_admissions(written, LOAN) == written
+
+
+def test_accepted_liability_that_cannot_be_reworded_is_flagged():
+    sentence = "The seller acknowledges liability for the defect."
+    assert attribute_admissions(sentence, CONSUMER) == sentence
+    assert unrecorded_admissions([sentence], CONSUMER) == [sentence]
+
+
+@pytest.mark.parametrize("sentence", [
+    "Any written acknowledgment of liability by the landlord would reset this period.",
+    "A receipt for money paid is admissible evidence of payment.",
+    "If the landlord accepts liability, you can settle.",
+    "You accept responsibility for the January bill.",
+    "The dealer's claim requires evidence, such as a written report, to be accepted.",
+])
+def test_ordinary_uses_of_admission_words_are_left_alone(sentence):
+    assert attribute_admissions(sentence, CONSUMER) == sentence and unrecorded_admissions([sentence], CONSUMER) == []
