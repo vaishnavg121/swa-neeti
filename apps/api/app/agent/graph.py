@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime, timezone
 
+from app.agent.intake_checks import restore_timeline_facts
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
@@ -88,13 +89,14 @@ async def execute_analysis(
     # The description already contains later updates and corrections (see raw_intake), so
     # facts are re-extracted; superseded versions are kept only as correction history.
     carried = [fact for fact in state.established_facts if fact.status.value == "superseded"]
-    state.established_facts = intake.established_facts + carried
+    facts = restore_timeline_facts(intake.established_facts, intake.events, state.raw_intake, carried)
+    state.established_facts = facts + carried
     state.evidence = intake.evidence
     state.updated_at = datetime.now(timezone.utc)
     intake_finished = _stage_marker("case_intake", "completed", started)
     await save()
     yield intake_finished
-    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(intake.established_facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
+    yield event(StreamEventType.FACTS_EXTRACTED, "case_intake", "Facts organised", f"Recorded {len(facts)} statement(s) and {len(state.evidence)} mentioned document(s).", facts=len(state.established_facts), evidence=len(state.evidence))
 
     # 2. Missing information + issue identification (independent: run concurrently) -----
     started = time.monotonic()

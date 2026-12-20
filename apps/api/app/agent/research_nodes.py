@@ -12,6 +12,7 @@ from uuid import UUID, uuid4, uuid5, NAMESPACE_URL
 from pydantic import BaseModel, field_validator
 
 from app.agent.grounding import attribute_admissions, disputed_facts, place_user_points, reconcile_gaps, related_source_ids
+from app.agent.intake_checks import ACKNOWLEDGMENT_QUERY, acknowledgment_issue_id
 from app.agent.prompts import legal_analyst, preliminary_synthesis, research_planner, sufficiency_evaluator
 from app.domain.models import (
     FactStatus,
@@ -683,6 +684,13 @@ async def _run_research(
             match = next((issue for issue in state.legal_issues if question.issue_id and question.issue_id.lower() in (issue.category.lower(), issue.id.lower())), None)
             question.issue_id = match.id if match else question.issue_id
     plan.questions = plan.questions[:10]
+    acknowledged = acknowledgment_issue_id(state)
+    if acknowledged:
+        # Searched first, so that the limit on retained sources cannot push it out. The search
+        # only offers the section to the analysis, which still has to cite it and be validated.
+        plan.questions.insert(0, ResearchQuestion(
+            id="rq-acknowledgment", issue_id=acknowledged, question="What is the effect of a written acknowledgment of the debt on the limitation period?",
+            purpose="The case records a written acknowledgment of a debt.", search_queries=[ACKNOWLEDGMENT_QUERY], authority_needs=[ResearchAuthorityNeed.STATUTE]))
     state.research_plan = plan
     issue_authority_ids: dict[str, list[str]] = {}
     precedent_texts: dict[str, tuple[str, str]] = {}
