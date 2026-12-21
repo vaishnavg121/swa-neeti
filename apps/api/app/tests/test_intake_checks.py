@@ -2,12 +2,11 @@
 import pytest
 
 from app.agent.graph import execute_analysis
-from app.agent.intake_checks import ACKNOWLEDGMENT_QUERY, acknowledgment_issue_id, restore_timeline_facts, written_acknowledgment
+from app.agent.intake_checks import ACKNOWLEDGMENT_QUERY, acknowledgment_issue_id, restore_reported_statements, restore_timeline_facts, written_acknowledgment
 from app.agent.nodes import IntakeExtraction
-from app.agent.prompts import case_intake
 from app.agent.research import RestrictedLegalRetrievalTool
 from app.agent.research_nodes import run_research_loop
-from app.domain.models import CaseEvent, CaseState, FactStatus, LegalIssue, MaterialFact
+from app.domain.models import CaseEvent, CaseState, FactStatus, LegalIssue, MaterialFact, Party
 from app.legal.repositories import InMemoryLegalCorpusRepository
 from app.legal.retrieval import LegalRetrievalService
 from app.providers.deterministic import DeterministicProvider
@@ -165,16 +164,121 @@ async def test_an_analysis_uses_the_restored_fact():
     class LikeGlm(DeterministicProvider):
         async def structured(self, *, system_prompt, user_prompt, schema, **kwargs):
             if schema is IntakeExtraction:
-                return IntakeExtraction(case_summary="A loan.", events=LOAN_EVENTS, established_facts=[AGREEMENT, TRANSFER])
+                return IntakeExtraction(case_summary="A loan.", events=LOAN_EVENTS, established_facts=[AGREEMENT, TRANSFER], parties=MEHTA)
             return await super().structured(system_prompt=system_prompt, user_prompt=user_prompt, schema=schema, **kwargs)
 
     state = CaseState(raw_intake=LOAN)
     async for _ in execute_analysis(state, LikeGlm()):
         pass
     assert any("I know I still owe you" in item.statement for item in state.established_facts)
+    assert any("extended verbally" in item.statement and item.status == FactStatus.DISPUTED for item in state.established_facts)
 
 
-def test_the_prompt_asks_for_both_sides_statements():
-    prompt = case_intake.SYSTEM_PROMPT
-    for rule in ("what the other side said or wrote", "what the other side now claims", "what the user says in answer", "date of a purchase"):
-        assert rule in prompt
+
+# --- Statements in the description that no fact covers ---
+
+MEHTA = [Party(id="p1", role="lender", name_or_description="You (the user)", source_text="I"), Party(id="p2", role="borrower", name_or_description="Arvind Mehta", source_text="Arvind Mehta")]
+SHOP = [Party(id="p1", role="Seller", name_or_description="ShinePlus Appliances", source_text="ShinePlus"), Party(id="p2", role="Service provider", name_or_description="Service centre", source_text="service centre")]
+DEDUCTIONS = "He deducted Rs 12,000 for alleged damage to a wardrobe and Rs 6,000 for an electricity bill. I say the wardrobe was already damaged when I moved in and that I paid the January electricity bill myself. He has not given me any itemised invoice."
+MACHINE = f"{BOUGHT} From October 2025 the drum stopped spinning. {CENTRE} I dispute this because no other appliance at home was affected and they never tested the voltage. I want a replacement or a full refund."
+EXTENSION = "Arvind Mehta now says the repayment date was extended verbally to December 2025 and that no interest was agreed."
+
+
+def added(facts, text, parties=()):
+    return [(item.statement, item.status.value) for item in restore_reported_statements(facts, text, parties)[len(facts):]]
+
+
+def test_the_other_sides_claim_is_kept_with_who_says_it():
+    email = fact(3, "Arvind Mehta emailed on 20 June 2025 acknowledging the debt.", EMAIL)
+    assert added([AGREEMENT, TRANSFER, email], LOAN, MEHTA) == [(EXTENSION, "disputed")]
+    (claim,) = restore_reported_statements([email], LOAN, MEHTA)[1:]
+    assert claim.source_text in LOAN and claim.id == "fact-said-1"
+    assert restore_reported_statements([email, claim], LOAN, MEHTA) == [email, claim]
+
+
+def test_only_the_missing_half_is_added():
+    half = fact(4, "Arvind Mehta says the repayment date was extended verbally to December 2025.", "He now says")
+    email = fact(3, "Arvind Mehta emailed on 20 June 2025 acknowledging the debt.", EMAIL)
+    assert added([email, half], LOAN, MEHTA) == [("Arvind Mehta now says that no interest was agreed.", "disputed")]
+
+
+def test_the_users_reply_is_kept_as_the_users():
+    assert added([fact(1, "Mr. R. Deshmukh deducted Rs 12,000 for alleged damage to a wardrobe.", "Rs 12,000 for alleged damage to a wardrobe")], DEDUCTIONS) == [
+        ("You say the wardrobe was already damaged when you moved in and that you paid the January electricity bill yourself.", "disputed")]
+    wardrobe = fact(1, "You say the wardrobe was already damaged when you moved in.", "I say the wardrobe was already damaged when I moved in")
+    assert added([wardrobe], DEDUCTIONS) == [("You say that you paid the January electricity bill yourself.", "disputed")]
+
+
+def test_the_defect_and_both_sides_of_the_warranty_dispute_are_kept():
+    assert added([], MACHINE, SHOP) == [
+        ("You say that from October 2025 the drum stopped spinning.", "established"),
+        ("The service centre now says the damage was caused by voltage fluctuation in your house and is not covered by warranty.", "disputed"),
+        ("You dispute what the service centre said because no other appliance at home was affected and they never tested the voltage.", "disputed")]
+    assert all(item.source_text in MACHINE for item in restore_reported_statements([], MACHINE, SHOP))
+
+
+@pytest.mark.parametrize("text", [
+    "My lawyer says the claim is strong.",
+    "I spoke to a lawyer. He says I will win.",
+    "The agreement says the deposit will be refunded within 30 days.",
+    "If he says the date was extended, what should I do?",
+    "Can he say that no interest was agreed?",
+    "He stopped paying rent in May 2025.",
+    "I say this with a heavy heart.",
+    "The machine is not defective.",
+    "If the drum stopped spinning, who pays?",
+    "We say the wall was damaged by rain.",
+    "I want a replacement or a full refund.",
+    "He has not given me any itemised invoice.",
+    "My neighbour says the flat was always damp.",
+    "The insurer rejected my claim.",
+    "My father paid the booking amount. He says it was wrong.",
+    "The parcel was late. I dispute that because I was home.",
+])
+def test_unclear_sentences_are_left_out(text):
+    assert added([], text, MEHTA) == []
+
+
+def test_an_unclear_speaker_is_left_out():
+    assert added([], "He says he paid.", SHOP) == []
+    assert added([], "They say I resigned.", MEHTA) == [("Arvind Mehta says you resigned.", "disputed")]
+
+
+def test_names_with_initials_and_quoted_words_survive():
+    landlord = [Party(id="p1", role="Landlord", name_or_description="Mr. R. Deshmukh", source_text="Mr. R. Deshmukh")]
+    assert added([], 'Mr. R. Deshmukh told me "I will not pay you, my friend". The rent was Rs. 20,000.', landlord) == [('Mr. R. Deshmukh told you "I will not pay you, my friend".', "established")]
+
+
+def test_a_statement_the_user_updated_later_is_not_added():
+    updated = f"{DEDUCTIONS}\n\nLATER UPDATES FROM THE USER (these take precedence over the description above where they conflict):\n- Correction: the wardrobe was damaged by me, and the landlord paid the electricity bill"
+    assert added([], updated) == []
+
+
+@pytest.mark.asyncio
+async def test_the_section_18_search_takes_no_place_from_other_questions():
+    from app.tests.test_research_agent import retrieval_tool
+
+    async def kept(facts):
+        state = loan_state(established_facts=facts, legal_issues=[
+            LegalIssue(id="issue-1", category="Contract formation and enforceability", explanation="Whether there is a contract to repay a loan.", confidence="high"),
+            LegalIssue(id="issue-2", category="Limitation period for recovery", explanation="When a suit must be filed.", confidence="high")])
+        async for _ in run_research_loop(state, DeterministicProvider(), tool, max_total_authorities=1):
+            pass
+        return [item.id for item in state.retrieved_authorities if item.source_type == "statute"]
+
+    class Offering:
+        """The new search finds something no other search does."""
+        def __init__(self, inner):
+            self._service, self.inner = inner._service, inner
+
+        async def search_legal_authorities(self, query):
+            text = "Section 318 BNS" if query.query_text == ACKNOWLEDGMENT_QUERY else "Section 10 Indian Contract Act"
+            return await self.inner.search_legal_authorities(query.model_copy(update={"query_text": text}))
+
+        async def search_case_law(self, query):
+            return await self.inner.search_case_law(query)
+
+    tool = Offering(await retrieval_tool())
+    without = await kept([TRANSFER])
+    with_search = await kept([TRANSFER, fact(9, "He emailed you acknowledging the debt.", EMAIL)])
+    assert len(without) == 1 and set(without) < set(with_search) and len(with_search) == 2

@@ -611,6 +611,9 @@ def _pause_for_clarification(state: CaseState) -> "ResearchActivity":
     return ResearchActivity("research_gap", "Material clarification needed", gap.reason, {"blocking": True})
 
 
+_ACKNOWLEDGMENT_QUESTION = "rq-acknowledgment"
+
+
 async def _run_research(
     state: CaseState,
     provider: LLMProvider,
@@ -686,10 +689,10 @@ async def _run_research(
     plan.questions = plan.questions[:10]
     acknowledged = acknowledgment_issue_id(state)
     if acknowledged:
-        # Searched first, so that the limit on retained sources cannot push it out. The search
-        # only offers the section to the analysis, which still has to cite it and be validated.
+        # An extra search: what it finds does not count towards the limit on retained sources, so it
+        # cannot take a place from another question. The analysis must still cite it to use it.
         plan.questions.insert(0, ResearchQuestion(
-            id="rq-acknowledgment", issue_id=acknowledged, question="What is the effect of a written acknowledgment of the debt on the limitation period?",
+            id=_ACKNOWLEDGMENT_QUESTION, issue_id=acknowledged, question="What is the effect of a written acknowledgment of the debt on the limitation period?",
             purpose="The case records a written acknowledgment of a debt.", search_queries=[ACKNOWLEDGMENT_QUERY], authority_needs=[ResearchAuthorityNeed.STATUTE]))
     state.research_plan = plan
     issue_authority_ids: dict[str, list[str]] = {}
@@ -701,6 +704,7 @@ async def _run_research(
     cache: dict[str, LegalRetrievalPacket] = {}
     case_cache: dict[str, object] = {}
     authorities: dict[str, LegalRetrievalResult] = {}
+    extra: set[str] = set()  # retained only by the added acknowledgment search
 
     # Track per-question state
     question_states: dict[str, ResearchQuestionStatus] = {q.id: ResearchQuestionStatus.PENDING for q in plan.questions}
@@ -780,8 +784,14 @@ async def _run_research(
                     retained = retain(packet)
                     kept: set[str] = set()
                     for item in retained:
-                        if len(authorities) >= max_total_authorities:
+                        chunk_id = str(item.provenance["chunk_id"])
+                        if question.id == _ACKNOWLEDGMENT_QUESTION:
+                            if chunk_id not in authorities:
+                                extra.add(chunk_id)
+                        elif len(authorities) - len(extra) >= max_total_authorities:
                             break
+                        else:
+                            extra.discard(chunk_id)
                         authorities[item.provenance["chunk_id"]] = item
                         kept.add(str(item.provenance["chunk_id"]))
                         issue_authority_ids.setdefault(question.issue_id or "", []).append(str(item.provenance["chunk_id"]))

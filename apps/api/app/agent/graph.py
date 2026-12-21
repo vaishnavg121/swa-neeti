@@ -14,7 +14,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime, timezone
 
-from app.agent.intake_checks import restore_timeline_facts
+from app.agent.intake_checks import restore_reported_statements, restore_timeline_facts
 from app.agent.nodes import run_case_intake, run_issue_spotting, run_missing_fact_analysis
 from app.agent.research import RestrictedLegalRetrievalTool, validate_authority_support
 from app.agent.adversarial import AdversarialReasoningService
@@ -90,6 +90,7 @@ async def execute_analysis(
     # facts are re-extracted; superseded versions are kept only as correction history.
     carried = [fact for fact in state.established_facts if fact.status.value == "superseded"]
     facts = restore_timeline_facts(intake.established_facts, intake.events, state.raw_intake, carried)
+    facts = restore_reported_statements(facts, state.raw_intake, intake.parties, carried)
     state.established_facts = facts + carried
     state.evidence = intake.evidence
     state.updated_at = datetime.now(timezone.utc)
